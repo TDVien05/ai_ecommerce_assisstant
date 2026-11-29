@@ -1,11 +1,26 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastDone } from '@/components/flowy'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { shopApi, type ShopSettings } from '@/lib/shop'
 import { messengerConfigApi, type MessengerConnection } from '@/lib/shop/messenger'
+
+const BANK_CODE_EXAMPLES = [
+  ['MB Bank', 'MB · 970422'],
+  ['Vietcombank', 'VCB · 970436'],
+  ['VietinBank', 'ICB · 970415'],
+  ['BIDV', 'BIDV · 970418'],
+  ['Techcombank', 'TCB · 970407'],
+  ['ACB', 'ACB · 970416'],
+  ['VPBank', 'VPB · 970432'],
+  ['TPBank', 'TPB · 970423'],
+  ['Sacombank', 'STB · 970403'],
+  ['VIB', 'VIB · 970441'],
+]
 
 export function SettingsPage({ showShop }: { showShop: boolean }) {
   const [shop, setShop] = useState<ShopSettings | null>(null)
@@ -20,6 +35,7 @@ export function SettingsPage({ showShop }: { showShop: boolean }) {
   const [accessToken, setAccessToken] = useState('')
   const [ownerPassword, setOwnerPassword] = useState('')
   const [bankPassword, setBankPassword] = useState('')
+  const [bankHelp, setBankHelp] = useState(false)
   const bankChanged = Boolean(shop && saved && (['bankCode', 'bankAccountNumber', 'bankAccountName'] as const).some((field) => (shop[field] ?? '') !== (saved[field] ?? '')))
 
   function load() { shopApi.get().then((result) => { setShop(result.shop); setSaved(result.shop); setError('') }).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Không tải được cài đặt.')) }
@@ -68,7 +84,14 @@ export function SettingsPage({ showShop }: { showShop: boolean }) {
     {!shop && !error && <p>Đang tải cài đặt…</p>}
     {shop && <form className="flex flex-col gap-4" onSubmit={submit}>
     <label className="flex flex-col gap-2">Tên cửa hàng<Input required value={shop.name} onChange={(e) => setShop({ ...shop, name: e.target.value })} /></label>
-    <label className="flex flex-col gap-2">Mã ngân hàng<Input value={shop.bankCode ?? ''} onChange={(e) => setShop({ ...shop, bankCode: e.target.value || null })} /></label>
+    <label className="flex flex-col gap-2">Mã ngân hàng
+      <span className="flex items-center gap-2">
+        <Input value={shop.bankCode ?? ''} onChange={(e) => setShop({ ...shop, bankCode: e.target.value || null })} />
+        <Button type="button" variant="ghost" size="icon" aria-label="Hướng dẫn điền mã ngân hàng" title="Hướng dẫn điền mã ngân hàng" onClick={() => setBankHelp(true)}>
+          <FileText />
+        </Button>
+      </span>
+    </label>
     <label className="flex flex-col gap-2">Số tài khoản<Input value={shop.bankAccountNumber ?? ''} onChange={(e) => setShop({ ...shop, bankAccountNumber: e.target.value || null })} /></label>
     <label className="flex flex-col gap-2">Tên chủ tài khoản<Input value={shop.bankAccountName ?? ''} onChange={(e) => setShop({ ...shop, bankAccountName: e.target.value || null })} /></label>
     {bankChanged && <label className="flex flex-col gap-2">Nhập lại mật khẩu để đổi tài khoản nhận tiền<Input required type="password" autoComplete="current-password" value={bankPassword} onChange={(e) => setBankPassword(e.target.value)} /></label>}
@@ -123,5 +146,29 @@ export function SettingsPage({ showShop }: { showShop: boolean }) {
         </div>
       )}
     </section>
+    {bankHelp && (
+      <Dialog open onOpenChange={(open) => !open && setBankHelp(false)}>
+        <DialogContent showCloseButton={false} className="app-surface max-h-[85dvh] overflow-y-auto rounded-card shadow-overlay sm:max-w-md">
+          <DialogHeader><DialogTitle>Hướng dẫn điền mã ngân hàng</DialogTitle></DialogHeader>
+          <div className="flex flex-col gap-3 text-sm">
+            <p className="m-0">Mã ngân hàng là mã viết tắt hoặc mã BIN của ngân hàng nhận tiền. Hệ thống dùng mã này để tạo ảnh VietQR cho khách quét.</p>
+            <div className="border border-border p-3">
+              <p className="m-0 mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">Mã thường dùng</p>
+              <ul className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1 p-0">
+                {BANK_CODE_EXAMPLES.map(([bank, code]) => (
+                  <li key={bank} className="flex justify-between gap-2">
+                    <span>{bank}</span>
+                    <span className="tabular-nums text-muted-foreground">{code}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <p className="m-0 text-muted-foreground">Nhập mã viết tắt hoặc BIN đều được. Sai mã thì ảnh QR sẽ không quét được.</p>
+            <p className="m-0 text-xs text-muted-foreground">Danh sách đầy đủ có trên vietqr.io hoặc tại ngân hàng của bạn.</p>
+          </div>
+          <DialogFooter><Button type="button" onClick={() => setBankHelp(false)}>Đã hiểu</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )}
   </div>
 }

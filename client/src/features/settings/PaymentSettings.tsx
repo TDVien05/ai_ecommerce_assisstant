@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { paymentConfigApi, type PaymentConfig } from '@/lib/payments/config'
 
@@ -16,6 +18,7 @@ export function PaymentSettings() {
   const [secret, setSecret] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
 
   function load() {
     setError('')
@@ -134,16 +137,21 @@ export function PaymentSettings() {
       </section>
 
       <form className="flex flex-col gap-3" onSubmit={submit}>
-        <label className="flex flex-col gap-2 text-sm">
-          Secret key của webhook SePay
-          <Input
-            type="password"
-            autoComplete="off"
-            placeholder="Dán secret SePay cấp khi tạo webhook"
-            value={secret}
-            onChange={(event) => setSecret(event.target.value)}
-          />
-        </label>
+        <div className="flex flex-col gap-2 text-sm">
+          <span>Secret key của webhook SePay</span>
+          <span className="flex items-center gap-2">
+            <Input
+              type="password"
+              autoComplete="off"
+              placeholder="Dán secret SePay cấp khi tạo webhook"
+              value={secret}
+              onChange={(event) => setSecret(event.target.value)}
+            />
+            <Button type="button" variant="ghost" size="icon" aria-label="Hướng dẫn lấy webhook secret trên SePay" title="Hướng dẫn lấy webhook secret trên SePay" onClick={() => setHelpOpen(true)}>
+              <FileText />
+            </Button>
+          </span>
+        </div>
         <p className="m-0 text-xs text-muted-foreground">
           Secret được mã hoá trước khi lưu và không hiển thị lại. Nếu quên, tạo secret mới trên SePay
           rồi dán lại vào đây.
@@ -174,6 +182,30 @@ export function PaymentSettings() {
           Số tài khoản và mã ngân hàng dùng để tạo mã VietQR cho khách. Sửa ở tab thông tin cửa hàng.
         </p>
       </section>
+
+      {helpOpen && (
+        <Dialog open onOpenChange={(open) => !open && setHelpOpen(false)}>
+          <DialogContent showCloseButton={false} className="app-surface max-h-[85dvh] w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto rounded-card shadow-overlay sm:max-w-md">
+            <DialogHeader><DialogTitle>Lấy webhook secret trên SePay</DialogTitle></DialogHeader>
+            <div className="flex min-w-0 flex-col gap-3 text-sm">
+              <ol className="m-0 flex min-w-0 list-decimal flex-col gap-2 pl-5">
+                <li className="break-words">Đăng nhập <b>my.sepay.vn</b> bằng tài khoản của shop và liên kết tài khoản ngân hàng nhận tiền (nếu chưa).</li>
+                <li className="break-words">Mở mục <b>Tích hợp → Webhooks</b> rồi chọn <b>Thêm webhook</b>.</li>
+                <li className="min-w-0 break-words">Dán URL webhook: ghép tên miền máy chủ với đường dẫn <code className="break-all">{config.webhookPath}</code>. Ví dụ:
+                  <code className="mt-1 block break-all">{`https://flowy.api.vientruong.site${config.webhookPath}`}</code>
+                </li>
+                <li className="break-words">Chọn giao dịch <b>Tiền vào</b> và bật <b>Chỉ gửi khi có mã thanh toán</b> (mã DH) để bớt dữ liệu rác.</li>
+                <li>Phần xác thực chọn <b>HMAC-SHA256</b>.</li>
+                <li>Lưu webhook. SePay hiển thị <b>Secret key</b> (thường chỉ hiện một lần) — sao chép lại.</li>
+                <li>Dán vào ô Secret key bên cạnh rồi bấm <b>Lưu secret</b>.</li>
+              </ol>
+              <p className="m-0 text-muted-foreground">Mỗi shop dùng tài khoản SePay riêng, không dùng chung secret. Nếu quên secret, tạo lại secret trên SePay rồi dán lại vào đây.</p>
+              <p className="m-0 text-xs text-muted-foreground">URL phải là tên miền HTTPS công khai; localhost không nhận được webhook. Máy chủ cần có APP_ENCRYPTION_KEY để lưu secret.</p>
+            </div>
+            <DialogFooter><Button type="button" onClick={() => setHelpOpen(false)}>Đã hiểu</Button></DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
