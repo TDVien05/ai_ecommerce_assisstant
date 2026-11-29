@@ -85,6 +85,22 @@ Every call to `POST /api/auth/demo` copies the template into a fresh demo shop
 `DEMO_SHOP_TTL_HOURS` (default 24) by the hourly sweep started with the server.
 `POST /api/demo/reset` (shop JWT) puts a demo shop back to the template data.
 
+### Demo accounts (3 users, 3 shops)
+
+`server/scripts/seed-accounts.js` seeds three accounts, each with its own shop and 20 products,
+password `123456`, and no Facebook Page: `thuha@flowy.demo`, `minhanh@flowy.demo`,
+`hoaian@flowy.demo`.
+
+```bash
+cd server
+npm run seed:accounts                 # reset: delete only these 3 shops, then recreate
+npm run seed:accounts -- --if-missing # create missing accounts, never delete anything
+```
+
+When the server starts it runs the `--if-missing` mode automatically, so a fresh production
+deployment seeds itself. Set `SEED_ACCOUNTS_ON_START=false` to turn that off. The reset mode only
+touches shops owned by these emails and aborts if such a shop is shared with another user.
+
 ## 5. Facebook Page configuration
 
 Apply the server migrations and set `FB_APP_SECRET`, `FB_VERIFY_TOKEN`, and `APP_ENCRYPTION_KEY` on the server. Keep the existing encryption key when updating a deployment. Configure the HTTPS Messenger callback and subscribe the test Page to `messages` and `messaging_postbacks`. In Flowy, connect the Page from **Cài đặt cửa hàng** using the Page access token. Add `conversations` to the frontend's `VITE_REAL_API` and rebuild. The [Messenger guide](MESSENGER.md) covers provider setup, offline Docker tests, and the live verification checklist.
