@@ -126,7 +126,7 @@ export function BlockView({ block, onOpenThread }: { block: Block; onOpenThread:
         />
       )
     case 'resultCard':
-      return <ResultCard metrics={block.metrics} source={block.source} updatedAt={block.updatedAt} how={block.how} />
+      return <ResultCard metrics={block.metrics} details={block.details} source={block.source} updatedAt={block.updatedAt} how={block.how} />
     case 'dataTable':
       return <DataTable columns={block.columns} rows={block.rows} source={block.source} updatedAt={block.updatedAt} how={block.how} />
     case 'ledgerExport':

@@ -1,5 +1,6 @@
 // Dữ liệu giả cho bản mock. Số tiền ở đây đóng vai kết quả server trả về, không phải số thật.
 import type { Block, Message, Snapshot } from './types'
+import type { FinanceSummary } from '@/lib/finance/types'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -38,22 +39,18 @@ export function ledgerStep(stepId: string): Extract<Block, { type: 'agentStep' }
   }
 }
 
-export function profitResult(): Block {
+export function profitResult(summary: FinanceSummary): Block {
+  const revenue = { label: 'Doanh thu', value: summary.revenue }
+  const expenses = { label: 'Chi phí vận hành', value: summary.operatingExpenses }
+  const cost = summary.cost === null ? [] : [{ label: 'Giá vốn hàng đã bán', value: summary.cost }]
+  const profit = summary.netProfit === null ? [] : [{ label: 'Lãi tạm tính', value: summary.netProfit }]
   return {
     type: 'resultCard',
     source: 'sổ thu chi (dữ liệu mẫu)',
     updatedAt: clock(),
-    metrics: [
-      { label: 'Doanh thu tuần', value: 41_300_000, delta: '▲ 8% so với tuần trước', tone: 'good' },
-      { label: 'Chi phí', value: 29_850_000, delta: '▲ 14% do nhập hàng', tone: 'bad' },
-      { label: 'Lãi tạm tính', value: 11_450_000, delta: 'chưa gồm các dòng chờ duyệt' },
-    ],
-    how: [
-      { label: 'Doanh thu (86 đơn đã thanh toán)', value: 41_300_000 },
-      { label: 'Nhập hàng', value: -24_600_000 },
-      { label: 'Phí ship và khác', value: -5_250_000 },
-      { label: 'Lãi tạm tính', value: 11_450_000, total: true },
-    ],
+    metrics: [revenue, expenses, ...profit],
+    details: [...cost, { label: 'Tiền đã chi mua hàng (không trừ thêm vào lãi)', value: summary.inventorySpend }],
+    how: [revenue, ...cost, expenses, ...profit.map((item) => ({ ...item, total: true }))],
   }
 }
 

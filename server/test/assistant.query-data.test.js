@@ -13,10 +13,11 @@ test('query_data isolates each entity, validates fields and handles sensitive da
   try {
     for (const shop of shops) {
       const customer = randomUUID(), order = randomUUID(), product = randomUUID(), conversation = randomUUID()
+      const paymentCode = `DH${order.slice(0, 6)}X${order.slice(9, 13)}`.toUpperCase()
       await pool.query('INSERT INTO shops (id,name) VALUES ($1,$2)', [shop, shop])
       await pool.query('INSERT INTO customers (id,shop_id,psid,name,phone,address) VALUES ($1,$2,$3,$4,$5,$6)', [customer,shop,randomUUID(),'Khách',phone,address])
       await pool.query('INSERT INTO products (id,shop_id,name,price) VALUES ($1,$2,$3,$4)', [product,shop,'Hàng',100])
-      await pool.query("INSERT INTO orders (id,shop_id,customer_id,payment_code,status,subtotal,total,shipping_phone,shipping_address) VALUES ($1,$2,$3,$4,'PAID',100,100,$5,$6)", [order,shop,customer,randomUUID(),phone,address])
+      await pool.query("INSERT INTO orders (id,shop_id,customer_id,payment_code,status,subtotal,total,shipping_phone,shipping_address) VALUES ($1,$2,$3,$4,'PAID',100,100,$5,$6)", [order,shop,customer,paymentCode,phone,address])
       await pool.query('INSERT INTO order_items (order_id,product_id,name_snapshot,unit_price,quantity) VALUES ($1,$2,$3,$4,$5)', [order,product,'Hàng',100,1])
       await pool.query("INSERT INTO ledger_entries (shop_id,type,kind,category,amount,note) VALUES ($1,'INCOME','BUSINESS_REVENUE','SALES',100,$2)", [shop,'Ghi chú'])
       await pool.query("INSERT INTO payment_transactions (shop_id,sepay_id,transfer_amount,content,account_number,raw) VALUES ($1,$2,100,$3,$4,'{}')", [shop,randomInt(100000000,999999999),'Thanh toán','1234567890'])

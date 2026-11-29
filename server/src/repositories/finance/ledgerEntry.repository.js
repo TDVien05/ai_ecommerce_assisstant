@@ -97,11 +97,18 @@ export async function counts(shopId, { from = null, to = null }) {
 export async function summary(shopId, { from = null, to = null }, client) {
   const { rows } = await query(`WITH entries AS (SELECT l.* FROM ledger_entries l WHERE ${filter}),
     revenue AS (SELECT COALESCE(sum(amount) FILTER (WHERE kind='BUSINESS_REVENUE' AND type='INCOME'),0)::numeric AS amount,
-      COALESCE(sum(amount) FILTER (WHERE kind='EXPENSE' AND type='EXPENSE'),0)::numeric AS expense FROM entries),
+      COALESCE(sum(amount) FILTER (WHERE kind='EXPENSE' AND type='EXPENSE' AND category='INVENTORY'),0)::numeric AS inventory_spend
+      FROM entries),
+    operating AS (SELECT category, sum(amount)::numeric AS amount FROM entries
+      WHERE kind='EXPENSE' AND type='EXPENSE' AND category<>'INVENTORY' GROUP BY category),
     order_revenue AS (SELECT order_id, sum(amount)::numeric AS amount FROM entries WHERE kind='BUSINESS_REVENUE' AND type='INCOME' AND order_id IS NOT NULL GROUP BY order_id),
     item_cost AS (SELECT oi.order_id,sum(oi.unit_cost::numeric * oi.quantity)::numeric AS amount FROM order_items oi JOIN order_revenue r ON r.order_id=oi.order_id JOIN orders o ON o.id=oi.order_id AND o.shop_id=$1 GROUP BY oi.order_id),
     orders AS (SELECT count(*)::int AS count, COALESCE(sum(r.amount),0)::numeric AS revenue, COALESCE(sum(c.amount),0)::numeric AS cost, count(*) FILTER (WHERE c.order_id IS NULL)::int AS missing_items FROM order_revenue r LEFT JOIN item_cost c ON c.order_id=r.order_id)
-    SELECT revenue.amount::text AS revenue,revenue.expense::text AS expenses,orders.cost::text AS cost,orders.revenue::text AS order_revenue,orders.count AS order_count,orders.missing_items FROM revenue CROSS JOIN orders`, [shopId, from, to], client)
+    SELECT revenue.amount::text AS revenue, revenue.inventory_spend::text AS inventory_spend,
+      COALESCE((SELECT sum(amount) FROM operating),0)::text AS operating_expenses,
+      (SELECT category FROM operating WHERE amount > 0 ORDER BY amount DESC, category LIMIT 1) AS largest_operating_category,
+      orders.cost::text AS cost,orders.revenue::text AS order_revenue,orders.count AS order_count,orders.missing_items
+    FROM revenue CROSS JOIN orders`, [shopId, from, to], client)
   return rows[0]
 }
 
