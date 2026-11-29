@@ -10,13 +10,14 @@ process.env.LOG_LEVEL = 'fatal'
 process.env.JWT_SECRET = 'messenger-test-jwt'
 process.env.FB_APP_SECRET = 'messenger-test-app-secret'
 process.env.FB_PAGE_ACCESS_TOKEN = 'messenger-test-fallback'
+process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.AI_MOCK = 'true'
 process.env.AI_MOCK_SCRIPT = ''
 
 const { createShop, createUser, dbAvailable, dropShops, pool } = await import('../test-support/db.js')
 const { createApp } = await import('../src/app.js')
 const { registerMessengerHandlers } = await import('../src/services/messenger/messenger.service.js')
-const { resolveToken } = await import('../src/services/messenger/send.service.js')
+const { encryptSecret } = await import('../src/lib/secrets.js')
 const customerRepo = await import('../src/repositories/messenger/customer.repository.js')
 const conversationRepo = await import('../src/repositories/messenger/conversation.repository.js')
 const messageRepo = await import('../src/repositories/messenger/message.repository.js')
@@ -53,11 +54,14 @@ function mockMeta(t, respond = () => Response.json({ message_id: randomUUID() })
 }
 
 async function makeOwner(t, fields = {}) {
-  const shop = await createShop('Messenger test', { fb_page_id: randomUUID(), ...fields })
+  const pageToken = randomUUID()
+  const shop = await createShop('Messenger test', {
+    fb_page_id: randomUUID(), fb_page_token: encryptSecret(pageToken), ...fields,
+  })
   t.after(() => dropShops(shop.id))
   const user = await createUser(shop.id, `${randomUUID()}@example.test`)
   const token = jwt.sign({ shopId: shop.id }, process.env.JWT_SECRET, { subject: user.id })
-  return { shop, user, token, psid: randomUUID() }
+  return { shop, user, token, pageToken, psid: randomUUID() }
 }
 
 async function startConversation(owner, timestamp, pageId = owner.shop.fb_page_id) {
@@ -123,15 +127,20 @@ async function waitFor(check) {
   assert.fail('Messenger webhook did not finish')
 }
 
-test('chọn token của cửa hàng, có thể dùng token dự phòng', () => {
-  assert.equal(resolveToken('page', 'fallback'), 'page')
-  assert.equal(resolveToken(null, 'fallback'), 'fallback')
-  assert.throws(() => resolveToken('', ''), { code: 'MESSENGER_NOT_CONFIGURED' })
+test('cửa hàng thiếu token riêng không gửi qua token dùng chung', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t, { fb_page_token: null })
+  const draft = await makeDraft(owner)
+  const calls = mockMeta(t)
+  const result = await act(owner, draft.id, 'approve')
+  assert.equal(result.draft.status, 'FAILED')
+  assert.equal(result.draft.failureReason, 'NOT_CONFIGURED')
+  assert.equal(calls.length, 0)
 })
 
 test('webhook có chữ ký chỉ soạn nháp, chủ shop sửa rồi duyệt mới gửi', async (t) => {
   if (!base) return t.skip('PostgreSQL không truy cập được')
-  const owner = await makeOwner(t, { fb_page_token: 'test-page-token' })
+  const owner = await makeOwner(t)
   const calls = mockMeta(t, () => Response.json({ message_id: 'meta-confirmed-id' }))
   const mid = randomUUID()
   assert.equal((await postWebhook(owner, { mid, valid: false })).status, 403)
@@ -155,7 +164,7 @@ test('webhook có chữ ký chỉ soạn nháp, chủ shop sửa rồi duyệt m
   assert.equal(calls.length, 1)
   assert.ok(calls[0].url.pathname.endsWith(`/${owner.shop.fb_page_id}/messages`))
   assert.equal(calls[0].url.search, '')
-  assert.equal(calls[0].headers.Authorization, 'Bearer test-page-token')
+  assert.equal(calls[0].headers.Authorization, `Bearer ${owner.pageToken}`)
   assert.deepEqual(calls[0].body, {
     recipient: { id: owner.psid }, messaging_type: 'RESPONSE', message: { text: content.trim() },
   })
@@ -182,7 +191,7 @@ test('hai lượt duyệt đồng thời chỉ gửi một lần bằng nội du
     assert.equal(second.draft.status, 'SENDING')
     assert.equal(second.draft.content, 'Nội dung duyệt lần đầu')
     assert.equal(calls.length, 1)
-    assert.equal(calls[0].headers.Authorization, 'Bearer messenger-test-fallback')
+    assert.equal(calls[0].headers.Authorization, `Bearer ${owner.pageToken}`)
   } finally {
     deliver.resolve(Response.json({ message_id: randomUUID() }))
   }

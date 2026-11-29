@@ -3,7 +3,7 @@
 process.env.NODE_ENV = 'test'
 process.env.LOG_LEVEL = 'fatal'
 process.env.JWT_SECRET = 'test-secret-only'
-process.env.FB_PAGE_ACCESS_TOKEN = 'env-page-token'
+process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.AI_MOCK = 'true'
 process.env.AI_MOCK_SCRIPT = ''
 // Small limit so the quota test does not have to make 50 calls.
@@ -11,6 +11,7 @@ process.env.AI_DAILY_RUN_LIMIT = '3'
 
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 
 const { createShop, dropShops, dbAvailable, pool } = await import('../test-support/db.js')
 const gate = await import('../src/services/messenger/gate.service.js')
@@ -18,11 +19,14 @@ const messenger = await import('../src/services/messenger/messenger.service.js')
 const customerRepo = await import('../src/repositories/messenger/customer.repository.js')
 const conversationRepo = await import('../src/repositories/messenger/conversation.repository.js')
 const webhook = await import('../src/services/webhook/webhook.service.js')
+const { encryptSecret } = await import('../src/lib/secrets.js')
 
 after(async () => { await pool.end() })
 
 async function makeShop() {
-  return createShop(`gate-${Date.now()}-${Math.random()}`, { fb_page_id: psidFor() })
+  return createShop(`gate-${Date.now()}-${Math.random()}`, {
+    fb_page_id: psidFor(), fb_page_token: encryptSecret(randomUUID()),
+  })
 }
 
 const psidFor = () => `psid-${Date.now()}-${Math.random()}`
@@ -209,7 +213,9 @@ test('nối vào handler: bot bật thì tạo nháp và chưa gửi tin', async
 test('qua đường ống webhook: gate chạy và sự kiện vẫn PROCESSED', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const pageId = `page-gate-${Date.now()}`
-  const shop = await createShop(`gate-pipe-${Date.now()}-${Math.random()}`, { fb_page_id: pageId })
+  const shop = await createShop(`gate-pipe-${Date.now()}-${Math.random()}`, {
+    fb_page_id: pageId, fb_page_token: encryptSecret(randomUUID()),
+  })
   webhook.resetHandlers()
   messenger.registerMessengerHandlers()
   try {

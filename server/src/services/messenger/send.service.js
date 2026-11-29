@@ -3,20 +3,14 @@ import * as outbox from '../../repositories/messenger/messengerOutbox.repository
 import * as messages from '../../repositories/messenger/message.repository.js'
 import { withTransaction } from '../../repositories/database.js'
 import { sendText } from './graph.client.js'
-import { env } from '../../config/env.js'
+import { connectedPage } from './connection.service.js'
 import { appError, forbidden, notFound } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
 
-export function resolveToken(shopToken, deploymentToken) {
-  const token = shopToken || deploymentToken
-  if (!token) throw appError('MESSENGER_NOT_CONFIGURED', 'Cửa hàng chưa có Page access token để gửi tin nhắn.')
-  return token
-}
-
 export async function sendingPage(shopId) {
-  const shop = await shopRepo.findByIdWithToken(shopId)
-  if (!shop?.fb_page_id || shop.is_demo) throw appError('MESSENGER_NOT_CONFIGURED')
-  return { pageId: shop.fb_page_id, token: resolveToken(shop.fb_page_token, env.FB_PAGE_ACCESS_TOKEN) }
+  const page = connectedPage(await shopRepo.findByIdWithToken(shopId))
+  if (!page) throw appError('MESSENGER_NOT_CONFIGURED')
+  return page
 }
 
 function view(row) {

@@ -8,3 +8,7 @@ export const shopRouter = Router()
 shopRouter.get('/payment', controller.getPaymentConfig)
 shopRouter.put('/payment', validator.setPaymentSecret, controller.setPaymentSecret)
 shopRouter.delete('/payment', controller.clearPaymentSecret)
+
+shopRouter.get('/messenger', controller.getMessengerConnection)
+shopRouter.put('/messenger', validator.setMessengerConnection, controller.setMessengerConnection)
+shopRouter.post('/messenger/disconnect', validator.disconnectMessenger, controller.disconnectMessenger)

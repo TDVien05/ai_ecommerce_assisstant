@@ -1,4 +1,5 @@
 import * as paymentService from '../../services/shop/payment.service.js'
+import * as messenger from '../../services/messenger/connection.service.js'
 
 /**
  * Payment settings of the caller's own shop. requireAuth already scoped req.auth.
@@ -14,4 +15,16 @@ export const setPaymentSecret = async (req, res) => {
 
 export const clearPaymentSecret = async (req, res) => {
   res.json({ payment: await paymentService.clearPaymentSecret(req.auth.shopId) })
+}
+
+export const getMessengerConnection = async (req, res) => {
+  res.json({ messenger: await messenger.getConnection(req.auth.shopId) })
+}
+
+export const setMessengerConnection = async (req, res) => {
+  res.json({ messenger: await messenger.setConnection(req.auth, req.body) })
+}
+
+export const disconnectMessenger = async (req, res) => {
+  res.json({ messenger: await messenger.disconnect(req.auth, req.body) })
 }

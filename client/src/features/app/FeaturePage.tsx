@@ -15,11 +15,12 @@ import { isReal } from '@/lib/realApi'
 /** Trang chức năng. "Sổ thu chi" có danh sách giao dịch; phần còn lại chưa nối dữ liệu. */
 export function FeaturePage({ id, title, about, allowMock }: { id: string; title: string; about: string; allowMock: boolean }) {
   const realBooks = isReal('finance') || isReal('assistant')
+  const showShop = allowMock || isReal('shop')
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-5 py-8">
         <h1 className="m-0 text-[22px] leading-7 font-semibold tracking-tight">{title}</h1>
-        {!allowMock && !(isReal('finance') && (id === 'ledger' || id === 'reports')) && !(realBooks && id === 'ledger') && !(isReal('orders') && id === 'orders') && !(isReal('alerts') && id === 'fraud') && !(isReal('shop') && id === 'settings') ? <Empty about={about} /> : id === 'ledger' ? (
+        {!allowMock && !(isReal('finance') && (id === 'ledger' || id === 'reports')) && !(realBooks && id === 'ledger') && !(isReal('orders') && id === 'orders') && !(isReal('alerts') && id === 'fraud') && id !== 'settings' && id !== 'sources' ? <Empty about={about} /> : id === 'ledger' ? (
           <>
           {allowMock && !isReal('finance') && <><p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p><ThresholdCard /></>}
           <Tabs defaultValue={new URLSearchParams(window.location.search).get('tab') === 'templates' || (!allowMock && !isReal('finance')) ? 'templates' : isReal('finance') ? 'entries' : 'payments'} className="gap-4">
@@ -49,21 +50,21 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
         ) : id === 'messenger' ? (
           <><p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p><MessengerPage /></>
         ) : id === 'sources' ? (
-          <><p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p><SourcesPage /></>
+          <SourcesPage allowMock={allowMock} />
         ) : id === 'settings' ? (
-          <Tabs defaultValue="shop" className="gap-4">
+          showShop ? <Tabs defaultValue="shop" className="gap-4">
             <TabsList variant="line">
               <TabsTrigger value="shop">Cửa hàng</TabsTrigger>
               <TabsTrigger value="payment">Thanh toán</TabsTrigger>
             </TabsList>
             <TabsContent value="shop">
               {!isReal('shop') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}
-              <SettingsPage />
+              <SettingsPage showShop />
             </TabsContent>
             <TabsContent value="payment">
               <PaymentSettings />
             </TabsContent>
-          </Tabs>
+          </Tabs> : <SettingsPage showShop={false} />
         ) : (
           <Empty about={about} />
         )}
