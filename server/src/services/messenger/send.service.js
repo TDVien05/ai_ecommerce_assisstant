@@ -7,6 +7,7 @@ import { sendText } from './graph.client.js'
 import { connectedPage } from './connection.service.js'
 import { appError, forbidden, notFound } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
+import { requestProactiveScan } from '../assistant/proactive.service.js'
 
 export async function sendingPage(shopId, db) {
   const page = connectedPage(await shopRepo.findByIdWithToken(shopId, db))
@@ -38,11 +39,13 @@ async function expireIfClosed(shopId, row, db) {
 }
 
 export async function rejectDraft(shopId, id) {
-  return withTransaction(async (db) => {
+  const rejected = await withTransaction(async (db) => {
     const row = await findDraft(shopId, id, db)
     if (row.status !== 'DRAFT') return view(row)
     return view(await outbox.transition(shopId, id, { from: 'DRAFT', to: 'REJECTED' }, db))
   })
+  if (rejected.status === 'REJECTED') requestProactiveScan(shopId, { force: true })
+  return rejected
 }
 
 export async function approveDraft(shopId, id, { ownerId, content }) {
@@ -55,6 +58,7 @@ export async function approveDraft(shopId, id, { ownerId, content }) {
     if (!updated) throw forbidden()
     return updated
   })
+  if (approved.status === 'APPROVED' || approved.status === 'EXPIRED') requestProactiveScan(shopId, { force: true })
   return sendApproved(shopId, approved)
 }
 
@@ -70,8 +74,8 @@ export async function sendOwnerMessage({ shopId, userId }, conversationId, { req
       return existing
     }
     const { pageId } = await sendingPage(shopId, db)
-    const row = await outbox.createOwnerApproved(shopId, {
-      ownerId: userId, conversationId, pageId, content, dedupeKey: key,
+    const row = await outbox.createApproved(shopId, {
+      ownerId: userId, conversationId, pageId, content, dedupeKey: key, source: 'owner',
     }, db)
     if (!row) throw forbidden()
     return row
@@ -86,14 +90,34 @@ export async function retryFailedMessage({ shopId, userId }, id) {
     const key = `retry:${shopId}:${id}`
     const existing = await outbox.findByDedupeKey(shopId, key, db)
     if (existing) return existing
-    const row = await outbox.createOwnerApproved(shopId, {
+    const row = await outbox.createApproved(shopId, {
       ownerId: userId, conversationId: failed.conversation_id, pageId: failed.page_id,
-      content: failed.content, dedupeKey: key,
+      content: failed.content, dedupeKey: key, source: 'owner',
     }, db)
     if (!row) throw forbidden()
     return row
   })
   return sendApproved(shopId, approved)
+}
+
+const assistantKey = (shopId, stepId) => `assistant:${shopId}:${stepId}`
+
+export async function queueAssistantMessage({ shopId, userId, stepId }, { conversationId, text }, db) {
+  if (!await conversations.lockById(shopId, conversationId, db)) {
+    throw notFound('Không tìm thấy hội thoại.')
+  }
+  const { pageId } = await sendingPage(shopId, db)
+  const row = await outbox.createApproved(shopId, {
+    ownerId: userId, conversationId, pageId, content: text, dedupeKey: assistantKey(shopId, stepId), source: 'assistant',
+  }, db)
+  if (!row) throw forbidden()
+  return row.id
+}
+
+export async function sendAssistantMessage(shopId, stepId) {
+  const row = await outbox.findByDedupeKey(shopId, assistantKey(shopId, stepId))
+  if (!row) throw notFound('Không tìm thấy tin đã duyệt.')
+  return sendApproved(shopId, row)
 }
 
 async function sendApproved(shopId, approved) {

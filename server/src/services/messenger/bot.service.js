@@ -6,6 +6,7 @@ import { sendingPage } from './send.service.js'
 import { botDedupeKey, MAX_MESSENGER_TEXT_LENGTH, stageBotDraft } from './draft.service.js'
 import { botTools } from './tools/bot.tools.js'
 import { logger } from '../../lib/logger.js'
+import { requestProactiveScan } from '../assistant/proactive.service.js'
 
 const HISTORY_LIMIT = 20
 
@@ -70,8 +71,10 @@ export async function answerCustomer({
   }
 
   if (!content) return { drafted: false, reason: 'empty_reply' }
-  return stageBotDraft({
+  const draft = await stageBotDraft({
     shopId, conversationId, inboundMid, pageId: shop.fb_page_id,
     content: Array.from(content).slice(0, MAX_MESSENGER_TEXT_LENGTH).join(''),
   })
+  if (draft.drafted) requestProactiveScan(shopId, { force: true })
+  return draft
 }

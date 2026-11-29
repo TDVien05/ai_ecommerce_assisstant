@@ -75,7 +75,9 @@ test('sensitive proposals require a scoped owner and preserve the approval bound
     await assert.rejects(approve(owner, draft.stepId), { code: 'BAD_REQUEST' })
     await assert.rejects(updateMessageDraft(owner, draft.stepId, { text: 'Nháp', conversationId: otherReceiver }), { code: 'STEP_NOT_FOUND' })
     await updateMessageDraft(owner, draft.stepId, { text: 'Mình đã chỉnh nội dung.', conversationId: receiver })
-    await assert.rejects(approve(owner, draft.stepId), { code: 'ASSISTANT_UNAVAILABLE' })
+    await assert.rejects(approve(owner, draft.stepId, {
+      messageDraft: { text: 'Mình đã chỉnh nội dung.', conversationId: receiver },
+    }), { code: 'MESSENGER_NOT_CONFIGURED' })
     assert.deepEqual(await getLogs(shopId, draft.stepId), [])
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM messages WHERE conversation_id = $1', [receiver])).rows[0].n, 0)
   } finally {

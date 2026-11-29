@@ -58,17 +58,24 @@ function MessageDraftStep({ block }: { block: Extract<Block, { type: 'agentStep'
   const [text,setText] = useState(block.messageDraft?.text ?? '')
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
+  const pending = block.deliveryStatus === 'APPROVED' || block.deliveryStatus === 'SENDING'
   useEffect(() => {
+    if (block.state !== 'waiting') return
     let active=true
     api.get<{items:{id:string;name:string}[]}>('/assistant/message-recipients').then((value)=>{if(active)setRecipients(value.items)}).catch((err:unknown)=>{if(active)setError(err instanceof Error ? err.message : 'Không tải được hội thoại.')})
     return ()=>{active=false}
-  },[])
-  async function send() {
-    if (busy || !selected || !text.trim()) { setError('Chọn hội thoại và nhập nội dung trước khi duyệt.'); return }
+  },[block.state])
+  async function send(refresh = false) {
+    if (busy) return
+    if (!refresh && (!selected || !text.trim())) {
+      setError('Chọn hội thoại và nhập nội dung trước khi duyệt.')
+      return
+    }
     setBusy(true);setError('')
     try {
-      await api.post(`/assistant/steps/${encodeURIComponent(block.stepId)}/message-draft`,{conversationId:selected,text:text.trim()})
-      await ai.approve(block.stepId)
+      await api.post(`/assistant/steps/${encodeURIComponent(block.stepId)}/approve`, refresh ? {} : {
+        messageDraft: { conversationId: selected, text: text.trim() },
+      })
     } catch(err) { setError(err instanceof Error ? err.message : 'Chưa gửi được tin nhắn.') } finally { setBusy(false) }
   }
   const extra=block.state==='waiting' ? <div className="mt-3 flex flex-col gap-2 border border-border p-3">
@@ -79,8 +86,24 @@ function MessageDraftStep({ block }: { block: Extract<Block, { type: 'agentStep'
     <label htmlFor={`message-${block.stepId}`}>Nội dung tin nhắn</label>
     <textarea id={`message-${block.stepId}`} className="min-h-24 rounded-sm border border-input bg-background p-3 text-sm" maxLength={2000} value={text} onChange={(event)=>setText(event.target.value)} />
     <p>Tin đã gửi không thể hoàn tác. Chỉ gửi khi bạn duyệt.</p>{error && <p role="alert">{error}</p>}
-  </div> : undefined
-  return <AgentStep title={block.title} state={block.state} steps={block.steps} approveLabel={block.approveLabel} onApprove={()=>void send()} canUndo={false} extra={extra} doneText={block.doneText} />
+  </div> : pending ? (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="status" className="m-0">Đang gửi tin nhắn.</p>
+      <Button variant="outline" disabled={busy} onClick={() => void send(true)}>Kiểm tra trạng thái</Button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  ) : block.state === 'failed' && block.doneText ? <p className="m-0">{block.doneText}</p> : undefined
+  return <AgentStep
+    title={block.title}
+    state={pending ? 'working' : block.state}
+    steps={pending ? [] : block.steps}
+    approveLabel={block.approveLabel}
+    actionsDisabled={busy}
+    onApprove={() => void send()}
+    canUndo={false}
+    extra={extra}
+    doneText={block.doneText}
+  />
 }
 
 /** Đổi một khối dữ liệu của AI thành component Flowy tương ứng. */

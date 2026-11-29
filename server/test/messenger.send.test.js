@@ -13,6 +13,7 @@ process.env.FB_PAGE_ACCESS_TOKEN = 'messenger-test-fallback'
 process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.AI_MOCK = 'true'
 process.env.AI_MOCK_SCRIPT = ''
+process.env.PROACTIVE_ENABLED = 'true'
 
 const { createShop, createUser, dbAvailable, dropShops, pool } = await import('../test-support/db.js')
 const { createApp } = await import('../src/app.js')
@@ -22,6 +23,11 @@ const customerRepo = await import('../src/repositories/messenger/customer.reposi
 const conversationRepo = await import('../src/repositories/messenger/conversation.repository.js')
 const messageRepo = await import('../src/repositories/messenger/message.repository.js')
 const { stageBotDraft } = await import('../src/services/messenger/draft.service.js')
+const { makeStep } = await import('../src/services/assistant/steps.js')
+const { createStep, insertMessage, getLogs } = await import('../src/services/assistant/store.js')
+const { withTransaction } = await import('../src/repositories/database.js')
+const { scanProactive, loadProactive } = await import('../src/services/assistant/proactive.service.js')
+const { queryData } = await import('../src/services/assistant/query-data.service.js')
 
 const localFetch = globalThis.fetch
 let server
@@ -58,7 +64,11 @@ async function makeOwner(t, fields = {}) {
   const shop = await createShop('Messenger test', {
     fb_page_id: randomUUID(), fb_page_token: encryptSecret(pageToken), ...fields,
   })
-  t.after(() => dropShops(shop.id))
+  t.after(async () => {
+    await pool.query('DELETE FROM assistant_action_log WHERE shop_id = $1', [shop.id])
+    await pool.query('DELETE FROM assistant_steps WHERE shop_id = $1', [shop.id])
+    await dropShops(shop.id)
+  })
   const user = await createUser(shop.id, `${randomUUID()}@example.test`)
   const token = jwt.sign({ shopId: shop.id }, process.env.JWT_SECRET, { subject: user.id })
   return { shop, user, token, pageToken, psid: randomUUID() }
@@ -375,4 +385,94 @@ test('chỉ thử lại thủ công khi gửi lỗi rõ ràng và mỗi lần l�
   assert.equal(calls.length, 2)
   const after = await inbox(owner, { path })
   assert.equal(after.items.find((line) => line.id === draft.id).canRetry, false)
+})
+
+async function recordAssistantStep(owner) {
+  const actions = [{ tool: 'send_customer_message', input: { text: 'Nội dung AI gợi ý', conversationId: null } }]
+  const view = makeStep(actions)
+  await withTransaction(async (db) => {
+    const message = { id: randomUUID(), role: 'assistant', blocks: [view] }
+    await insertMessage(owner.shop.id, 'hub', message, db)
+    await createStep(owner.shop.id, 'hub', message.id, { view, actions }, db)
+  })
+  return view.stepId
+}
+
+async function actStep(owner, id, action, body = {}) {
+  const response = await localFetch(`${base}/api/assistant/steps/${id}/${action}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return { status: response.status, ...(await response.json()) }
+}
+
+test('chat chỉ gửi nội dung chủ shop đã duyệt sau commit và không gửi trùng', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const foreign = await makeOwner(t)
+  const { conversationId } = await startConversation(owner, new Date(Date.now() - 1000))
+  const otherConversation = await startConversation(foreign, new Date(Date.now() - 1000))
+  const stepId = await recordAssistantStep(owner)
+  const approved = { messageDraft: { conversationId, text: 'Đơn của bạn đang được giao.' } }
+  const received = []
+  const calls = mockMeta(t, async () => {
+    received.push(...await draftRows(owner.shop.id))
+    return Response.json({ message_id: randomUUID() })
+  })
+  assert.equal((await actStep(foreign, stepId, 'approve', approved)).status, 404)
+  assert.equal((await actStep(owner, stepId, 'approve')).status, 400)
+  assert.equal((await actStep(owner, stepId, 'approve', {
+    messageDraft: { ...approved.messageDraft, conversationId: otherConversation.conversationId },
+  })).status, 404)
+  assert.deepEqual(await draftRows(owner.shop.id), [])
+  assert.equal(calls.length, 0)
+  await Promise.all([actStep(owner, stepId, 'approve', approved), actStep(owner, stepId, 'approve', approved)])
+  const final = await actStep(owner, stepId, 'approve')
+  assert.equal(final.deliveryStatus, 'SENT')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].body.message.text, approved.messageDraft.text)
+  assert.equal(calls[0].body.recipient.id, owner.psid)
+  assert.equal(received[0].status, 'SENDING')
+  assert.equal(received[0].source, 'assistant')
+  assert.equal((await actStep(owner, stepId, 'undo')).status, 409)
+  const data = await queryData({ entity: 'messenger_drafts', fields: ['status', 'content'] }, { shopId: owner.shop.id })
+  assert.equal(data.rows[0][0], 'Đã gửi')
+  assert.doesNotMatch(JSON.stringify(data.modelRows), /đang được giao/)
+  assert.deepEqual((await queryData({ entity: 'messenger_drafts', fields: ['status'] }, { shopId: foreign.shop.id })).rows, [])
+  assert.doesNotMatch(JSON.stringify(await getLogs(owner.shop.id, stepId)), /đang được giao/)
+})
+
+test('chat báo Meta lỗi và kết quả thiếu xác nhận theo trạng thái thật', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const { conversationId } = await startConversation(owner, new Date(Date.now() - 1000))
+  const calls = mockMeta(t, () => calls.length === 1
+    ? Response.json({ error: { code: 190 } }, { status: 400 })
+    : Response.json({ recipient_id: owner.psid }))
+  const approved = { messageDraft: { conversationId, text: 'Shop đang kiểm tra.' } }
+  const failed = await recordAssistantStep(owner)
+  assert.equal((await actStep(owner, failed, 'approve', approved)).deliveryStatus, 'FAILED')
+  const unknown = await recordAssistantStep(owner)
+  assert.equal((await actStep(owner, unknown, 'approve', approved)).deliveryStatus, 'UNKNOWN')
+  assert.equal((await actStep(owner, unknown, 'approve')).deliveryStatus, 'UNKNOWN')
+  assert.equal(calls.length, 2)
+})
+
+test('nhắc bản nháp bot đúng cửa hàng và tự hết khi từ chối', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const other = await makeOwner(t)
+  const draft = await makeDraft(owner)
+  await scanProactive(owner.shop.id, { opened: true, force: true })
+  await scanProactive(other.shop.id, { opened: true, force: true })
+  const view = await loadProactive(owner.shop.id)
+  assert.equal(view.notices[0].headline, 'Có 1 tin khách chờ duyệt')
+  assert.equal(view.notices[0].target.page, 'messenger')
+  assert.equal((await loadProactive(other.shop.id)).notices.length, 0)
+  await scanProactive(owner.shop.id, { opened: true, force: true })
+  assert.equal((await loadProactive(owner.shop.id)).notices.length, 1)
+  await act(owner, draft.id, 'reject')
+  await scanProactive(owner.shop.id, { opened: true, force: true })
+  assert.equal((await loadProactive(owner.shop.id)).notices.length, 0)
 })

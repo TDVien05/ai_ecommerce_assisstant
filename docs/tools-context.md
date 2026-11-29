@@ -37,7 +37,7 @@ Example requests are in Vietnamese, as the shop owner types them.
 Looks up, filters and aggregates the shop's own records (`tools/query.js`, `query-data.service.js`, `query-entities.js`).
 
 - **Input:** `entity`, `fields` (up to 12), `filters` (up to 10; `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`), `groupBy` (up to 2; day, week or month for dates), `metrics` (`count`, `sum`, `avg`, `min`, `max`), `sort`, `limit` (up to 100, default 50).
-- **Entities:** `ledger`, `orders`, `order_items`, `products`, `customers`, `payments` (bank transactions already linked to the shop), `files`, `imports`, `alerts`, `conversations`, `messages`, `todos`.
+- **Entities:** `ledger`, `orders`, `order_items`, `products`, `customers`, `payments` (bank transactions already linked to the shop), `files`, `imports`, `alerts`, `conversations`, `messages`, `messenger_drafts`, `todos`. `messenger_drafts` includes the source and delivery status for approved and pending replies.
 - **Limits:** read-only transaction with a statement timeout; only listed fields; phone numbers are masked and addresses hidden. Free text from outside sources (such as messages, notes and bank descriptions) is shown to the owner after pattern-based redaction and is not sent to the model.
 - **Examples:** "Đơn nào đang chờ thanh toán?", "Doanh thu theo ngày trong tuần này là bao nhiêu đơn?"
 
@@ -119,10 +119,10 @@ Proposes 1 to 20 changes for the owner to approve (`tools/change.js` and the `ch
 | `todos` | create, update, delete | |
 | `conversations` | update | Turn the AI on or off for one conversation |
 | `bank` | update | Receiving bank account. **Disabled** unless `ASSISTANT_SENSITIVE_ENABLED=true` |
-| `customer_message` | create | Draft only. **Sending is not connected** |
+| `customer_message` | create | Prepare one draft for owner review and delivery through the shop's connected Messenger Page |
 
 - **Bank account:** the bank code, account number and name must appear in the owner's current message; approval and undo require the password again.
-- **Customer message:** the owner picks the recipient among the shop's conversations, edits the text and approves. The send function reports that nothing was sent. Drafts with long unlabelled digit sequences are rejected. A sent message could not be undone.
+- **Customer message:** the owner picks one conversation, edits the text and approves it. The step reports that delivery is pending, confirmed by Meta, failed, unknown, or outside the reply window. Drafts with long unlabelled digit sequences are rejected. Sending is irreversible.
 - **Undo logs** for products, customers, todos, conversations, order details and bank data are encrypted with `APP_ENCRYPTION_KEY`, or `JWT_SECRET` if unset. Keep the key stable so earlier changes can still be undone.
 - **Examples:** "Ghi khoản chi 200.000 đồng tiền điện hôm nay.", "Tạm giữ cảnh báo đang mở."
 
