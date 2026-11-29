@@ -47,7 +47,7 @@ export function ProactiveNotice({
         </Button>
         {onDismiss && (
           <Button size="lg" variant="outline" onClick={onDismiss}>
-            Bỏ qua cảnh báo
+            {risk ? 'Bỏ qua cảnh báo' : 'Bỏ qua nhắc nhở'}
           </Button>
         )}
       </BlockFooter>

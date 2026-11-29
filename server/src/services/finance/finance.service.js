@@ -69,10 +69,10 @@ export async function getTopProducts(shopId, query) {
 // Partial report: missing inputs are disclosed instead of being treated as zero.
 async function partialReport(shopId, query, client) {
   validatePeriod(query)
-  const [coverage,row,points,products]=await Promise.all([
-    ledgerRepo.reportCoverage(shopId,query,client),ledgerRepo.summary(shopId,query,client),
-    ledgerRepo.timeseries(shopId,{...query,interval:'day'},client),ledgerRepo.topProducts(shopId,{...query,limit:5},client),
-  ])
+  const coverage = await ledgerRepo.reportCoverage(shopId, query, client)
+  const row = await ledgerRepo.summary(shopId, query, client)
+  const points = await ledgerRepo.timeseries(shopId, { ...query, interval: 'day' }, client)
+  const products = await ledgerRepo.topProducts(shopId, { ...query, limit: 5 }, client)
   const revenue=money(row.revenue),expenses=money(row.expenses),knownCost=money(row.cost)
   const complete=coverage.classified>0 && coverage.unknown===0 && coverage.missing_cost===0 && row.missing_items===0
   const cost=complete?knownCost:null, grossProfit=complete?money(revenue-cost):null
