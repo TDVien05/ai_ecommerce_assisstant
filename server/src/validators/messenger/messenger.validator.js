@@ -30,3 +30,7 @@ export const approveBody = validate(
 export const rejectBody = validate(
   z.object({}).strict().optional(), 'body', 'Yêu cầu từ chối không hợp lệ.',
 )
+
+export const sendBody = validate(
+  z.object({ content, requestId: z.string().uuid() }).strict(), 'body', 'Nội dung tin nhắn không hợp lệ.',
+)

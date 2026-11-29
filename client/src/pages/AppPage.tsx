@@ -93,7 +93,7 @@ function EmptyApp() {
   const go = (id: string) => navigate(id === HUB ? '/app' : `/pages/${id}`)
   return <AppShell shopName={session?.shop.name ?? ''} hubPending={0} threads={[]} features={FEATURES} activeId={feature?.id ?? HUB} onNavigate={go}
     topbar={<><b className="font-semibold">{feature?.label ?? 'Chat trung tâm'}</b><span className="flex-1" /><ThemeToggle /><Button variant="ghost" onClick={() => { logout(); window.location.assign('/') }}>Đăng xuất</Button></>}>
-    {feature && (feature.id === 'settings' || feature.id === 'sources') ? (
+    {feature && (feature.id === 'settings' || feature.id === 'sources' || (feature.id === 'messenger' && isReal('conversations'))) ? (
       <FeaturePage id={feature.id} title={feature.label} about={feature.about} allowMock={false} />
     ) : <div className="flex-1 overflow-y-auto"><div className="mx-auto max-w-2xl space-y-4 p-6">
       {feature ? <><h1 className="text-[22px] font-semibold">{feature.label}</h1><p>{feature.about}</p><p className="border border-dashed p-4 text-muted-foreground">Chưa có dữ liệu. Hãy kết nối nguồn dữ liệu để bắt đầu.</p></> : <><h1 className="text-[22px] font-semibold">Chào mừng bạn đến với Flowy</h1><div className="border p-4"><p>Mình là Flowy. Bạn có thể bắt đầu bằng cách kết nối nguồn dữ liệu của cửa hàng.</p><p className="mt-2 text-sm text-muted-foreground">Các tính năng dữ liệu thật sẽ sẵn sàng khi kết nối máy chủ.</p></div><Button variant="outline" onClick={() => go('sources')}>Xem nguồn dữ liệu</Button></>}

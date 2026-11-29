@@ -38,6 +38,8 @@ type AgentStepProps = {
   onEdit?: () => void
   /** Bỏ qua đề xuất mà không thay đổi dữ liệu. */
   onSkip?: () => void
+  skipLabel?: string
+  actionsDisabled?: boolean
   onUndo?: () => void
   onRetry?: () => void
   /** Dòng nói hậu quả khi hoàn tác, bắt buộc khi có onUndo. */
@@ -83,7 +85,7 @@ export function AgentStep(props: AgentStepProps) {
       </BlockBody>
       {state === 'waiting' && (
         <BlockFooter>
-          <Button size="lg" onClick={props.onApprove}>
+          <Button size="lg" onClick={props.onApprove} disabled={props.actionsDisabled}>
             <Check />
             {approveLabel}
           </Button>
@@ -92,7 +94,11 @@ export function AgentStep(props: AgentStepProps) {
               Sửa trước
             </Button>
           )}
-          {props.onSkip && <Button size="lg" variant="outline" onClick={props.onSkip}>Bỏ qua</Button>}
+          {props.onSkip && (
+            <Button size="lg" variant="outline" onClick={props.onSkip} disabled={props.actionsDisabled}>
+              {props.skipLabel ?? 'Bỏ qua'}
+            </Button>
+          )}
           <span className="flex-1" />
           <span className="text-xs text-muted-foreground">{props.canUndo === false ? 'Tin đã gửi không thể hoàn tác' : 'Ghi xong vẫn hoàn tác được'}</span>
         </BlockFooter>

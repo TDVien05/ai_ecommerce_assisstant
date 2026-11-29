@@ -1,14 +1,15 @@
 import * as shopRepo from '../../repositories/shop/shop.repository.js'
 import * as outbox from '../../repositories/messenger/messengerOutbox.repository.js'
 import * as messages from '../../repositories/messenger/message.repository.js'
+import * as conversations from '../../repositories/messenger/conversation.repository.js'
 import { withTransaction } from '../../repositories/database.js'
 import { sendText } from './graph.client.js'
 import { connectedPage } from './connection.service.js'
 import { appError, forbidden, notFound } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
 
-export async function sendingPage(shopId) {
-  const page = connectedPage(await shopRepo.findByIdWithToken(shopId))
+export async function sendingPage(shopId, db) {
+  const page = connectedPage(await shopRepo.findByIdWithToken(shopId, db))
   if (!page) throw appError('MESSENGER_NOT_CONFIGURED')
   return page
 }
@@ -54,7 +55,50 @@ export async function approveDraft(shopId, id, { ownerId, content }) {
     if (!updated) throw forbidden()
     return updated
   })
-  if (!['APPROVED', 'SENDING'].includes(approved.status)) return view(approved)
+  return sendApproved(shopId, approved)
+}
+
+export async function sendOwnerMessage({ shopId, userId }, conversationId, { requestId, content }) {
+  const approved = await withTransaction(async (db) => {
+    if (!await conversations.lockById(shopId, conversationId, db)) {
+      throw notFound('Không tìm thấy hội thoại.')
+    }
+    const key = `owner:${shopId}:${conversationId}:${requestId}`
+    const existing = await outbox.findByDedupeKey(shopId, key, db)
+    if (existing) {
+      if (existing.content !== content) throw appError('CONFLICT', 'Lượt gửi đã dùng nội dung khác.')
+      return existing
+    }
+    const { pageId } = await sendingPage(shopId, db)
+    const row = await outbox.createOwnerApproved(shopId, {
+      ownerId: userId, conversationId, pageId, content, dedupeKey: key,
+    }, db)
+    if (!row) throw forbidden()
+    return row
+  })
+  return sendApproved(shopId, approved)
+}
+
+export async function retryFailedMessage({ shopId, userId }, id) {
+  const approved = await withTransaction(async (db) => {
+    const failed = await findDraft(shopId, id, db)
+    if (failed.status !== 'FAILED') throw appError('CONFLICT', 'Chỉ thử lại được tin đã gửi lỗi.')
+    const key = `retry:${shopId}:${id}`
+    const existing = await outbox.findByDedupeKey(shopId, key, db)
+    if (existing) return existing
+    const row = await outbox.createOwnerApproved(shopId, {
+      ownerId: userId, conversationId: failed.conversation_id, pageId: failed.page_id,
+      content: failed.content, dedupeKey: key,
+    }, db)
+    if (!row) throw forbidden()
+    return row
+  })
+  return sendApproved(shopId, approved)
+}
+
+async function sendApproved(shopId, approved) {
+  if (approved.status !== 'APPROVED' && approved.status !== 'SENDING') return view(approved)
+  const id = approved.id
 
   // Claim in a new transaction after approval commits. A concurrent caller sees SENDING.
   const claim = await withTransaction(async (db) => {

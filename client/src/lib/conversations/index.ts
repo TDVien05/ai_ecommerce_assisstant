@@ -1,3 +1,6 @@
 import { mockConversations } from './mock'
-export const conversationsApi = mockConversations
+import { httpConversations } from './http'
+import { isReal } from '@/lib/realApi'
+
+export const conversationsApi = isReal('conversations') ? httpConversations : mockConversations
 export * from './types'

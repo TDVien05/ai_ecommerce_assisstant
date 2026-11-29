@@ -97,15 +97,21 @@ Login, registration and demo are public; `/me` requires `Authorization: Bearer <
 | GET | `/api/shop/messenger` | Connection metadata for the authenticated shop. |
 | PUT | `/api/shop/messenger` | `{ pageId, accessToken, password }` verifies the owner password and the Page represented by the token, then stores the encrypted token. |
 | POST | `/api/shop/messenger/disconnect` | `{ password }` removes the Page and its stored token. |
+| GET | `/api/messenger/conversations` | Up to 20 recent conversations with `id`, `customerName`, `aiPaused`, `lastMessage`, `updatedAt` and `pendingDrafts`. |
+| GET | `/api/messenger/conversations/:id/messages` | Up to 20 transcript items and drafts, ordered chronologically. Pending drafts are included first when selecting the items. |
+| POST | `/api/messenger/conversations/:id/messages` | `{ content, requestId }` sends an owner-written message. Keep the same UUID across retries for the same submission. Returns `{ draft }`. |
 | PATCH | `/api/messenger/conversations/:id` | `{ aiPaused: true }` pauses the bot for this conversation |
 | POST | `/api/messenger/drafts/:id/approve` | Optional `{ content }` to edit the text before approving. Returns `{ draft }`. |
 | POST | `/api/messenger/drafts/:id/reject` | Dismisses a pending draft. Returns `{ draft }`. |
+| POST | `/api/messenger/drafts/:id/retry` | An explicit retry of a `FAILED` attempt. Each failed attempt can create one successor. Returns `{ draft }`. |
 
 Draft actions are scoped to the authenticated shop. A missing or foreign draft returns `404`. Edited text must contain 1–2,000 characters after trimming. The recipient comes from the draft's conversation. The response includes `id`, `conversationId`, `content`, `source`, `status`, `approvedBy`, `approvedAt`, `metaMessageId`, `failureReason`, `sentAt`, `createdAt`, and `updatedAt`.
 
 Connection endpoints return `{ messenger: { connected, hasToken, tokenMask, pageIdMask, lastMessageAt, canConfigure, encryptionConfigured } }` without credentials. Duplicate Page IDs return `409`, demo mutations return `403`, and saving requires `APP_ENCRYPTION_KEY`. `lastMessageAt` reflects the most recent incoming event of the connected Page.
 
-Approval commits before the server claims the send. Concurrent requests can return `SENDING`. Repeating approval for a delivered, rejected or failed draft returns its persisted state. `SENT` requires a Meta message ID and records the delivered text in the transcript. An explicit Meta rejection is `FAILED`. An ambiguous response is `UNKNOWN`. An approval check also marks a send that has been stuck for more than two minutes as `UNKNOWN`. These sends are never replayed automatically. A draft becomes `EXPIRED` when the most recent verified inbound for its Page is at least 24 hours old or unavailable. Legacy records without a verified Page and simulated messages cannot extend the window. Conversation history and dashboard review controls are in development.
+Transcript items provide `id`, `role`, `content`, `createdAt`, `source`, `status`, `failureReason`, and `canRetry`. The dashboard uses these APIs when `VITE_REAL_API` includes `conversations`. A demo shop can view its sample transcript.
+
+Approval commits before the server claims the send. Concurrent requests can return `SENDING`. Repeating approval for a delivered, rejected or failed draft returns its persisted state. `SENT` requires a Meta message ID and records the delivered text in the transcript. An explicit Meta rejection is `FAILED`. An ambiguous response or a send stuck for more than two minutes appears as `UNKNOWN`. These sends are never replayed automatically. A draft becomes `EXPIRED` when the most recent verified inbound for its Page is at least 24 hours old or unavailable. Legacy records without a verified Page and simulated messages cannot extend the window.
 
 ### Payments
 | Method | Path | Description |

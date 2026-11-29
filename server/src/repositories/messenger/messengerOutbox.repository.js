@@ -1,6 +1,35 @@
 import { query } from '../../config/database.js'
 import { requireShopId } from '../guard.js'
 
+export async function listTimeline(shopId, conversationId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `WITH timeline AS (
+       SELECT m.id, m.role, m.content, m.created_at, NULL::text AS source,
+              CASE WHEN m.role = 'assistant' THEN CASE WHEN m.mid IS NOT NULL THEN 'SENT' ELSE 'UNKNOWN' END END AS status,
+              NULL::text AS failure_reason, false AS can_retry
+        FROM messages m JOIN conversations c ON c.id = m.conversation_id
+        WHERE c.shop_id = $1 AND c.id = $2 AND m.role IN ('user', 'assistant')
+          AND NOT EXISTS (SELECT 1 FROM messenger_outbox o
+            WHERE o.shop_id = $1 AND o.conversation_id = $2 AND o.meta_message_id = m.mid)
+       UNION ALL
+       SELECT o.id, 'assistant', o.content, COALESCE(o.sent_at, o.created_at), o.source,
+              CASE WHEN o.status = 'SENDING' AND o.updated_at < now() - interval '2 minutes'
+                   THEN 'UNKNOWN' ELSE o.status END,
+              o.failure_reason, o.status = 'FAILED' AND NOT EXISTS (
+                SELECT 1 FROM messenger_outbox r WHERE r.shop_id = o.shop_id
+                  AND r.dedupe_key = 'retry:' || o.shop_id || ':' || o.id)
+        FROM messenger_outbox o WHERE o.shop_id = $1 AND o.conversation_id = $2
+          AND o.failure_reason IS DISTINCT FROM 'SUPERSEDED'
+     )
+     SELECT * FROM (
+       SELECT * FROM timeline ORDER BY (status = 'DRAFT') DESC NULLS LAST, created_at DESC, id DESC LIMIT 20
+     ) recent ORDER BY created_at, id`,
+    [shopId, conversationId], db,
+  )
+  return rows
+}
+
 export async function findByDedupeKey(shopId, key, db) {
   requireShopId(shopId)
   const { rows } = await query(
@@ -32,6 +61,19 @@ export async function createBotDraft(shopId, { conversationId, pageId, content, 
     [shopId, conversationId, pageId, content, dedupeKey], db,
   )
   return rows[0]
+}
+
+export async function createOwnerApproved(shopId, { conversationId, pageId, content, dedupeKey, ownerId }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `INSERT INTO messenger_outbox
+       (shop_id, conversation_id, page_id, content, source, dedupe_key, status, approved_by, approved_at)
+     SELECT $1, $2, $3, $4, 'owner', $5, 'APPROVED', u.id, now()
+       FROM users u WHERE u.shop_id = $1 AND u.id = $6
+     ON CONFLICT (dedupe_key) DO NOTHING RETURNING *`,
+    [shopId, conversationId, pageId, content, dedupeKey, ownerId], db,
+  )
+  return rows[0] ?? null
 }
 
 export async function supersedeDraft(shopId, conversationId, db) {
