@@ -113,6 +113,20 @@ export async function startServer() {
     logger.error({ code: error.code }, 'Legacy Messenger token migration failed')
   }
 
+  // Startup seed for the demo accounts: only creates the ones that do not exist yet and never
+  // deletes data. Set SEED_ACCOUNTS_ON_START=false to disable it (e.g. a shared database).
+  if (process.env.SEED_ACCOUNTS_ON_START !== 'false') {
+    try {
+      const { seedAccounts } = await import('../scripts/seed-accounts.js')
+      const seeded = await seedAccounts({ onlyMissing: true })
+      if (seeded.created.length) {
+        logger.info({ accounts: seeded.created.map((account) => account.email) }, 'seed accounts created')
+      }
+    } catch (err) {
+      logger.warn({ err }, 'seed accounts skipped')
+    }
+  }
+
   // Customer Messenger messages are written to `messages` from here on. Registered here, not at
   // import time, so tests calling createApp() keep a clean handler list.
   registerMessengerHandlers()
