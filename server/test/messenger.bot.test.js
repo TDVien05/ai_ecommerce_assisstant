@@ -3,7 +3,7 @@
 process.env.NODE_ENV = 'test'
 process.env.LOG_LEVEL = 'fatal'
 process.env.JWT_SECRET = 'test-secret-only'
-process.env.FB_PAGE_ACCESS_TOKEN = 'env-page-token'
+process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.AI_MOCK = 'true'
 process.env.AI_DAILY_RUN_LIMIT = '50'
 
@@ -19,6 +19,7 @@ const customerRepo = await import('../src/repositories/messenger/customer.reposi
 const conversationRepo = await import('../src/repositories/messenger/conversation.repository.js')
 const messageRepo = await import('../src/repositories/messenger/message.repository.js')
 const { setMockReplies } = await import('../src/services/ai/mock.js')
+const { encryptSecret } = await import('../src/lib/secrets.js')
 
 after(async () => { await pool.end() })
 
@@ -36,7 +37,9 @@ function mockSend() {
 beforeEach(() => setMockReplies([]))
 
 async function makeShop() {
-  return createShop(`bot-${Date.now()}-${Math.random()}`, { fb_page_id: randomUUID() })
+  return createShop(`bot-${Date.now()}-${Math.random()}`, {
+    fb_page_id: randomUUID(), fb_page_token: encryptSecret(randomUUID()),
+  })
 }
 
 /** A customer + conversation + one stored inbound message, as the webhook would leave things. */

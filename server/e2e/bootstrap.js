@@ -9,6 +9,7 @@ import pg from 'pg'
 if (process.env.NODE_ENV !== 'test' || process.env.AI_MOCK !== 'true') throw new Error('E2E requires test mock mode')
 process.env.DEMO_EMAIL = `${randomUUID()}@example.invalid`
 process.env.DEMO_PASSWORD = randomBytes(18).toString('hex')
+process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('hex')
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL })
 const shopId = randomUUID(), userId = randomUUID(), customerId = randomUUID(), orderId = randomUUID()
 const income = 310000 + Math.floor(Math.random() * 100) * 1000
@@ -37,7 +38,7 @@ await writeFile('/shared/scenario.json', JSON.stringify([...scenario, ...scenari
 await writeFile('/shared/test.json', JSON.stringify({ shopId, orderId, paymentCode, income, expense, profit, note }))
 
 let child, stopping = false, restarting = false
-const start = () => { child = spawn(process.execPath, ['src/app.js'], { stdio: 'inherit', env: process.env }); child.once('exit', () => { if (restarting && !stopping) { restarting = false; start(); void writeFile('/shared/restarted', 'ok') } else if (!stopping) process.exit(1) }) }
+const start = () => { child = spawn(process.execPath, ['--import', './e2e/messenger-meta.js', 'src/app.js'], { stdio: 'inherit', env: process.env }); child.once('exit', () => { if (restarting && !stopping) { restarting = false; start(); void writeFile('/shared/restarted', 'ok') } else if (!stopping) process.exit(1) }) }
 watch('/shared', async (_, name) => {
   if (name !== 'restart' || restarting || stopping) return
   restarting = true

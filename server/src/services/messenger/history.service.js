@@ -3,6 +3,7 @@ import * as customerRepo from '../../repositories/messenger/customer.repository.
 import * as conversationRepo from '../../repositories/messenger/conversation.repository.js'
 import * as messageRepo from '../../repositories/messenger/message.repository.js'
 import * as graph from './graph.client.js'
+import { connectedPage } from './connection.service.js'
 import { appError } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
 
@@ -50,7 +51,8 @@ export async function backfillShop(shopId, options = {}) {
   const pageId = options.pageId ?? shop.fb_page_id
   if (!pageId) throw appError('BAD_REQUEST', 'Cửa hàng chưa gắn Page Facebook (fb_page_id).')
 
-  const token = options.token ?? shop.fb_page_token ?? undefined
+  const connection = connectedPage(shop)
+  const token = options.token ?? (connection?.pageId === pageId ? connection.token : undefined)
   if (!token && !graph.hasToken()) {
     throw appError('NOT_CONFIGURED', 'Thiếu Page access token để đọc lịch sử Messenger.')
   }

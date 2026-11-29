@@ -38,6 +38,29 @@ export function hasToken() {
   return Boolean(env.FB_PAGE_ACCESS_TOKEN)
 }
 
+/** Read the identity named by the access token itself. */
+export async function readPageIdentity(token) {
+  let response
+  let payload
+  try {
+    response = await fetch(`${BASE()}/me?fields=id`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: 'error',
+    })
+    payload = await response.json()
+  } catch {
+    throw appError('MESSENGER_API_FAILED', 'Chưa kiểm tra được mã truy cập với Meta. Bạn thử lại sau.')
+  }
+  if ([400, 401, 403].includes(response.status) && payload?.error?.is_transient !== true) {
+    throw appError('BAD_REQUEST', 'Meta từ chối mã truy cập. Bạn kiểm tra lại Page access token.')
+  }
+  if (!response.ok || payload?.error || typeof payload?.id !== 'string') {
+    throw appError('MESSENGER_API_FAILED', 'Chưa kiểm tra được mã truy cập với Meta. Bạn thử lại sau.')
+  }
+  return payload.id
+}
+
 /** Submit an approved text; an ambiguous response must never be retried. */
 export async function sendText({ pageId, psid, text, token }) {
   let response
