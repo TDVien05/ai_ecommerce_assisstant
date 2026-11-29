@@ -45,7 +45,6 @@ JWT_SECRET=change-me
 FB_APP_SECRET=
 FB_VERIFY_TOKEN=any-random-string
 APP_ENCRYPTION_KEY=
-FB_PAGE_ACCESS_TOKEN=           # optional history backfill only
 GRAPH_API_VERSION=v23.0         # check the current version in the App Dashboard
 
 # SePay

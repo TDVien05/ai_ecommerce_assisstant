@@ -6,64 +6,65 @@
 //
 // Live messages do NOT need this: they arrive on /webhooks/messenger. See
 // docs/MESSENGER.md. Meta only lets you read the 20 most recent messages of a conversation.
-import 'dotenv/config'
-import { pool } from '../src/db/pool.js'
+import { parseArgs } from 'node:util'
+import { z } from 'zod'
+import { closeDatabase } from '../src/config/database.js'
+import { AppError, appError } from '../src/errors/index.js'
+import { findByPageId } from '../src/repositories/shop/shop.repository.js'
 import { backfillShop } from '../src/services/messenger/history.service.js'
 
+const cliOptions = {
+  shop: { type: 'string' },
+  page: { type: 'string' },
+  'dry-run': { type: 'boolean', default: false },
+  'max-conversations': { type: 'string' },
+  'max-per-conversation': { type: 'string' },
+}
+const count = z.coerce.number().int().positive().optional()
+const argsSchema = z.object({
+  shop: z.uuid().optional(),
+  page: z.string().regex(/^\d+$/).optional(),
+  'dry-run': z.boolean(),
+  'max-conversations': count,
+  'max-per-conversation': count,
+}).refine(({ shop, page }) => Boolean(shop || page))
+const invalidArgs = () => appError('BAD_REQUEST', 'Dùng --shop <shop-uuid> hoặc --page <fb-page-id>, kèm --dry-run, --max-conversations hoặc --max-per-conversation nếu cần.')
+
 function readArgs(argv) {
-  const args = { dryRun: false }
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]
-    if (arg === '--dry-run') args.dryRun = true
-    else if (arg === '--shop') args.shopId = argv[++i]
-    else if (arg === '--page') args.pageId = argv[++i]
-    else if (arg === '--max-conversations') args.maxConversations = Number(argv[++i])
-    else if (arg === '--max-per-conversation') args.maxPerConversation = Number(argv[++i])
+  let values
+  try {
+    values = parseArgs({ args: argv, options: cliOptions }).values
+  } catch {
+    // Do not print invalid arguments, which may contain credentials.
+    throw invalidArgs()
   }
-  return args
+  const parsed = argsSchema.safeParse(values)
+  if (!parsed.success) throw invalidArgs()
+  return parsed.data
 }
 
 async function main() {
   const args = readArgs(process.argv.slice(2))
+  const shopId = args.shop ?? (await findByPageId(args.page))?.id
+  if (!shopId) throw appError('SHOP_NOT_FOUND', 'Không tìm thấy cửa hàng đã kết nối Trang Facebook này.')
 
-  if (!args.shopId && !args.pageId) {
-    console.error('Cần --shop <shop-uuid> hoặc --page <fb-page-id>.')
-    process.exitCode = 1
-    return
-  }
-
-  let shopId = args.shopId
-  if (!shopId) {
-    // A Page maps to exactly one live shop (demo copies reuse the template's Page id).
-    const { rows } = await pool.query(
-      'SELECT id FROM shops WHERE fb_page_id = $1 AND NOT is_demo ORDER BY created_at LIMIT 1',
-      [args.pageId],
-    )
-    if (!rows[0]) {
-      console.error(`Không tìm thấy shop nào gắn Page ${args.pageId}.`)
-      process.exitCode = 1
-      return
-    }
-    shopId = rows[0].id
-  }
-
-  console.log(`Backfill shop ${shopId}${args.dryRun ? ' (dry run)' : ''}…`)
   const stats = await backfillShop(shopId, {
-    pageId: args.pageId,
-    dryRun: args.dryRun,
-    maxConversations: args.maxConversations,
-    maxPerConversation: args.maxPerConversation,
+    expectedPageId: args.page,
+    dryRun: args['dry-run'],
+    maxConversations: args['max-conversations'],
+    maxPerConversation: args['max-per-conversation'],
   })
 
   console.log(
-    `Xong: ${stats.conversations} hội thoại, lưu ${stats.saved}, bỏ qua ${stats.skipped}, ` +
+    `${args['dry-run'] ? 'Kiểm tra' : 'Xong'}: ${stats.conversations} hội thoại, ` +
+      `${args['dry-run'] ? 'có thể nhập' : 'đã lưu'} ${stats.saved}, bỏ qua ${stats.skipped}, ` +
       `quá hạn 20 tin ${stats.expired}, lỗi ${stats.failed}.`,
   )
 }
 
 main()
+  .finally(closeDatabase)
   .catch((error) => {
-    console.error('Backfill thất bại:', error.message)
+    console.error('Nhập lịch sử Messenger thất bại:', error instanceof AppError ? error.message : 'Lỗi máy chủ.')
     process.exitCode = 1
   })
-  .finally(() => pool.end())

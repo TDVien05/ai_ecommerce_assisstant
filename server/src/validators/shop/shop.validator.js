@@ -21,3 +21,11 @@ export const setMessengerConnection = validate(z.object({
 export const disconnectMessenger = validate(
   z.object({ password: ownerPassword }).strict(), 'body', 'Bạn cần nhập lại mật khẩu để gỡ kết nối.',
 )
+
+export const updateShop = validate(z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  bankCode: z.string().trim().max(20).nullable().optional(),
+  bankAccountNumber: z.string().trim().max(32).nullable().optional(),
+  bankAccountName: z.string().trim().max(120).nullable().optional(),
+  password: ownerPassword.optional(),
+}).strict(), 'body', 'Thông tin cửa hàng không hợp lệ.')

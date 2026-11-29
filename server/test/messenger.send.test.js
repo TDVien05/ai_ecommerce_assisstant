@@ -182,7 +182,7 @@ test('webhook có chữ ký chỉ soạn nháp, chủ shop sửa rồi duyệt m
   for (const key of ['psid', 'token', 'dedupeKey', 'pageId']) assert.equal(Object.hasOwn(result.draft, key), false)
   assert.equal(calls.length, 1)
   assert.ok(calls[0].url.pathname.endsWith(`/${owner.shop.fb_page_id}/messages`))
-  assert.equal(calls[0].url.search, '')
+  assert.deepEqual([...calls[0].url.searchParams.keys()].filter((key) => key !== 'appsecret_proof'), [])
   assert.equal(calls[0].headers.Authorization, `Bearer ${owner.pageToken}`)
   assert.deepEqual(calls[0].body, {
     recipient: { id: owner.psid }, messaging_type: 'RESPONSE', message: { text: content.trim() },

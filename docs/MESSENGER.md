@@ -8,9 +8,8 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 |---|---|---|
 | Máy chủ | `FB_APP_SECRET` | Xác thực chữ ký của webhook |
 | Máy chủ | `FB_VERIFY_TOKEN` | Xác minh callback khi đăng ký webhook |
-| Máy chủ | `APP_ENCRYPTION_KEY` | Mã hóa token riêng của từng cửa hàng và giải mã khi gửi. Giữ nguyên khóa đang dùng. |
+| Máy chủ | `APP_ENCRYPTION_KEY` | Giữ nguyên khóa dùng để mã hóa token của từng cửa hàng và giải mã khi gửi tin hoặc nhập lịch sử. |
 | Máy chủ | `GRAPH_API_VERSION` | Phiên bản Graph API được ứng dụng Meta hỗ trợ |
-| Máy chủ | `FB_PAGE_ACCESS_TOKEN` | Tùy chọn cho lệnh nhập lịch sử |
 | Máy chủ | `AI_DAILY_RUN_LIMIT`, `PROACTIVE_ENABLED` | Giới hạn lượt soạn của bot và bật nhắc nháp trong chat trung tâm |
 | Frontend | `VITE_REAL_API` gồm `conversations` | Bật hộp thư Messenger dùng API thật sau khi build lại |
 | Cài đặt cửa hàng | Page ID và Page access token | Kết nối của cửa hàng đã đăng ký |
@@ -68,7 +67,7 @@ Bộ test kiểm tra webhook đúng và sai chữ ký, nháp chờ duyệt, tạ
 
 ## Nhập lịch sử có sẵn
 
-Lệnh nhập lịch sử dành cho người vận hành và mặc định đọc tối đa 20 tin mỗi hội thoại. Lệnh ưu tiên token đã lưu của cửa hàng và hỗ trợ cấu hình `FB_PAGE_ACCESS_TOKEN` cho môi trường nhập riêng.
+Lệnh nhập lịch sử dành cho người vận hành và mặc định đọc tối đa 20 tin mỗi hội thoại. Cửa hàng cần kết nối Trang Facebook trong **Cài đặt cửa hàng** trước khi chạy. Lệnh chỉ dùng token đã mã hóa của Trang đó và cần đúng `APP_ENCRYPTION_KEY` để đọc token.
 
 ```sh
 cd server

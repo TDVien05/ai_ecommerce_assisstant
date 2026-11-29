@@ -19,6 +19,8 @@ export function SettingsPage({ showShop }: { showShop: boolean }) {
   const [pageId, setPageId] = useState('')
   const [accessToken, setAccessToken] = useState('')
   const [ownerPassword, setOwnerPassword] = useState('')
+  const [bankPassword, setBankPassword] = useState('')
+  const bankChanged = Boolean(shop && saved && (['bankCode', 'bankAccountNumber', 'bankAccountName'] as const).some((field) => (shop[field] ?? '') !== (saved[field] ?? '')))
 
   function load() { shopApi.get().then((result) => { setShop(result.shop); setSaved(result.shop); setError('') }).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Không tải được cài đặt.')) }
   useEffect(() => { if (showShop) load() }, [showShop])
@@ -37,8 +39,9 @@ export function SettingsPage({ showShop }: { showShop: boolean }) {
     event.preventDefault(); if (!shop || !saved) return
     const previous = saved; setBusy(true); setError('')
     try {
-      const result = await shopApi.update(shop); setShop(result.shop); setSaved(result.shop)
-      toastDone('Đã lưu cài đặt cửa hàng.', () => { shopApi.update(previous).then((restored) => { setShop(restored.shop); setSaved(restored.shop) }).catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Không hoàn tác được.')) })
+      const password = bankChanged ? bankPassword : undefined
+      const result = await shopApi.update({ ...shop, ...(password ? { password } : {}) }); setShop(result.shop); setSaved(result.shop); setBankPassword('')
+      toastDone('Đã lưu cài đặt cửa hàng.', () => { shopApi.update({ ...previous, ...(password ? { password } : {}) }).then((restored) => { setShop(restored.shop); setSaved(restored.shop) }).catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Không hoàn tác được.')) })
     } catch (err) { setError(err instanceof Error ? err.message : 'Không lưu được cài đặt.') } finally { setBusy(false) }
   }
   async function updateMessenger(action: 'connect' | 'disconnect') {
@@ -68,7 +71,8 @@ export function SettingsPage({ showShop }: { showShop: boolean }) {
     <label className="flex flex-col gap-2">Mã ngân hàng<Input value={shop.bankCode ?? ''} onChange={(e) => setShop({ ...shop, bankCode: e.target.value || null })} /></label>
     <label className="flex flex-col gap-2">Số tài khoản<Input value={shop.bankAccountNumber ?? ''} onChange={(e) => setShop({ ...shop, bankAccountNumber: e.target.value || null })} /></label>
     <label className="flex flex-col gap-2">Tên chủ tài khoản<Input value={shop.bankAccountName ?? ''} onChange={(e) => setShop({ ...shop, bankAccountName: e.target.value || null })} /></label>
-    <div><Button type="submit" disabled={busy}>Lưu cài đặt</Button></div><p className="text-xs text-muted-foreground">Thông tin cửa hàng và tài khoản ngân hàng là dữ liệu mẫu.</p>
+    {bankChanged && <label className="flex flex-col gap-2">Nhập lại mật khẩu để đổi tài khoản nhận tiền<Input required type="password" autoComplete="current-password" value={bankPassword} onChange={(e) => setBankPassword(e.target.value)} /></label>}
+    <div><Button type="submit" disabled={busy}>Lưu cài đặt</Button></div>
     </form>}
   </div>}
     <section className="flex flex-col gap-4 border border-border p-4" aria-labelledby="messenger-settings-title">
