@@ -12,6 +12,12 @@ const count = async (note) => Number((await db.query('SELECT count(*) FROM ledge
 const orderStatus = async () => (await db.query('SELECT status FROM orders WHERE id=$1', [data.orderId])).rows[0].status
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] })
 let page, currentContext
+// The demo button was removed from the site; tests open a demo shop through the same API.
+async function openDemo(page) {
+  await page.goto('http://client:5173/', { waitUntil: 'networkidle', timeout: 60000 })
+  await page.evaluate(async () => { const r = await fetch('/api/auth/demo', { method: 'POST' }); if (!r.ok) throw new Error('demo ' + r.status); localStorage.setItem('auth_token', (await r.json()).token) })
+  await page.goto('http://client:5173/app', { waitUntil: 'domcontentloaded', timeout: 60000 })
+}
 try {
   for (let cycle = 1; cycle <= 2; cycle++) {
     const narrow = cycle === 2
@@ -22,8 +28,7 @@ try {
     currentContext = context
     await context.tracing.start({ screenshots: true, snapshots: true })
     page = await context.newPage()
-    await page.goto('http://client:5173/', { waitUntil: 'networkidle', timeout: 60000 })
-    await page.getByRole('button', { name: 'Dùng thử với tài khoản demo' }).click()
+    await openDemo(page)
     const input = page.getByRole('textbox', { name: /Nhắn cho AI/ })
     await input.waitFor()
     await page.waitForFunction((theme) => document.documentElement.classList.contains(theme), narrow ? 'dark' : 'light')
@@ -186,8 +191,7 @@ try {
   currentContext = restartContext
   await restartContext.tracing.start({ screenshots: true, snapshots: true })
   page = await restartContext.newPage()
-  await page.goto('http://client:5173/')
-  await page.getByRole('button', { name: 'Dùng thử với tài khoản demo' }).click()
+  await openDemo(page)
   const restartInput = page.getByRole('textbox', { name: /Nhắn cho AI/ })
   await restartInput.fill('Kiểm tra kết nối')
   await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/assistant/messages') && r.status() === 204), restartInput.press('Enter')])

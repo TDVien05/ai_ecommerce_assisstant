@@ -48,17 +48,13 @@ function ChatPreview() {
 }
 
 export function LandingPage() {
-  const { session, loading, demo } = useAuth()
-  const navigate = useNavigate()
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { session, loading } = useAuth()
   if (!loading && session) return <Navigate to="/app" replace />
-  async function enterDemo() { setBusy(true); setError(''); try { await demo(); navigate('/app', { replace: true }) } catch (err) { setError(err instanceof Error ? err.message : 'Không thể mở tài khoản demo.') } finally { setBusy(false) } }
   return <PublicShell><main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-5 px-5 py-5">
     <div className="grid items-center gap-8 min-[860px]:grid-cols-2">
       <div><p className="text-xs font-semibold tracking-wide">FLOWY · TRỢ LÝ CHO HỘ KINH DOANH</p><h1 className="mt-3 text-[28px] leading-tight font-semibold">Quản lý dòng tiền, rõ từng việc mỗi ngày</h1><p className="mt-3 max-w-md text-base text-muted-foreground">Flowy giúp bạn theo dõi giao dịch, đơn hàng và sổ thu chi trong một nơi. Mọi thay đổi do AI đề xuất đều chờ bạn duyệt.</p>
         <div className="mt-5 grid max-w-md grid-cols-3 border text-sm">{[['1', 'chat trung tâm'], ['7', 'mẫu sổ theo TT 152'], ['3', 'mức rủi ro']].map(([value, label]) => <div key={label} className="border-r px-3 py-2 last:border-r-0"><strong className="block text-base">{value}</strong><span className="text-xs text-muted-foreground">{label}</span></div>)}</div>
-        <div className="mt-5 flex flex-wrap gap-2"><Button size="lg" onClick={enterDemo} disabled={busy || loading}>{busy ? 'Đang mở tài khoản…' : 'Dùng thử với tài khoản demo'}</Button><Button size="lg" variant="outline" render={<Link to="/register" />}>Tạo tài khoản</Button></div>{error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+        <div className="mt-5 flex flex-wrap gap-2"><Button size="lg" render={<Link to="/login" />}>Đăng nhập</Button><Button size="lg" variant="outline" render={<Link to="/register" />}>Tạo tài khoản</Button></div>
       </div><ChatPreview />
     </div>
     <section><h2 className="mb-2 text-sm font-semibold">Các việc Flowy hỗ trợ</h2><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{features.map(({ icon: Icon, title, body }) => <div key={title} className="border p-3"><Icon className="mb-2 size-4" strokeWidth={1.75} /><h3 className="text-sm font-semibold">{title}</h3><p className="mt-1 text-xs text-muted-foreground">{body}</p></div>)}</div></section>
