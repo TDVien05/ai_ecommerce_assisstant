@@ -21,6 +21,7 @@ import { demoRouter } from './routes/demo/demo.js'
 import { assistantRouter } from './routes/assistant/assistant.js'
 import { financeRouter } from './routes/finance/finance.js'
 import { ordersRouter } from './routes/orders/orders.js'
+import { productsRouter } from './routes/products/products.js'
 import { alertsRouter } from './routes/alerts/alerts.js'
 import { shopRouter } from './routes/shop/shop.js'
 import { messengerRouter } from './routes/messenger/messenger.js'
@@ -44,6 +45,7 @@ function createApiRouter() {
   api.use('/assistant', assistantRouter)
   api.use('/finance', financeRouter)
   api.use('/orders', ordersRouter)
+  api.use('/products', productsRouter)
   api.use('/alerts', alertsRouter)
   api.use('/shop', shopRouter)
   api.use('/messenger', messengerRouter)

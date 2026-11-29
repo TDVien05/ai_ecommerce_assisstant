@@ -88,16 +88,22 @@ arrive in step 4 and change only the `tools: []` array.
 
 ## Bot tools
 
-`services/messenger/tools/bot.tools.js` — five tools, all scoped by `ctx` from the server
+`services/messenger/tools/bot.tools.js` — six tools, all scoped by `ctx` from the server
 (`{ shopId, psid, conversationId }`), never from the model.
 
 | Tool | Takes | Does |
 |---|---|---|
-| `search_products` | `query`, `limit` | Active products of this shop, with price and stock |
+| `search_products` | `query?`, `season?`, `category?`, `tags?`, `maxPrice?`, `inStockOnly?`, `limit?` | Active products of this shop with price/stock/category/season/tags; keyword matching ignores accents and covers tags |
+| `browse_products` | `season?`, `category?`, `tags?`, `maxPrice?`, `limit?` | Compact catalogue (max 80) for group/season questions such as "đồ mùa đông" when keyword search is empty |
 | `get_customer_profile` | — | Name, phone, address for the current PSID |
 | `create_order` | `items[{productId, quantity, variant?}]`, `name`, `phone`, `address` | Creates the order, returns code + QR + total |
 | `check_payment_status` | `paymentCode?` | Real status from the database |
 | `handover_to_human` | `reason` | Sets `ai_paused = true` |
+
+Season values are `xuan | ha | thu | dong | bon_mua`; `category` and `tags` are free text stored per
+product (see migration `008_product_search.sql`). The bot prompt tells the model to search with
+`season`/`category`/`tags` first and fall back to `browse_products` once when the result is empty or
+too small, then answer only from what the tool returned.
 
 ### The money rule
 

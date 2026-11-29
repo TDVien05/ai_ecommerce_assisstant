@@ -12,6 +12,7 @@ test('resource changes preserve dependent records and reject stale order prices'
   const { pool, withTransaction } = await import('../src/db/pool.js')
   const { makeStep } = await import('../src/services/assistant/steps.js')
   const { proposeChange } = await import('../src/services/assistant/tools/change.js')
+  const { resourceChange } = await import('../src/services/assistant/tools/change-resources.js')
   const { insertMessage, createStep } = await import('../src/services/assistant/store.js')
   const { approve, undo } = await import('../src/services/assistant/approval.js')
   const auth = { shopId: randomUUID(), userId: randomUUID() }
@@ -34,16 +35,27 @@ test('resource changes preserve dependent records and reject stale order prices'
       await pool.query("INSERT INTO users (id,shop_id,email,password_hash) VALUES ($1,$2,$3,'test')", [userId, shopId, `${userId}@example.invalid`])
     }
 
-    const product = await save({ entity: 'products', action: 'create', data: { name: 'Item', price: 120, cost: 80, stock: 8 } })
+    const product = await save({ entity: 'products', action: 'create', data: { name: 'Item', price: 120, cost: 80, stock: 8, tags: ['mùa đông', 'giữ ấm'], season: 'dong', category: 'Áo' } })
     const customer = await save({ entity: 'customers', action: 'create', data: { name: 'Customer' } })
     const todo = await save({ entity: 'todos', action: 'create', data: { title: 'Check' } })
-    const getProduct = (id) => pick('SELECT price, stock, is_active FROM products WHERE id = $1 AND shop_id = $2', id)
+    const getProduct = (id) => pick('SELECT price, stock, is_active, tags, season, category FROM products WHERE id = $1 AND shop_id = $2', id)
     assert.equal(await getProduct(product.id), undefined)
     for (const step of [product, customer, todo]) {
       await assert.rejects(approve(other, step.stepId), { code: 'STEP_NOT_FOUND' })
       await approve(auth, step.stepId)
     }
+    assert.deepEqual(await getProduct(product.id), { price: 120, stock: 8, is_active: true, tags: ['mùa đông', 'giữ ấm'], season: 'dong', category: 'Áo' })
+
+    const restyle = await save({ entity: 'products', action: 'update', id: product.id, data: { season: 'ha', category: 'Áo sơ mi', tags: ['mùa hè'], stock: 12 } })
+    await approve(auth, restyle.stepId)
+    assert.deepEqual(await getProduct(product.id), { price: 120, stock: 12, is_active: true, tags: ['mùa hè'], season: 'ha', category: 'Áo sơ mi' })
+    await undo(auth, restyle.stepId)
+    assert.deepEqual(await getProduct(product.id), { price: 120, stock: 8, is_active: true, tags: ['mùa đông', 'giữ ấm'], season: 'dong', category: 'Áo' })
+
     const deactivate = { entity: 'products', action: 'delete', id: product.id }
+    const described = resourceChange.describe({ input: deactivate, expected: { name: 'Item', sku: 'SKU-X' } })
+    assert.match(described.steps[0].label, /Ngừng bán — Item/)
+    assert.match(described.steps[0].meta, /Mã hàng: SKU-X/)
     await assert.rejects(propose(other, deactivate), { code: 'NOT_FOUND' })
     const deactivation = await save(deactivate)
     await approve(auth, deactivation.stepId)

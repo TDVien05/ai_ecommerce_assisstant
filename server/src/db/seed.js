@@ -16,6 +16,7 @@ import { pool, withTransaction } from './pool.js'
 // The template's page id lives with the shops queries; re-exported here for the seed's callers.
 import { TEMPLATE_PAGE_ID } from '../repositories/shop/shop.repository.js'
 import { classifyTemplateEntries } from '../repositories/finance/ledgerEntry.repository.js'
+import { PRODUCT_CATALOG as PRODUCTS } from '../lib/productCatalog.js'
 export { TEMPLATE_PAGE_ID }
 
 const SEED = 20261127
@@ -33,26 +34,7 @@ function createRandom(seed) {
 
 const money = (value) => Math.round(value / 1000) * 1000
 
-const PRODUCTS = [
-  ['AT-TRANG-M', 'Áo thun trắng size M', 'Áo thun cotton 100%, form rộng, dễ phối đồ.', 150000, 80000, 32],
-  ['AT-TRANG-L', 'Áo thun trắng size L', 'Áo thun cotton 100%, form rộng, dễ phối đồ.', 160000, 85000, 24],
-  ['AT-DEN-M', 'Áo thun đen basic', 'Áo thun đen cotton compact, không xù lông.', 170000, 90000, 28],
-  ['SO-MI-KE', 'Sơ mi kẻ sọc Hàn Quốc', 'Sơ mi tay dài, chất lụa mềm, có phối lớp.', 320000, 190000, 14],
-  ['VAY-HOA', 'Váy hoa nhí dáng dài', 'Váy hai dây, lót trong, dài qua gối.', 380000, 220000, 10],
-  ['VAY-BODY', 'Váy body ôm tôn dáng', 'Váy body co giãn 4 chiều.', 350000, 200000, 12],
-  ['QUAN-JEAN', 'Quần jean ống rộng', 'Jean ống rộng, lưng cao, size 26-32.', 420000, 260000, 16],
-  ['QUAN-TAY', 'Quần tây ống suông', 'Quần tây lưng cao, vải đứng form.', 390000, 240000, 9],
-  ['QUAN-SHORT', 'Quần short kaki', 'Short kaki túi hộp, mặc nhà hoặc đi chơi.', 180000, 100000, 22],
-  ['AO-KHOAC-BOM', 'Áo khoác bomber', 'Khoác bomber hai lớp, có mũ.', 520000, 340000, 7],
-  ['AO-LEN', 'Áo len cổ lọ', 'Len trơn mềm, co giãn tốt.', 260000, 150000, 18],
-  ['TUI-TOTE', 'Túi tote canvas', 'Túi vải canvas có quai da, đựng laptop 14 inch.', 210000, 110000, 25],
-  ['VI-DA', 'Ví da mini', 'Ví da PU, nhiều ngăn, có khóa kéo.', 160000, 85000, 30],
-  ['KINH-GONG', 'Kính gọng vuông', 'Gọng nhựa dẻo, chống UV400.', 140000, 60000, 26],
-  ['DAY-CHUYEN', 'Dây chuyền bạc mảnh', 'Bạc 925, dài 45cm, chống xỉn màu.', 240000, 140000, 11],
-  ['BOPP-NHO', 'Bóp cầm tay nữ', 'Bóp mini cầm tay, có dây đeo.', 190000, 100000, 13],
-  ['GIAY-SNEAKER', 'Giày sneaker trắng', 'Sneaker cổ thấp, đế cao su, size 35-40.', 480000, 320000, 8],
-  ['TAT-CAO-CO', 'Set tất cổ cao (3 đôi)', 'Tất cotton, 3 đôi một set.', 80000, 35000, 40],
-]
+// The catalogue itself lives in lib/productCatalog.js so scripts/seed-products.js can reuse it.
 
 const CUSTOMER_NAMES = [
   'Nguyễn Thu Hà', 'Trần Minh Anh', 'Lê Hoài An', 'Phạm Thu Trang', 'Hoàng Gia Linh',
@@ -101,12 +83,12 @@ export async function seed() {
     const now = Date.now()
 
     const productRows = []
-    for (const [sku, name, description, price, cost, stock] of PRODUCTS) {
+    for (const { sku, name, description, price, cost, stock, category, season, tags } of PRODUCTS) {
       const { rows } = await client.query(
-        `INSERT INTO products (shop_id, sku, name, description, price, cost, stock, variants)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, sku, price, cost, name`,
+        `INSERT INTO products (shop_id, sku, name, description, price, cost, stock, variants, tags, season, category)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, sku, price, cost, name`,
         [shopId, sku, name, description, price, cost, stock,
-          { size: ['S', 'M', 'L'], color: ['trắng', 'đen', 'be'] }],
+          { size: ['S', 'M', 'L'], color: ['trắng', 'đen', 'be'] }, tags, season, category],
       )
       productRows.push(rows[0])
     }

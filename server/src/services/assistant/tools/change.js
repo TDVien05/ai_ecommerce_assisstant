@@ -58,7 +58,7 @@ const operation = z.union([
 
 export const proposeChange = {
   name: 'propose_change', tier: 'write',
-  description: 'Đề xuất tối đa 20 thay đổi chờ duyệt: ledger, orders, alerts, shop, products, customers, todos, conversations; bank đổi tài khoản theo dữ liệu chính chủ cung cấp, customer_message tạo bản nháp để chủ chọn người nhận. Hai thao tác này phải duyệt riêng. Sản phẩm delete là ngừng bán; không xác nhận thanh toán.',
+  description: 'Đề xuất tối đa 20 thay đổi chờ duyệt: ledger, orders, alerts, shop, products (tạo/sửa/ngừng bán/bán lại, kèm danh mục, mùa, thẻ), customers, todos, conversations; bank đổi tài khoản theo dữ liệu chính chủ cung cấp, customer_message tạo bản nháp để chủ chọn người nhận. Việc đụng nhiều đối tượng phải gom vào một lần gọi (mảng changes), không tách mỗi đối tượng một lần. Hai thao tác bank và customer_message phải duyệt riêng. Sản phẩm delete là ngừng bán; không xác nhận thanh toán.',
   schema: z.object({ changes: z.array(operation).min(1).max(20) }).strict(),
   async propose(input, ctx) {
     const actions = [], seen = new Set()

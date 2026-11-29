@@ -86,6 +86,28 @@ Every call to `POST /api/auth/demo` copies the template into a fresh demo shop
 `DEMO_SHOP_TTL_HOURS` (default 24) by the hourly sweep started with the server.
 `POST /api/demo/reset` (shop JWT) puts a demo shop back to the template data.
 
+To fill one account's own shop (for example the demo login `vientruong@gmail.com`, whose shop is
+separate from the template) with the same catalogue:
+
+```bash
+cd server && npm run seed:products
+# or another account
+npm run seed:products -- --email khac@example.com
+```
+
+It is idempotent by SKU: existing rows are updated back to the catalogue values, missing rows are
+inserted, and no other shop is touched. The catalogue lives in `server/src/lib/productCatalog.js`.
+
+### Import products from Excel
+
+In the app: **Sản phẩm → Tệp mẫu** downloads a header-only workbook, then **Nhập từ Excel** accepts
+`.xlsx` up to 2 MB / 500 rows. Required columns are `Tên sản phẩm` and `Giá bán`; optional columns
+are `Mã hàng`, `Mô tả`, `Giá vốn`, `Tồn kho`, `Danh mục`, `Mùa` (Xuân/Hạ/Thu/Đông/Bốn mùa) and
+`Thẻ` (comma-separated). A row whose `Mã hàng` already exists in the shop updates
+that product; the rest are created. One invalid row rejects the whole file and nothing is written.
+`POST /api/products/import` and `GET /api/products/import-template` are documented in
+[API.md](API.md#products).
+
 ## 5. Facebook App configuration
 1. Create an app at https://developers.facebook.com and add the **Messenger** product.
 2. Connect the Page → generate a **Page access token** → `FB_PAGE_ACCESS_TOKEN`.

@@ -26,7 +26,8 @@ You are a sales assistant for the shop "{shop_name}" on Facebook Messenger.
 
 | Tool | Input | Output | Notes |
 |---|---|---|---|
-| `search_products` | `{ query, size?, color? }` | `[{ id, name, price, stock, variants, image_url }]` | Returns active products only |
+| `search_products` | `{ query?, season?, category?, tags?, maxPrice?, inStockOnly?, limit? }` | `[{ productId, name, price, stock, category, season, tags, variants }]` | Active products only; `query` matches name/sku/description/category/tags without accents |
+| `browse_products` | `{ season?, category?, tags?, maxPrice?, inStockOnly?, limit? }` | `[{ productId, name, price, stock, category, season, tags }]` | Compact catalogue (max 80) for "what do you have for winter" questions when keyword search is empty |
 | `get_customer_profile` | `{}` | `{ name, phone, address }` | Uses the current PSID; the LLM never passes a PSID |
 | `create_order` | `{ items: [{ productId, variant, quantity }], name, phone, address }` | `{ orderId, paymentCode, total, qrImageUrl }` | The server computes the total, checks stock, validates the phone number |
 | `check_payment_status` | `{ paymentCode? }` | `{ status, paidAmount, total }` | Defaults to the customer's latest order |
@@ -36,6 +37,10 @@ You are a sales assistant for the shop "{shop_name}" on Facebook Messenger.
 ### Trợ lý dành cho chủ cửa hàng
 
 Trợ lý nhận tin tại `POST /api/assistant/messages` và gửi kết quả qua SSE. Công cụ hiện có: `query_data`, `get_report`, `ledger_book`, `open_page`, `get_summary`, `list_ledger`, `get_activity`, `export_ledger_book`, `list_orders`, `get_order` và `propose_change`. `query_data` chỉ xem giao dịch đã gắn cửa hàng, không thay đổi hoặc gán giao dịch; chức năng đổi tài khoản nhận tiền mặc định tắt.
+
+Quản lý sản phẩm đi qua `propose_change` entity `products`: tạo, sửa giá/giá vốn/tồn kho/`category`/`season` (`xuan|ha|thu|dong|bon_mua`)/`tags`, ngừng bán (`delete` = ẩn, giữ lịch sử đơn) và bán lại (`update { is_active: true }`). Mọi thay đổi chờ chủ shop duyệt và hoàn tác được; tra cứu bằng `query_data` entity `products`, mở trang bằng `open_page products`.
+
+Lệnh số nhiều ("tất cả", "các", "những", "mọi") phải được xử lý bằng một lần `query_data` (lọc `name contains`) rồi **một** `propose_change` chứa mọi sản phẩm khớp — không tách mỗi sản phẩm thành một đề xuất và không chọn một món đại diện. Thẻ duyệt ghi kèm tên và mã hàng của từng sản phẩm.
 
 Thay đổi dữ liệu chỉ được thực hiện sau khi người dùng duyệt và có thể hoàn tác nếu dữ liệu chưa thay đổi tiếp. Không có công cụ xác nhận thanh toán. `statement` đọc CSV/XLSX và hỗ trợ lịch sử, xem trước, đối chiếu gợi ý, đề xuất nhập và hoàn tác lần nhập; dòng nghi ngờ hoặc phân loại không chắc phải được người dùng chọn.
 
