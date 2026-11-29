@@ -29,3 +29,9 @@ export const updateShop = validate(z.object({
   bankAccountName: z.string().trim().max(120).nullable().optional(),
   password: ownerPassword.optional(),
 }).strict(), 'body', 'Thông tin cửa hàng không hợp lệ.')
+
+export const verifyPassword = validate(
+  z.object({ password: ownerPassword }).strict(),
+  'body',
+  'Bạn cần nhập mật khẩu chủ cửa hàng.',
+)

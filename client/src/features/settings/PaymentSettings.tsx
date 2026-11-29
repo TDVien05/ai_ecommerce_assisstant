@@ -179,7 +179,7 @@ export function PaymentSettings() {
           Số tài khoản: <span className="tabular-nums">{config.bankAccountNumber ?? 'chưa đặt'}</span>
         </p>
         <p className="m-0 text-xs text-muted-foreground">
-          Số tài khoản và mã ngân hàng dùng để tạo mã VietQR cho khách. Sửa ở tab thông tin cửa hàng.
+          Số tài khoản và mã ngân hàng dùng để tạo mã VietQR cho khách. Sửa ở phần tài khoản nhận tiền phía trên.
         </p>
       </section>
 
@@ -195,8 +195,8 @@ export function PaymentSettings() {
                   <code className="mt-1 block break-all">{`https://flowy.api.vientruong.site${config.webhookPath}`}</code>
                 </li>
                 <li className="break-words">Chọn giao dịch <b>Tiền vào</b> và bật <b>Chỉ gửi khi có mã thanh toán</b> (mã DH) để bớt dữ liệu rác.</li>
-                <li>Phần xác thực chọn <b>HMAC-SHA256</b>.</li>
-                <li>Lưu webhook. SePay hiển thị <b>Secret key</b> (thường chỉ hiện một lần) — sao chép lại.</li>
+                <li className="break-words">Ở bước <b>Bảo mật</b> của webhook, chọn <b>HMAC-SHA256</b>. SePay cho tạo Secret Key tự động hoặc tự nhập — bấm tạo rồi sao chép.</li>
+                <li className="break-words">Bấm lưu webhook. Secret Key chỉ hiển thị đầy đủ một lần; mở lại chỉ thấy 4 ký tự cuối.</li>
                 <li>Dán vào ô Secret key bên cạnh rồi bấm <b>Lưu secret</b>.</li>
               </ol>
               <p className="m-0 text-muted-foreground">Mỗi shop dùng tài khoản SePay riêng, không dùng chung secret. Nếu quên secret, tạo lại secret trên SePay rồi dán lại vào đây.</p>

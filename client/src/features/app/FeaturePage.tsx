@@ -9,8 +9,9 @@ import { TemplatesPage } from '@/features/ledgerTemplates/TemplatesPage'
 import { ThresholdCard } from '@/features/ledgerTemplates/ThresholdCard'
 import { MessengerPage } from '@/features/messenger/MessengerPage'
 import { SourcesPage } from '@/features/sources/SourcesPage'
-import { SettingsPage } from '@/features/settings/SettingsPage'
-import { PaymentSettings } from '@/features/settings/PaymentSettings'
+import { ShopSettings } from '@/features/settings/ShopSettings'
+import { FacebookSettings } from '@/features/settings/FacebookSettings'
+import { BankSettings } from '@/features/settings/BankSettings'
 import { isReal } from '@/lib/realApi'
 
 /** Trang chức năng. "Sổ thu chi" có danh sách giao dịch; phần còn lại chưa nối dữ liệu. */
@@ -58,17 +59,22 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
         ) : id === 'settings' ? (
           showShop ? <Tabs defaultValue="shop" className="gap-4">
             <TabsList variant="line">
-              <TabsTrigger value="shop">Cửa hàng</TabsTrigger>
-              <TabsTrigger value="payment">Thanh toán</TabsTrigger>
+              <TabsTrigger value="shop">Cấu hình cửa hàng</TabsTrigger>
+              <TabsTrigger value="facebook">Cấu hình Facebook</TabsTrigger>
+              <TabsTrigger value="bank">Cấu hình ngân hàng</TabsTrigger>
             </TabsList>
             <TabsContent value="shop">
               {!isReal('shop') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}
-              <SettingsPage showShop />
+              <ShopSettings />
             </TabsContent>
-            <TabsContent value="payment">
-              <PaymentSettings />
+            <TabsContent value="facebook">
+              <FacebookSettings />
             </TabsContent>
-          </Tabs> : <SettingsPage showShop={false} />
+            <TabsContent value="bank">
+              {!isReal('shop') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}
+              <BankSettings />
+            </TabsContent>
+          </Tabs> : <FacebookSettings />
         ) : (
           <Empty about={about} />
         )}
