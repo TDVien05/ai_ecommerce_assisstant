@@ -7,7 +7,7 @@ import { useAuth } from './useAuth'
 import { AuthLayout } from './PublicPages'
 
 export default function LoginPage() {
-  const { session, loading, login, demo } = useAuth()
+  const { session, loading, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
@@ -23,7 +23,6 @@ export default function LoginPage() {
     catch (err) { setError(err instanceof Error ? err.message : 'Không thể đăng nhập. Kiểm tra kết nối và thử lại.') }
     finally { setSubmitting(false) }
   }
-  async function enterDemo() { setError(''); setSubmitting(true); try { await demo(); navigate(destination, { replace: true }) } catch (err) { setError(err instanceof Error ? err.message : 'Không thể mở tài khoản demo.') } finally { setSubmitting(false) } }
   return <AuthLayout>
     <div className="w-full max-w-sm">
       <h1 className="text-[22px] font-semibold">Đăng nhập</h1>
@@ -35,7 +34,6 @@ export default function LoginPage() {
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" className="w-full" disabled={submitting || loading}>{submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button>
       </form>
-      <Button variant="outline" className="mt-3 w-full" onClick={enterDemo} disabled={submitting || loading}>Vào bằng tài khoản demo</Button>
       <p className="mt-4 text-sm">Chưa có tài khoản? <Link className="underline" to="/register">Đăng ký</Link></p>
     </div>
   </AuthLayout>
