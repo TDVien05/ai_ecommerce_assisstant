@@ -33,7 +33,10 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
             <TabsContent value="entries">
               <LedgerPanel />
             </TabsContent>
-            <TabsContent value="templates">{!realBooks && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}<TemplatesPage /></TabsContent>
+            <TabsContent value="templates" className="space-y-4">
+              {realBooks ? <ThresholdCard /> : <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}
+              <TemplatesPage />
+            </TabsContent>
           </Tabs>
           </>
         ) : id === 'orders' ? (

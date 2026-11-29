@@ -158,7 +158,7 @@ export function BlockView({ block, onOpenThread }: { block: Block; onOpenThread:
         <ProactiveNotice
           headline={block.headline}
           detail={block.detail}
-          risk={block.risk}
+          risk={!block.target || block.risk === 'high' ? block.risk : undefined}
           actionLabel={block.actionLabel}
           onOpenThread={() => {
             if (target) navigate(target)

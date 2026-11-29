@@ -71,7 +71,7 @@ export function overdueNotice(total, { now, week }) {
     key: `overdue:${week}`, rule: 'overdue', priority: 2,
     headline: 'Có đơn quá hạn thanh toán',
     detail: 'Bạn có thể mở danh sách đơn để kiểm tra từng đơn.',
-    risk: 'mid', ...link('orders', 'Xem đơn quá hạn', { status: 'AWAITING_PAYMENT', overdue: '1' }),
+    ...link('orders', 'Xem đơn quá hạn', { status: 'AWAITING_PAYMENT', overdue: '1' }),
     result: result(now, 'Đơn hàng', [count('Đơn còn chờ thanh toán đã hết hạn', total)]),
   }
 }
@@ -92,7 +92,7 @@ export function costNotice(facts, { now, week }) {
     key: `cost:${week}`, rule: 'cost', priority: 3,
     headline: 'Chi tuần này cao hơn mức thường lệ',
     detail: 'Mình so sánh các khoản chi đã phân loại từ đầu tuần với những tuần có phát sinh chi trước đó.',
-    risk: 'mid', ...link('ledger', 'Xem khoản chi tuần này', { period: 'calendar-week', type: 'EXPENSE' }),
+    ...link('ledger', 'Xem khoản chi tuần này', { period: 'calendar-week', type: 'EXPENSE' }),
     result: result(now, 'Sổ thu chi', metrics, [
       { label: 'Chi đã phân loại trong bốn tuần trước', value: safeAmount(previous) },
       count('Số tuần có khoản chi', facts.prior_weeks),

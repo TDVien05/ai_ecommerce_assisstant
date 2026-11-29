@@ -33,6 +33,18 @@ test('query_data isolates each entity, validates fields and handles sensitive da
       assert.equal(a.rows.length, 1, entity); assert.equal(b.rows.length, 1, entity)
       assert.notDeepEqual(a.rows, b.rows, entity)
     }
+    const customerName = 'Khách thử đơn'
+    await pool.query('UPDATE customers SET name = $2 WHERE shop_id = $1', [shops[0], customerName])
+    const nameSearch = { entity: 'orders', fields: ['code', 'customerName'], filters: [{ field: 'customerName', op: 'contains', value: customerName }] }
+    const matchingOrders = await queryData(nameSearch, ctx(shops[0]))
+    assert.equal(matchingOrders.rows.length, 1)
+    assert.equal(matchingOrders.rows[0][1], customerName)
+    assert.doesNotMatch(JSON.stringify(matchingOrders.modelRows), new RegExp(customerName))
+    assert.equal((await queryData(nameSearch, ctx(shops[1]))).rows.length, 0)
+    const orderCode = matchingOrders.rows[0][0]
+    const orderItems = { entity: 'order_items', fields: ['quantity', 'unitPrice', 'lineTotal'], filters: [{ field: 'orderCode', op: 'eq', value: orderCode }] }
+    assert.deepEqual((await queryData(orderItems, ctx(shops[0]))).rows, [[1, 100, 100]])
+    assert.equal((await queryData(orderItems, ctx(shops[1]))).rows.length, 0)
     await pool.query("INSERT INTO assistant_alerts (shop_id,level,title,reasons,status) VALUES ($1,'mid','Đã giữ',$2,'HELD')", [shops[0],JSON.stringify(['test'])])
     const opened = await queryData({ entity:'alerts', fields:['title','status'], filters:[{field:'status',op:'eq',value:'OPEN'}] },ctx(shops[0]))
     assert.deepEqual(opened.rows.map((row) => row[1]), ['Đang mở'])
