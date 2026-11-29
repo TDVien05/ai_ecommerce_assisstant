@@ -5,6 +5,7 @@ import { watch } from 'node:fs'
 import { spawn } from 'node:child_process'
 import bcrypt from 'bcrypt'
 import pg from 'pg'
+import { generatePaymentCode } from '../src/lib/payment.js'
 
 if (process.env.NODE_ENV !== 'test' || process.env.AI_MOCK !== 'true') throw new Error('E2E requires test mock mode')
 process.env.DEMO_EMAIL = `${randomUUID()}@example.invalid`
@@ -17,7 +18,7 @@ const income = 310000 + Math.floor(Math.random() * 100) * 1000
 const expense = 12000 + Math.floor(Math.random() * 50) * 1000
 const itemCost = income / 2, operatingCost = income / 10, inventorySpend = income
 const profit = income - itemCost - operatingCost
-const note = `e2e-${randomUUID()}`, paymentCode = `T${randomBytes(6).toString('hex')}`
+const note = `e2e-${randomUUID()}`, paymentCode = generatePaymentCode()
 await db.query('INSERT INTO shops (id,name) VALUES ($1,$2)', [shopId, 'Cửa hàng kiểm thử'])
 await db.query('INSERT INTO users (id,shop_id,email,password_hash) VALUES ($1,$2,$3,$4)', [userId, shopId, process.env.DEMO_EMAIL, await bcrypt.hash(process.env.DEMO_PASSWORD, 10)])
 await db.query('INSERT INTO customers (id,shop_id,psid) VALUES ($1,$2,$3)', [customerId, shopId, randomUUID()])

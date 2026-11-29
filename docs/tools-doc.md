@@ -41,7 +41,7 @@ Tài liệu này giới thiệu ngắn gọn các công cụ mà trợ lý AI tr
 |---|---|
 | Đề xuất thay đổi (`propose_change`) | Soạn một thẻ để chủ shop duyệt, có thể gồm tối đa 20 thay đổi. Dùng để ghi hoặc sửa khoản thu chi, tạo hoặc cập nhật đơn hàng, xử lý cảnh báo, sửa tên shop, quản lý sản phẩm, khách hàng và việc cần làm, bật hoặc tắt AI cho từng cuộc trò chuyện, soạn nháp tin nhắn cho khách. Đổi tài khoản nhận tiền là tính năng nhạy cảm, đang tắt mặc định và cần nhập lại mật khẩu. |
 
-Với tin nhắn khách, chọn một hội thoại, sửa nội dung và bấm **Duyệt và gửi tin**. Flowy hiển thị trạng thái theo kết quả Meta. Bot Messenger cũng gửi nhắc trong chat trung tâm khi có bản nháp chờ duyệt.
+Với tin nhắn khách, chọn một hội thoại, sửa nội dung và bấm **Duyệt và gửi tin**. Flowy dùng Trang đã kết nối và kiểm tra cửa sổ trả lời 24 giờ. Chat trung tâm nhắc khi bot có bản nháp chờ duyệt. [Hướng dẫn Messenger](MESSENGER.md)
 
 ## Những việc trợ lý không làm
 

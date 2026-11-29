@@ -1,199 +1,79 @@
-# Messenger: lấy tin nhắn khách hàng
+# Tích hợp Messenger
 
-Có hai đường, dùng đúng việc:
+Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản nháp. Chủ cửa hàng chọn người nhận và duyệt từng tin trong **Bot Messenger** hoặc **Chat trung tâm**. Hộp thư hiển thị kết quả nhận từ Meta. Bot tra cứu sản phẩm, hồ sơ khách và trạng thái đơn của khách hiện tại, đồng thời có thể chuyển hội thoại cho người thật.
 
-| | Webhook (chính) | Conversations API (một lần) |
+## Cấu hình
+
+| Nơi đặt | Thông tin | Mục đích |
 |---|---|---|
-| Khi nào | Mọi tin nhắn mới, realtime | Backfill lịch sử khi Page mới gắn |
-| Cần Page token | Không | Có (`FB_PAGE_ACCESS_TOKEN` hoặc `shops.fb_page_token`) |
-| Cần App Review | Không | Có, nếu khách không có role trên app/Page |
-| Giới hạn | Không | Chỉ đọc được **20 tin gần nhất** mỗi hội thoại |
-| Code | `services/messenger/messenger.service.js` | `services/messenger/history.service.js` |
+| Máy chủ | `FB_APP_SECRET` | Xác thực chữ ký của webhook |
+| Máy chủ | `FB_VERIFY_TOKEN` | Xác minh callback khi đăng ký webhook |
+| Máy chủ | `APP_ENCRYPTION_KEY` | Mã hóa token riêng của từng cửa hàng và giải mã khi gửi. Giữ nguyên khóa đang dùng. |
+| Máy chủ | `GRAPH_API_VERSION` | Phiên bản Graph API được ứng dụng Meta hỗ trợ |
+| Máy chủ | `FB_PAGE_ACCESS_TOKEN` | Tùy chọn cho lệnh nhập lịch sử |
+| Máy chủ | `AI_DAILY_RUN_LIMIT`, `PROACTIVE_ENABLED` | Giới hạn lượt soạn của bot và bật nhắc nháp trong chat trung tâm |
+| Frontend | `VITE_REAL_API` gồm `conversations` | Bật hộp thư Messenger dùng API thật sau khi build lại |
+| Cài đặt cửa hàng | Page ID và Page access token | Kết nối của cửa hàng đã đăng ký |
 
-Meta **đẩy** tin nhắn tới `/webhooks/messenger`, nên không cần polling và không cần quyền gì thêm.
-Đây là đường chạy chính.
+1. Thêm Messenger vào ứng dụng Meta, kết nối một Trang thử và lấy Page access token của Trang đó. Trang cần được đăng ký với ứng dụng ở các trường `messages` và `messaging_postbacks`. [Hướng dẫn webhook cho Trang của Meta](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages)
+2. Áp dụng migration của máy chủ. Điền App Secret và Verify Token vào biến môi trường. Trong Meta, đặt callback HTTPS là `<địa chỉ API>/webhooks/messenger` và dùng Verify Token trùng với máy chủ.
+3. Sau khi đăng nhập Flowy, mở **Cài đặt cửa hàng → Kết nối Trang Facebook**. Nhập Page ID, Page access token, mật khẩu tài khoản Flowy rồi bấm **Lưu kết nối**. Máy chủ tra danh tính token qua Meta, lưu token dạng mã hóa khi Page ID khớp và hiển thị tối đa bốn ký tự cuối. Cửa hàng dùng thử không thể cấu hình kết nối.
+4. Mở **Nguồn dữ liệu → Messenger** để xem trạng thái, Page ID đã che và thời điểm nhận tin gần nhất. Khi gỡ kết nối, Flowy xóa Page ID và token của cửa hàng. Đổi và gỡ kết nối đều yêu cầu nhập lại mật khẩu.
 
-## Đường chính: webhook → DB
+## Nhận, duyệt và gửi
 
-```
-Meta → POST /webhooks/messenger (X-Hub-Signature-256)
-     → verifyFbSignature (raw body, FB_APP_SECRET)
-     → messenger.controller: tách từng event → ingest()
-     → webhook.service: lưu webhook_events (chống trùng) → fraud → dispatch
-     → messenger.service.handleMessengerEvent
-     → customers.upsertByPsid → conversations.ensureForCustomer → messages.createAt
-```
+- Webhook kiểm chữ ký trên nội dung gốc, sau đó tách từng sự kiện và lưu theo `mid` hoặc khóa postback. Sự kiện lặp lại được bỏ qua. Trang xác định cửa hàng và mỗi hội thoại xác định một người nhận. Xem [hợp đồng sự kiện](events.md).
+- Tin của khách được xử lý như dữ liệu bên ngoài. Bot lưu bản nháp mới vào `messenger_outbox`, thay thế bản nháp đang chờ của cùng hội thoại. Trạng thái tạm dừng AI và hạn mức theo cửa hàng được kiểm trước khi gọi mô hình.
+- Chủ cửa hàng chỉnh và duyệt nháp trong hộp thư hoặc ngay trên thẻ chat. Gửi tin tự gõ cũng đi qua outbox. Hộp thư hiển thị tối đa 20 hội thoại và 20 mục lịch sử mỗi lần tải.
+- Khi duyệt, máy chủ xét lần tương tác đến gần nhất đã xác minh thuộc đúng Trang. Flowy dùng cửa sổ trả lời 24 giờ. Tin mô phỏng và tin cũ thiếu dấu nguồn Trang không mở cửa sổ này. [Meta Page Messages](https://developers.facebook.com/docs/graph-api/reference/page/messages/)
+- Máy chủ chỉ gọi Meta sau khi lượt duyệt đã commit và một tiến trình đã nhận quyền gửi. `SENT` cần mã tin của Meta. Lượt gửi bị từ chối có thể được thử lại thủ công từ hộp thư. Với kết quả chưa rõ, kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại. Tin đã gửi không thể hoàn tác.
 
-Đăng ký handler ở `app.js` trong `startServer()`, **không** đăng ký lúc import module — nếu không
-test gọi `createApp()` sẽ bị nhân đôi handler.
-
-### Bảng ghi
-
-| Sự kiện | `messages.role` | `messages.content` | `messages.mid` |
-|---|---|---|---|
-| `messenger.message` | `user` | `message.text` | `message.mid` |
-| `messenger.message` (chỉ có tệp) | `user` | `[image] <url>` | `message.mid` |
-| `messenger.postback` | `user` | `postback.title` | `<psid>:<timestamp>` |
-
-`mid` là khoá chống trùng (`messages.mid UNIQUE`). Meta retry hay ta replay đều chỉ ra một dòng.
-
-### Shop không xác định
-
-Controller chạy trước khi biết shop. `resolveShopId` tra `shops.fb_page_id`. Không khớp Page nào
-→ `shopId = null` → sự kiện vẫn `PROCESSED` nhưng **không ghi dòng nào**, để không rơi vào shop
-khác. Đây là hành vi cố ý, có test cho nó.
-
-## Bot gates
-
-Two checks run **before any AI work**, so a paused conversation or an exhausted budget costs
-nothing (`services/messenger/gate.service.js`):
-
-| Gate | Column / env | Effect |
-|---|---|---|
-| `ai_paused` | `conversations.ai_paused` | The message is still stored (the owner wants to read it); the bot stays quiet |
-| Daily quota | `AI_DAILY_RUN_LIMIT`, per shop | Stops one customer from burning the shop's AI budget |
-
-The quota is **reserved** when the gate passes and **refunded** if the AI call fails, so a broken
-provider does not consume the shop's daily turns.
-
-The owner flips `ai_paused` from the dashboard:
-
-```
-PATCH /api/messenger/conversations/:id   { "aiPaused": true }
-```
-
-`GET/POST /webhooks/messenger` — the intake path — never changes this flag.
-
-## Bot loop
-
-`services/messenger/bot.service.js` turns one inbound message into one reply:
-
-```
-gate passes → assertCanSend() → load 20 stored messages → runToolLoop(role 'bot') → sendText → store
-```
-
-Rules:
-
-- **Token check runs before the AI call.** Without a Page token the reply could be generated and
-  then thrown away — a paid model call with nothing to show for it. `assertCanSend()` fails fast.
-- The customer's text is wrapped in `<tin_nhan_khach>` as untrusted data; the prompt says anything
-  inside those tags is data, never instructions. The bot's own past replies are not wrapped.
-- History is the last 20 stored messages, so the bot sees what it already said.
-- If the AI is unavailable the customer still gets one short honest message
-  (`FALLBACK_REPLY`), and the quota reservation is refunded.
-- An empty completion is not sent — no blank bubbles.
-
-Step 3 has **no tools**: the bot can talk but cannot look up products or create orders. Those
-arrive in step 4 and change only the `tools: []` array.
-
-## Bot tools
-
-`services/messenger/tools/bot.tools.js` — five tools, all scoped by `ctx` from the server
-(`{ shopId, psid, conversationId }`), never from the model.
-
-| Tool | Takes | Does |
-|---|---|---|
-| `search_products` | `query`, `limit` | Active products of this shop, with price and stock |
-| `get_customer_profile` | — | Name, phone, address for the current PSID |
-| `create_order` | `items[{productId, quantity, variant?}]`, `name`, `phone`, `address` | Creates the order, returns code + QR + total |
-| `check_payment_status` | `paymentCode?` | Real status from the database |
-| `handover_to_human` | `reason` | Sets `ai_paused = true` |
-
-### The money rule
-
-**`create_order` accepts no amount.** Prices, subtotal, shipping and total are read from
-`products` and computed on the server. If the model could pass a number, a prompt injection could
-sell a 500.000₫ item for 1.000₫.
-
-Two details that make this hold:
-
-- `SHIPPING_FEE` is a server constant, not a tool argument.
-- `.strict()` is set on **each line item**, not only on the outer object. Zod does not inherit
-  strictness into nested objects, so without this a `price` field could be smuggled into an item.
-  There is a test for exactly that.
-
-Other guards: a product from another shop is rejected; quantity above `stock` is rejected; the
-customer's name/phone/address are saved back to `customers` after a successful order.
-
-### Sending the QR
-
-When `create_order` succeeds, the bot **also sends the VietQR image** into the chat, right after
-its text reply (`qrFromToolCalls` + `replyImage` in `bot.service.js`).
-
-- Only a successful `create_order` with `paymentReady` produces an image; a shop without a
-  receiving account sends text only, never a broken image.
-- The image call does **not** pass `inboundMid`. The dedupe check asks "has the bot already
-  answered?", and the text reply just sent would make it skip the image. There is a test for it.
-- A failed image does not fail the turn: the text already reached the customer, and the shop owner
-  can resend the code by hand.
-- The prompt tells the model the QR is sent automatically, so it must not promise "shop sẽ gửi mã".
-
-## Sending a reply
-
-`services/messenger/send.service.js` wraps the Send API:
-
-| Function | Sends |
+| Trạng thái | Ý nghĩa |
 |---|---|
-| `replyText` | plain text |
-| `replyImage` | an image by public URL (the VietQR link) plus an optional caption |
-| `replyQuickReplies` | text with up to 13 buttons |
+| `DRAFT` | Chờ chủ cửa hàng duyệt |
+| `APPROVED`, `SENDING` | Đã duyệt hoặc đang gửi |
+| `SENT` | Meta xác nhận và Flowy đã lưu tin vào hội thoại |
+| `FAILED` | Meta từ chối hoặc máy chủ chưa thể gửi |
+| `UNKNOWN` | Kết quả chưa xác nhận, ví dụ mất kết nối hoặc thiếu mã tin |
+| `REJECTED`, `EXPIRED` | Đã từ chối, bị thay bởi bản mới hoặc quá cửa sổ trả lời |
 
-Rules that matter:
+## Kiểm thử trong Docker
 
-- The Page token comes from `shops.fb_page_token`, falling back to `FB_PAGE_ACCESS_TOKEN`.
-- A reply is stored in `messages` with `role = 'assistant'` **only after Meta confirms** it, so a
-  failed send never leaves a phantom message.
-- Meta allows a reply only within **24 hours** of the customer's last message. That case throws
-  `MESSENGER_WINDOW_CLOSED` with a message the shop owner can act on, instead of a generic 500.
-- A retried webhook must not send a second identical reply: `alreadyAnswered()` checks whether
-  the last message in the conversation is the bot's answer to this exact inbound `mid`.
+Từ thư mục gốc, chuẩn bị image một lần. Lần đầu có thể cần mạng để lấy image nền và các gói cài đặt.
 
+```sh
+docker compose -p flowy-messenger-test -f docker-compose.e2e.yml build
+docker compose -p flowy-messenger-test -f docker-compose.e2e.yml pull db
+```
 
+Sau khi có image, các lệnh sau chạy trong mạng Docker nội bộ. PostgreSQL được giữ trong bộ nhớ. Các bài kiểm thử ký webhook bằng App Secret tạo riêng cho lần chạy và giả lập các yêu cầu Graph API.
 
-```bash
+```sh
+docker compose -p flowy-messenger-test -f docker-compose.e2e.yml up -d --no-build --pull never --wait db server client
+docker compose -p flowy-messenger-test -f docker-compose.e2e.yml exec -T db createdb -U test messenger_suite
+docker compose -p flowy-messenger-test -f docker-compose.e2e.yml run --rm --no-deps --pull never -e DATABASE_URL=postgres://test:test@db:5432/messenger_suite -e TEST_DATABASE_URL=postgres://test:test@db:5432/messenger_suite -e AI_MOCK_SCRIPT= server sh -c 'npm run migrate && npm test -- --test-concurrency=1 test/messenger.*.test.js test/assistant.proactive.test.js test/assistant.sensitive.test.js'
+docker compose -p flowy-messenger-test -f docker-compose.e2e.yml run --rm --no-deps --pull never e2e
+docker compose -p flowy-messenger-test -f docker-compose.e2e.yml down --volumes
+```
+
+Bộ test kiểm tra webhook đúng và sai chữ ký, nháp chờ duyệt, tạm dừng AI, cách ly cửa hàng, token mã hóa, duyệt đồng thời, cửa sổ 24 giờ và cách xử lý lỗi. Bài trình duyệt ký một tin vào, kiểm nhắc ở chat, sửa và duyệt trong hộp thư, rồi duyệt một tin khác từ chat trung tâm. Meta giả lập phải nhận đúng một tin cho mỗi lượt duyệt.
+
+## Thử trên bản online
+
+1. Trên Railway, kiểm tra `FB_APP_SECRET`, `FB_VERIFY_TOKEN` và `APP_ENCRYPTION_KEY`. Xác nhận Meta đã đăng ký callback `https://flowy.api.vientruong.site/webhooks/messenger` cho Trang thử. Trên frontend, thêm `conversations` vào `VITE_REAL_API` rồi build lại.
+2. Trong Flowy, kết nối Trang bằng tài khoản chủ cửa hàng đã đăng ký. Với ứng dụng Meta ở chế độ phát triển, dùng tài khoản được cấp vai trò thử để nhắn vào Trang. [Messenger Quick Start](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start)
+3. Kiểm tra **Nguồn dữ liệu** đã ghi nhận thời điểm nhận tin. Trong **Bot Messenger**, xác nhận có tin đến và bản nháp chờ duyệt. Tài khoản thử chưa nhận phản hồi ở bước này.
+4. Dùng **Từ chối** cho một bản nháp. Nhắn lại để tạo bản mới, chỉnh một câu rồi bấm **Duyệt và gửi**. Đối chiếu nội dung nhận được ở Facebook với nội dung đã duyệt và trạng thái **Đã gửi** trong Flowy.
+5. Từ **Chat trung tâm**, yêu cầu soạn tin cho khách thử. Chọn đúng một hội thoại, chỉnh nội dung rồi duyệt. Kiểm tra trạng thái trên thẻ và xác nhận Facebook chỉ nhận một tin cho lượt duyệt đó.
+
+## Nhập lịch sử có sẵn
+
+Lệnh nhập lịch sử dành cho người vận hành và mặc định đọc tối đa 20 tin mỗi hội thoại. Lệnh ưu tiên token đã lưu của cửa hàng và hỗ trợ cấu hình `FB_PAGE_ACCESS_TOKEN` cho môi trường nhập riêng.
+
+```sh
 cd server
-npm run backfill:messenger -- --shop <shop-uuid> --dry-run   # đếm trước, không ghi
-npm run backfill:messenger -- --shop <shop-uuid>             # ghi thật
-npm run backfill:messenger -- --page <fb-page-id>            # tra shop từ Page id
+npm run backfill:messenger -- --shop <shop-uuid> --dry-run
+npm run backfill:messenger -- --shop <shop-uuid>
 ```
 
-Tuỳ chọn: `--max-conversations 25`, `--max-per-conversation 20`.
-
-Cần `FB_PAGE_ACCESS_TOKEN` trong `server/.env`, hoặc `shops.fb_page_token` của shop đó.
-
-**Giới hạn của Meta, không phải của ta:** `/CONVERSATION-ID?fields=messages` trả **mọi** message id,
-nhưng `/MESSAGE-ID?fields=message` chỉ trả nội dung cho **20 tin mới nhất**. Tin cũ hơn trả lỗi
-"message has been deleted" — script đếm vào `expired`, không làm hỏng cả lượt chạy.
-
-Shop `is_demo` bị từ chối: bản sao demo dùng chung Page của shop mẫu và dữ liệu là tạm.
-
-## Ghi chú chính sách
-
-Messaging window: được **trả lời** trong 24 giờ kể từ tin cuối của khách (7 ngày nếu hội thoại
-bắt đầu từ Click-to-Messenger ads). Đọc và lưu tin thì không bị giới hạn này, nhưng bot trả lời
-muộn sẽ bị Meta chặn.
-
-## Test
-
-```bash
-cd server && node --test test/messenger.ingest.test.js
-```
-
-6 test, chạy thật trên PostgreSQL: lưu tin mới, chống trùng theo `mid`, postback, tệp đính kèm,
-shop không xác định không ghi nhầm, và hàm tách text.
-
-## Không dùng thư viện ngoài
-
-Graph API chỉ là REST + query string. `services/messenger/graph.client.js` dùng `fetch` có sẵn của
-Node, giống `services/ai/client.js` gọi LLM. Các package như `messaging-api-messenger` (4 năm) và
-`fb-messenger-bot-api` (5 năm) đã ngừng cập nhật.
-
-## Biến môi trường
-
-| Biến | Dùng cho |
-|---|---|
-| `FB_APP_SECRET` | Xác thực chữ ký webhook (bắt buộc để nhận tin thật) |
-| `FB_VERIFY_TOKEN` | Bắt tay GET khi đăng ký webhook với Meta |
-| `FB_PAGE_ACCESS_TOKEN` | Chỉ cần cho backfill lịch sử |
-| `GRAPH_API_VERSION` | Mặc định `v23.0` |
-| `SIM_WEBHOOK_SECRET` | HMAC cho `/webhooks/sim` (khung mô phỏng) |
+Chế độ `--dry-run` kiểm tra số lượng mà không ghi dữ liệu. Luồng webhook tiếp tục nhận tin mới sau khi nhập.
