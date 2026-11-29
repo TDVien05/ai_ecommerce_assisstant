@@ -64,6 +64,12 @@ async function call(path, params, token) {
   return payload
 }
 
+/** Meta refuses to read the Page behind a token that was issued without pages_read_engagement. */
+function missingReadPermission(payload) {
+  const error = payload?.error
+  return error?.code === 100 && String(error.message).includes('pages_read_engagement')
+}
+
 /** Read the identity named by the access token itself. */
 export async function readPageIdentity(token) {
   const headers = pageAuthorization(token)
@@ -80,6 +86,9 @@ export async function readPageIdentity(token) {
     throw appError('MESSENGER_API_FAILED', 'Chưa kiểm tra được mã truy cập với Meta. Bạn thử lại sau.')
   }
   if ([400, 401, 403].includes(response.status) && payload?.error?.is_transient !== true) {
+    if (missingReadPermission(payload)) {
+      throw appError('BAD_REQUEST', 'Page access token thiếu quyền pages_read_engagement (Meta báo mã 100). Bạn tạo mã mới có đủ quyền pages_messaging, pages_manage_metadata, pages_read_engagement rồi lưu lại.')
+    }
     const detail = metaErrorDetail(payload)
     throw appError('BAD_REQUEST', `Meta từ chối mã truy cập${detail ? ` (${detail})` : ''}. Bạn kiểm tra lại Page access token.`)
   }

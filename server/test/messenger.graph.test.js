@@ -37,6 +37,18 @@ test('Meta từ chối: thông báo có mã và lý do của Meta, không lộ t
   })
 })
 
+test('token thiếu pages_read_engagement: nói rõ quyền cần cấp', async (t) => {
+  const message = "(#100) Object does not exist, cannot be loaded due to missing permission or reviewable feature, or does not support this operation. This endpoint requires the 'pages_read_engagement' permission or the 'Page Public Content Access' feature."
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { message, code: 100 } }, { status: 400 }))
+  await assert.rejects(graph.readPageIdentity(token), (error) => {
+    assert.equal(error.code, 'BAD_REQUEST')
+    for (const name of ['pages_messaging', 'pages_manage_metadata', 'pages_read_engagement']) {
+      assert.ok(error.message.includes(name), name)
+    }
+    return true
+  })
+})
+
 test('gửi tin cũng kèm appsecret_proof', async (t) => {
   const seen = []
   t.mock.method(globalThis, 'fetch', async (url) => { seen.push(new URL(String(url))); return Response.json({ message_id: 'm_1' }) })
