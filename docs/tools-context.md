@@ -44,9 +44,10 @@ Looks up, filters and aggregates the shop's own records (`tools/query.js`, `quer
 ### `get_report`
 Revenue, expenses, profit and cash flow for a period, with an optional comparison period (`tools/report.js`).
 
-- **Input:** `from`, `to`, optional `compareFrom`, `compareTo`.
-- **Limits:** business revenue and expenses count only validly classified entries; cash flow counts all entries. Profit is withheld when entries are unclassified, cost is missing, or a cost of zero needs checking. The report says how many records are affected.
-- **Example:** "So sánh lãi tháng này với tháng trước."
+- **Input:** use `period: "current_month"` for the current calendar month in Vietnam. For a specific period use `from` and exclusive `to`, with optional `compareFrom` and `compareTo`. Use `view: "cashflow"` for a request specifically about inflows and outflows.
+- **Calculation:** profit equals business revenue less cost of goods sold and classified operating expenses. Stock purchases stay in cash outflow and are shown separately from operating expenses. Unclassified entries and missing or zero item costs leave the profit figure blank.
+- **Output:** one summary card per period with a server-generated interpretation. Cash-flow requests show all recorded inflows and outflows for the period.
+- **Examples:** "Hiện tại tình hình kinh doanh thế nào", "So sánh lãi tháng này với tháng trước."
 
 ### `get_summary`, `list_ledger`, `get_activity`
 Earlier ledger tools, still registered (`tools/finance.read.js`).

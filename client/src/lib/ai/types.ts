@@ -41,6 +41,7 @@ type PageTarget = { page: 'ledger' | 'orders' | 'reports' | 'fraud' | 'messenger
 type ResultBlock = {
   type: 'resultCard'
   metrics: Metric[]
+  details?: Pick<Metric, 'label' | 'value'>[]
   source: string
   updatedAt: string
   how?: { label: string; value: number; total?: boolean; unit?: 'count' }[]

@@ -44,18 +44,36 @@ export async function deleteEntry(shopId, id) {
   })
 }
 
-async function complete(shopId, query, requireCost = false) {
+async function complete(shopId, query) {
   validatePeriod(query)
   const counts = await ledgerRepo.counts(shopId, query)
-  if (!counts.total || counts.unknown || (requireCost && counts.missing_cost)) throw incomplete()
+  if (!counts.total || counts.unknown) throw incomplete()
+}
+
+function profitSummary(row, coverage) {
+  const revenue = money(row.revenue)
+  const operatingExpenses = money(row.operating_expenses), inventorySpend = money(row.inventory_spend)
+  const complete = coverage.classified > 0 && !coverage.unknown && !coverage.missing_cost && !row.missing_items
+  const cost = complete ? money(row.cost) : null
+  const grossProfit = cost === null ? null : money(revenue - cost)
+  return {
+    revenue, cost, grossProfit, operatingExpenses, inventorySpend,
+    expenses: money(operatingExpenses + inventorySpend),
+    netProfit: grossProfit === null ? null : money(grossProfit - operatingExpenses),
+    largestOperatingCategory: row.largest_operating_category,
+  }
 }
 export async function getSummary(shopId, query) {
-  await complete(shopId, query, true)
-  const row = await ledgerRepo.summary(shopId, query)
-  if (row.missing_items) throw incomplete()
-  const revenue = money(row.revenue), cost = money(row.cost), expenses = money(row.expenses), orderRevenue = money(row.order_revenue)
-  const grossProfit = money(revenue - cost)
-  return { revenue, cost, grossProfit, expenses, netProfit: money(grossProfit - expenses), orderCount: row.order_count, aov: row.order_count ? money(Math.round(orderRevenue / row.order_count)) : 0 }
+  validatePeriod(query)
+  return withTransaction(async (client) => {
+    await beginReportSnapshot(client)
+    const coverage = await ledgerRepo.reportCoverage(shopId, query, client)
+    const row = await ledgerRepo.summary(shopId, query, client)
+    const summary = profitSummary(row, coverage)
+    if (summary.netProfit === null) throw incomplete()
+    const orderCount = row.order_count
+    return { ...summary, orderCount, aov: orderCount ? money(Math.round(money(row.order_revenue) / orderCount)) : 0 }
+  })
 }
 export async function getTimeseries(shopId, query) {
   await complete(shopId, query)
@@ -73,10 +91,7 @@ async function partialReport(shopId, query, client) {
   const row = await ledgerRepo.summary(shopId, query, client)
   const points = await ledgerRepo.timeseries(shopId, { ...query, interval: 'day' }, client)
   const products = await ledgerRepo.topProducts(shopId, { ...query, limit: 5 }, client)
-  const revenue=money(row.revenue),expenses=money(row.expenses),knownCost=money(row.cost)
-  const complete=coverage.classified>0 && coverage.unknown===0 && coverage.missing_cost===0 && row.missing_items===0
-  const cost=complete?knownCost:null, grossProfit=complete?money(revenue-cost):null
-  return { revenue,expenses,cost,grossProfit,netProfit:complete?money(grossProfit-expenses):null,
+  return { ...profitSummary(row, coverage),
     totalCount:coverage.total,classifiedCount:coverage.classified,unknownCount:coverage.unknown,missingCostCount:coverage.missing_cost,
     cashIn:money(coverage.cash_in),cashOut:money(coverage.cash_out),
     points:points.map((item)=>({date:item.date,revenue:money(item.revenue)})),

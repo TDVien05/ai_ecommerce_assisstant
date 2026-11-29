@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { classifyByRules, parsePeriod, normalize } from '../src/services/assistant/fallback.js'
 import { tools as financeTools } from '../src/services/assistant/tools/finance.read.js'
 import { listOrders, getOrder } from '../src/services/assistant/tools/orders.js'
+import { reportTool } from '../src/services/assistant/tools/report.js'
 
 // Saturday 28/11/2026, 23:30 in Vietnam (16:30 UTC).
 const now = new Date('2026-11-28T16:30:00Z')
-const tools = Object.fromEntries([...financeTools, listOrders, getOrder].map((tool) => [tool.name, tool]))
+const tools = Object.fromEntries([...financeTools, listOrders, getOrder, reportTool].map((tool) => [tool.name, tool]))
 // Same strict format ledger.service.period() requires.
 const isoPeriod = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/
 
@@ -24,14 +25,20 @@ test('normalize removes Vietnamese diacritics and punctuation', () => {
   assert.equal(normalize('  Lãi THÁNG này?? Đơn!'), 'lai thang nay don')
 })
 
-test('summary questions map to get_summary, with and without diacritics', () => {
+test('business overviews and profit questions use the full report in rule mode', () => {
   const week = { from: '2026-11-23T00:00:00+07:00', to: '2026-11-30T00:00:00+07:00' }
-  expectTool('Lãi tuần này?', 'get_summary', week)
-  expectTool('lai tuan nay', 'get_summary', week)
+  expectTool('Lãi tuần này?', 'get_report', week)
+  expectTool('lai tuan nay', 'get_report', week)
   expectTool('Doanh thu hôm nay', 'get_summary', { from: '2026-11-28T00:00:00+07:00', to: '2026-11-29T00:00:00+07:00' })
-  expectTool('Tổng kết tháng trước', 'get_summary', { from: '2026-10-01T00:00:00+07:00', to: '2026-11-01T00:00:00+07:00' })
-  expectTool('Báo cáo kinh doanh', 'get_summary', { from: '2026-11-01T00:00:00+07:00', to: '2026-12-01T00:00:00+07:00' })
-  expectTool('Lợi nhuận 7 ngày qua', 'get_summary', { from: '2026-11-22T00:00:00+07:00', to: '2026-11-29T00:00:00+07:00' })
+  expectTool('Tổng kết tháng trước', 'get_report', { from: '2026-10-01T00:00:00+07:00', to: '2026-11-01T00:00:00+07:00' })
+  expectTool('Hiện tại tình hình kinh doanh thế nào', 'get_report', { from: '2026-11-01T00:00:00+07:00', to: '2026-12-01T00:00:00+07:00' })
+  expectTool('Lãi tháng 10/2025', 'get_report', { from: '2025-10-01T00:00:00+07:00', to: '2025-11-01T00:00:00+07:00' })
+  expectTool('Lợi nhuận 7 ngày qua', 'get_report', { from: '2026-11-22T00:00:00+07:00', to: '2026-11-29T00:00:00+07:00' })
+  expectTool('Dòng tiền tuần này?', 'get_report', { ...week, view: 'cashflow' })
+  expectTool('So sánh lãi tháng này với tháng trước', 'get_report', {
+    from: '2026-11-01T00:00:00+07:00', to: '2026-12-01T00:00:00+07:00',
+    compareFrom: '2026-10-01T00:00:00+07:00', compareTo: '2026-11-01T00:00:00+07:00',
+  })
 })
 
 test('ledger questions map to list_ledger with the right type', () => {
@@ -59,7 +66,7 @@ test('accented words that only collide without diacritics still match', () => {
   // "sữa" (milk) and "đợi" (wait) must not be read as "sửa" (edit) and "đổi" (change).
   expectTool('Doanh thu sữa tháng này', 'get_summary')
   expectTool('Đơn đang đợi thanh toán', 'list_orders')
-  expectTool('Lỗ tháng trước', 'get_summary')
+  expectTool('Lỗ tháng trước', 'get_report')
 })
 
 test('periods handle year boundaries and Monday week start', () => {

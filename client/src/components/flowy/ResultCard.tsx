@@ -16,6 +16,7 @@ export type HowLine = { label: string; value: number; total?: boolean; unit?: 'c
 
 type ResultCardProps = {
   metrics: ResultMetric[]
+  details?: Pick<ResultMetric, 'label' | 'value'>[]
   /** "sổ thu chi" */
   source: string
   /** "21:42" */
@@ -25,7 +26,7 @@ type ResultCardProps = {
 }
 
 /** Thẻ số liệu trong chat. Số luôn lấy từ sổ (server), không do AI tự tính. Tối đa 3 ô. */
-export function ResultCard({ metrics, source, updatedAt, how }: ResultCardProps) {
+export function ResultCard({ metrics, details, source, updatedAt, how }: ResultCardProps) {
   const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-col gap-2">
@@ -52,6 +53,16 @@ export function ResultCard({ metrics, source, updatedAt, how }: ResultCardProps)
           </div>
         ))}
       </div>
+      {!!details?.length && (
+        <dl className="m-0 flex flex-col gap-2 border px-3.5 py-3 text-sm">
+          {details.map(({ label, value }) => (
+            <div key={label} className="flex justify-between gap-3">
+              <dt>{label}</dt>
+              <dd className="m-0"><Money value={value} /></dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div className="flex flex-wrap gap-3.5 text-xs text-muted-foreground">
         <span>
           Nguồn: {source}, cập nhật {updatedAt}
