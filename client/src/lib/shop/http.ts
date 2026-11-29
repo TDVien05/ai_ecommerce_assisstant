@@ -10,6 +10,7 @@ import type { ShopApi } from './types'
 export const httpShop: ShopApi = {
   get: () => api.get('/shop'),
   update: (body) => api.put('/shop', body),
+  verifyPassword: async (password) => { await api.post('/shop/verify-password', { password }) },
 }
 
 export const shopApi: ShopApi = isReal('shop') ? httpShop : mockShop
