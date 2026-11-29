@@ -14,7 +14,8 @@ function canConnect(shop) {
 export function connectedPage(shop) {
   if (!shop || !canConnect(shop) || !shop.fb_page_id || !shop.fb_page_token) return null
   try {
-    return { pageId: shop.fb_page_id, token: decryptSecret(shop.fb_page_token) }
+    const token = decryptSecret(shop.fb_page_token)
+    return token?.trim() ? { pageId: shop.fb_page_id, token } : null
   } catch {
     return null
   }

@@ -44,7 +44,8 @@ Example with one messaging event. The controller splits batched events before in
 - The handler stores the customer's text and the event timestamp. For a valid Messenger event,
   the recipient Page must match the entry Page to verify the source used for the reply window.
 - The bot checks the conversation pause flag and its quota, then records a pending outbox draft.
-  The owner approves outbound delivery separately. See [Messenger setup and delivery](MESSENGER.md).
+  The owner approves outbound delivery separately. Delivery and history imports use the Page
+  access token stored for that shop. See [Messenger setup and delivery](MESSENGER.md).
 
 ## `messenger.postback`
 

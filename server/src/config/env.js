@@ -33,7 +33,6 @@ const schema = z.object({
   // Meta Messenger (required from M1)
   FB_APP_SECRET: optional,
   FB_VERIFY_TOKEN: optional,
-  FB_PAGE_ACCESS_TOKEN: optional,
   GRAPH_API_VERSION: z.string().default('v23.0'),
 
   // SePay (required from M4)
