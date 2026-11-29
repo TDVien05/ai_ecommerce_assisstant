@@ -14,5 +14,10 @@ export const Product = defineModel('Product', 'products', {
   variants:     json(),
   image_url:    opt(text()),
   is_active:    bool(),
+  tags:         { type: 'text', array: true, nullable: false },
+  season:       opt(text()),
+  category:     opt(text()),
+  // Generated STORED column: the database derives it, the app never writes it.
+  search_text:  { type: 'text', nullable: true, insert: false, update: false },
   created_at:   createdAt(),
 })

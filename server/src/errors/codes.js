@@ -24,6 +24,7 @@ export const ERROR_CODES = Object.freeze({
   FILE_NOT_FOUND: { status: 404, message: 'Không tìm thấy tệp.' },
   STEP_NOT_FOUND: { status: 404, message: 'Không tìm thấy bước.' },
   ALERT_NOT_FOUND: { status: 404, message: 'Không tìm thấy cảnh báo.' },
+  PRODUCT_NOT_FOUND: { status: 404, message: 'Không tìm thấy sản phẩm.' },
 
   // 409: the request conflicts with the current state
   CONFLICT: { status: 409, message: 'Dữ liệu đã thay đổi; vui lòng tải lại.' },

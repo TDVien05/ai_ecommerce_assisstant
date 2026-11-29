@@ -81,10 +81,17 @@ A customer-message step is approved with `{ messageDraft: { conversationId, text
 ### Products
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/products?q=&page=` | list |
-| POST | `/api/products` | create |
-| PATCH | `/api/products/:id` | update |
-| DELETE | `/api/products/:id` | hide (`is_active=false`) |
+| GET | `/api/products?q=&page=&limit=&includeInactive=1` | `{ items, page, limit, total }` của cửa hàng; `q` khớp tên hoặc mã hàng, `limit` mặc định 50 (tối đa 100), `total` để tính số trang; mặc định chỉ trả sản phẩm đang bán |
+| GET | `/api/products/:id` | `{ item }` |
+| POST | `/api/products` | `{ name, sku?, description?, price, cost?, stock?, variants?, image_url?, tags?, season?, category? }` → `201 { item }` |
+| PATCH | `/api/products/:id` | cùng các trường của POST (tất cả tùy chọn) và `is_active` → `{ item }`; `is_active=true` bán lại sản phẩm đã ẩn |
+| DELETE | `/api/products/:id` | ẩn sản phẩm (`is_active=false`) → `{ item }`; đơn và báo cáo cũ giữ nguyên |
+| POST | `/api/products/import` | multipart `file` (.xlsx, tối đa 2 MB, 500 dòng) → `{ created, updated }` |
+| GET | `/api/products/import-template` | tải tệp Excel mẫu (chỉ dòng tiêu đề) |
+
+Tiền (`price`, `cost`) là số nguyên VND không âm; `stock` là số nguyên không âm. `season` nhận `xuan | ha | thu | dong | bon_mua` (hoặc `null`), `category` tự do tối đa 40 ký tự, `tags` tối đa 10 thẻ mỗi thẻ 40 ký tự. Sản phẩm của cửa hàng khác trả `404 PRODUCT_NOT_FOUND`, giống sản phẩm không tồn tại.
+
+Tệp nhập có dòng đầu là tiêu đề, nhận các cột `Tên sản phẩm` (bắt buộc), `Mã hàng`, `Mô tả`, `Giá bán` (bắt buộc), `Giá vốn`, `Tồn kho`, `Danh mục`, `Mùa`, `Thẻ` (không phân biệt dấu/hoa thường; nhiều thẻ cách nhau bằng `,` `;` hoặc `|`). Dòng có `Mã hàng` trùng sản phẩm trong cùng cửa hàng thì cập nhật (ô trống xoá giá trị cũ), còn lại thì tạo mới. Một dòng sai làm cả tệp bị từ chối (`400 INVALID_FILE` với `details`) và không ghi gì; công thức và đối tượng nhúng trong XLSX bị từ chối.
 
 ### Orders
 | Method | Path | Description |

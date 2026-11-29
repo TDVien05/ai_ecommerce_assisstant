@@ -3,7 +3,7 @@ import { requireShopId } from '../guard.js'
 
 // Fixed table/column sets; no identifier comes from model input.
 const resources = {
-  products: { columns: ['id','shop_id','sku','name','description','price','cost','stock','is_active','created_at'], writable: ['sku','name','description','price','cost','stock','is_active'] },
+  products: { columns: ['id','shop_id','sku','name','description','price','cost','stock','is_active','tags','season','category','created_at'], writable: ['sku','name','description','price','cost','stock','is_active','tags','season','category'] },
   customers: { columns: ['id','shop_id','name','phone','address','created_at'], writable: ['name','phone','address'] },
   todos: { columns: ['id','shop_id','title','detail','status','due_at','order_id','created_at'], writable: ['title','detail','status','due_at'] },
   conversations: { columns: ['id','shop_id','ai_paused','created_at'], writable: ['ai_paused'] },

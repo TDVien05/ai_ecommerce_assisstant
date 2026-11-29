@@ -17,28 +17,77 @@ const formatVnd = (value) => `${money(value).toLocaleString('vi-VN')} ₫`
 
 // ---------------------------------------------------------------- search_products
 
+const seasonEnum = z.enum(['xuan', 'ha', 'thu', 'dong', 'bon_mua'])
+
+const toItem = (row) => ({
+  productId: row.id,
+  name: row.name,
+  price: money(row.price),
+  priceText: formatVnd(row.price),
+  stock: row.stock,
+  category: row.category ?? null,
+  season: row.season ?? null,
+  tags: row.tags ?? [],
+  variants: row.variants ?? {},
+})
+
 export const searchProducts = {
   name: 'search_products',
   description:
-    'Tìm sản phẩm còn hàng của shop theo từ khoá. Trả về mã sản phẩm, tên, giá, tồn kho. ' +
+    'Tìm sản phẩm còn hàng của shop theo từ khoá, mùa, danh mục, thẻ hoặc giá tối đa. ' +
+    'Từ khoá không dấu vẫn khớp. Trả về mã sản phẩm, tên, giá, tồn kho, danh mục, mùa, thẻ. ' +
     'Chỉ tư vấn những sản phẩm công cụ này trả về.',
   schema: z.object({
-    query: z.string().trim().max(100).describe('Từ khoá, ví dụ "áo thun trắng"'),
-    limit: z.number().int().min(1).max(10).default(5),
+    query: z.string().trim().max(100).optional().describe('Từ khoá, ví dụ "áo thun", "áo khoác"'),
+    season: seasonEnum.optional().describe('Mùa: xuan | ha | thu | dong | bon_mua'),
+    category: z.string().trim().max(40).optional().describe('Danh mục, ví dụ "Áo", "Quần"'),
+    tags: z.array(z.string().trim().max(40)).max(5).optional().describe('Thẻ, ví dụ ["mùa đông"]'),
+    maxPrice: z.number().int().nonnegative().optional().describe('Giá bán tối đa, VND'),
+    inStockOnly: z.boolean().default(true),
+    limit: z.number().int().min(1).max(20).default(5),
   }).strict(),
   async run(input, ctx) {
-    const rows = await productRepo.list(ctx.shopId, { q: input.query, limit: input.limit, activeOnly: true })
+    const rows = await productRepo.search(ctx.shopId, {
+      q: input.query,
+      season: input.season,
+      category: input.category,
+      tags: input.tags,
+      maxPrice: input.maxPrice,
+      inStockOnly: input.inStockOnly,
+      limit: input.limit,
+    })
     return {
-      items: rows.map((row) => ({
-        productId: row.id,
-        name: row.name,
-        price: money(row.price),
-        priceText: formatVnd(row.price),
-        stock: row.stock,
-        variants: row.variants ?? {},
-      })),
+      items: rows.map(toItem),
       // An empty result is a legitimate answer: the model must say "không có", not invent one.
-      note: rows.length ? undefined : 'Shop không có sản phẩm nào khớp từ khoá này.',
+      note: rows.length
+        ? undefined
+        : 'Shop không có sản phẩm nào khớp. Nếu câu hỏi theo nhóm/mùa, gọi browse_products một lần rồi tự chọn món phù hợp.',
+    }
+  },
+}
+
+// ---------------------------------------------------------------- browse_products
+
+export const browseProducts = {
+  name: 'browse_products',
+  description:
+    'Xem danh mục đang bán của shop khi tìm theo từ khoá không ra hoặc khi khách hỏi theo nhóm/mùa/dịp. ' +
+    'Trả về danh sách gọn (mã, tên, giá, tồn kho, danh mục, mùa, thẻ) để tự chọn món phù hợp.',
+  schema: z.object({
+    season: seasonEnum.optional(),
+    category: z.string().trim().max(40).optional(),
+    tags: z.array(z.string().trim().max(40)).max(5).optional(),
+    maxPrice: z.number().int().nonnegative().optional(),
+    inStockOnly: z.boolean().default(true),
+    limit: z.number().int().min(1).max(80).default(60),
+  }).strict(),
+  async run(input, ctx) {
+    const rows = await productRepo.search(ctx.shopId, input)
+    return {
+      items: rows.map((row) => { const item = toItem(row); delete item.variants; return item }),
+      note: rows.length >= input.limit
+        ? 'Còn sản phẩm khác ngoài danh sách này; lọc thêm theo mùa, danh mục hoặc giá nếu cần.'
+        : undefined,
     }
   },
 }
@@ -116,6 +165,7 @@ export const handoverToHuman = {
 /** Every tool the bot may use. Order matters only for the model's prompt. */
 export const botTools = [
   searchProducts,
+  browseProducts,
   getCustomerProfile,
   checkPaymentStatus,
   handoverToHuman,

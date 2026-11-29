@@ -27,10 +27,11 @@ async function makeShop(extra = {}) {
 
 async function makeProduct(shopId, overrides = {}) {
   const { rows } = await pool.query(
-    `INSERT INTO products (shop_id, sku, name, price, cost, stock, is_active)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, price, stock`,
+    `INSERT INTO products (shop_id, sku, name, price, cost, stock, is_active, tags, season, category)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, name, price, stock`,
     [shopId, overrides.sku ?? `SKU-${Math.random()}`, overrides.name ?? 'Áo thun trắng',
-      overrides.price ?? 150000, overrides.cost ?? 80000, overrides.stock ?? 10, overrides.isActive ?? true],
+      overrides.price ?? 150000, overrides.cost ?? 80000, overrides.stock ?? 10, overrides.isActive ?? true,
+      overrides.tags ?? [], overrides.season ?? null, overrides.category ?? null],
   )
   return rows[0]
 }
@@ -82,6 +83,60 @@ test('search_products: sản phẩm đã ngừng bán không xuất hiện', asy
     await makeProduct(shop.id, { name: 'Hàng cũ', isActive: false })
     const result = await searchProducts.run({ query: 'Hàng', limit: 5 }, ctxFor(shop.id, 'psid-x'))
     assert.deepEqual(result.items, [])
+  } finally {
+    await dropShops(shop.id)
+  }
+})
+
+test('search_products: lọc theo mùa, danh mục, thẻ và giá; bỏ dấu tiếng Việt', async (t) => {
+  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop()
+  const other = await makeShop()
+  try {
+    await makeProduct(shop.id, { name: 'Áo len cổ lọ', price: 260000, season: 'dong', category: 'Áo', tags: ['áo len', 'mùa đông', 'giữ ấm'] })
+    await makeProduct(shop.id, { name: 'Áo khoác bomber', price: 520000, season: 'dong', category: 'Áo', tags: ['áo khoác', 'mùa đông'] })
+    await makeProduct(shop.id, { name: 'Áo thun trắng', price: 150000, season: 'bon_mua', category: 'Áo', tags: ['áo thun'] })
+    await makeProduct(shop.id, { name: 'Quần jean', price: 420000, season: 'bon_mua', category: 'Quần', tags: ['quần jean'] })
+    await makeProduct(other.id, { name: 'Áo len shop khác', price: 999999, season: 'dong', category: 'Áo', tags: ['mùa đông'] })
+
+    const ctx = ctxFor(shop.id, 'psid-x')
+    const winter = await searchProducts.run({ season: 'dong', limit: 10 }, ctx)
+    assert.deepEqual(winter.items.map((item) => item.name).sort(), ['Áo khoác bomber', 'Áo len cổ lọ'])
+    assert.ok(winter.items.every((item) => item.season === 'dong'))
+
+    // "mua dong" matches the tag, not the product name.
+    const byTagPhrase = await searchProducts.run({ query: 'mua dong', limit: 10 }, ctx)
+    assert.deepEqual(byTagPhrase.items.map((item) => item.name).sort(), ['Áo khoác bomber', 'Áo len cổ lọ'])
+
+    // Accent-free keyword matches the name.
+    const byKeyword = await searchProducts.run({ query: 'ao khoac', limit: 10 }, ctx)
+    assert.deepEqual(byKeyword.items.map((item) => item.name), ['Áo khoác bomber'])
+
+    const byTags = await searchProducts.run({ tags: ['giu am'], limit: 10 }, ctx)
+    assert.deepEqual(byTags.items.map((item) => item.name), ['Áo len cổ lọ'])
+
+    const byCategory = await searchProducts.run({ category: 'quần', limit: 10 }, ctx)
+    assert.deepEqual(byCategory.items.map((item) => item.name), ['Quần jean'])
+
+    const byPrice = await searchProducts.run({ season: 'dong', maxPrice: 300000, limit: 10 }, ctx)
+    assert.deepEqual(byPrice.items.map((item) => item.name), ['Áo len cổ lọ'])
+
+    const browse = await browseProducts.run({}, ctx)
+    assert.equal(browse.items.length, 4, 'chỉ sản phẩm của shop này')
+    assert.ok(browse.items.every((item) => !('variants' in item)), 'bản duyệt danh mục phải gọn')
+  } finally {
+    await dropShops(shop.id, other.id)
+  }
+})
+
+test('browse_products: mặc định ẩn hàng hết tồn kho', async (t) => {
+  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop()
+  try {
+    await makeProduct(shop.id, { name: 'Còn hàng', stock: 3 })
+    await makeProduct(shop.id, { name: 'Hết hàng', stock: 0 })
+    const result = await browseProducts.run({}, ctxFor(shop.id, 'psid-x'))
+    assert.deepEqual(result.items.map((item) => item.name), ['Còn hàng'])
   } finally {
     await dropShops(shop.id)
   }
