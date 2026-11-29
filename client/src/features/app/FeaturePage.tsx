@@ -20,7 +20,7 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-5 py-8">
         <h1 className="m-0 text-[22px] leading-7 font-semibold tracking-tight">{title}</h1>
-        {!allowMock && !(isReal('finance') && (id === 'ledger' || id === 'reports')) && !(realBooks && id === 'ledger') && !(isReal('orders') && id === 'orders') && !(isReal('alerts') && id === 'fraud') && id !== 'settings' && id !== 'sources' ? <Empty about={about} /> : id === 'ledger' ? (
+        {!allowMock && !(isReal('finance') && (id === 'ledger' || id === 'reports')) && !(realBooks && id === 'ledger') && !(isReal('orders') && id === 'orders') && !(isReal('alerts') && id === 'fraud') && !(isReal('conversations') && id === 'messenger') && id !== 'settings' && id !== 'sources' ? <Empty about={about} /> : id === 'ledger' ? (
           <>
           {allowMock && !isReal('finance') && <><p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p><ThresholdCard /></>}
           <Tabs defaultValue={new URLSearchParams(window.location.search).get('tab') === 'templates' || (!allowMock && !isReal('finance')) ? 'templates' : isReal('finance') ? 'entries' : 'payments'} className="gap-4">
@@ -48,7 +48,7 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
         ) : id === 'fraud' ? (
           <>{!isReal('alerts') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}<AlertsPage /></>
         ) : id === 'messenger' ? (
-          <><p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p><MessengerPage /></>
+          <MessengerPage demo={allowMock} />
         ) : id === 'sources' ? (
           <SourcesPage allowMock={allowMock} />
         ) : id === 'settings' ? (

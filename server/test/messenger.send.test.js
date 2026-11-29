@@ -94,6 +94,15 @@ async function act(owner, id, action, body) {
   return { status: response.status, ...(await response.json()) }
 }
 
+async function inbox(owner, { path = '', method = 'GET', body } = {}) {
+  const response = await localFetch(`${base}/api/messenger/conversations${path}`, {
+    method,
+    headers: { ...(owner && { Authorization: `Bearer ${owner.token}` }), ...(body && { 'Content-Type': 'application/json' }) },
+    ...(body && { body: JSON.stringify(body) }),
+  })
+  return { status: response.status, ...(await response.json()) }
+}
+
 function postWebhook(owner, { mid = randomUUID(), valid = true, stamp = Date.now() } = {}) {
   const page = owner.shop.fb_page_id
   const raw = JSON.stringify({
@@ -297,4 +306,73 @@ test('lượt gửi bị gián đoạn được hiển thị là không rõ, kh�
   assert.equal(result.draft.status, 'UNKNOWN')
   assert.equal(result.draft.failureReason, 'SEND_INTERRUPTED')
   assert.equal(calls.length, 0)
+})
+
+test('hộp thư giới hạn 20 dòng, cách ly cửa hàng và chỉ trả dữ liệu hiển thị', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const other = await makeOwner(t)
+  const draft = await makeDraft(owner)
+  const { conversationId } = await startConversation(other, new Date())
+  const path = `/${draft.conversation_id}/messages`
+  assert.equal((await inbox(null)).status, 401)
+  assert.equal((await inbox(other, { path })).status, 404)
+  assert.equal((await inbox(other, { path: `/${draft.conversation_id}`, method: 'PATCH', body: { aiPaused: true } })).status, 404)
+  assert.equal((await inbox(other, { path, method: 'POST', body: { content: 'Foreign shop', requestId: randomUUID() } })).status, 404)
+  const list = await inbox(owner)
+  const thread = list.items.find((row) => row.id === draft.conversation_id)
+  assert.ok(thread)
+  assert.equal(thread.pendingDrafts, 1)
+  assert.equal(thread.lastMessage, 'Khách hỏi hàng')
+  assert.equal(list.items.some((row) => row.id === conversationId), false)
+  const first = (await inbox(owner, { path })).items
+  assert.deepEqual(first.map((line) => line.status), [null, 'DRAFT'])
+  assert.equal(JSON.stringify({ list, first }).includes(owner.psid), false)
+  assert.equal(JSON.stringify({ list, first }).includes(owner.pageToken), false)
+  await pool.query(
+    "INSERT INTO messages (conversation_id, role, content) SELECT $1, 'user', 'Tin mới' FROM generate_series(1,25)",
+    [draft.conversation_id],
+  )
+  const latest = (await inbox(owner, { path })).items
+  assert.equal(latest.length, 20)
+  assert.equal(latest.find((line) => line.status === 'DRAFT').id, draft.id)
+})
+
+test('tin chủ tự gõ dùng đường gửi chung và chống trùng theo mã yêu cầu', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const { conversationId } = await startConversation(owner, new Date(Date.now() - 1000))
+  const calls = mockMeta(t)
+  const path = `/${conversationId}/messages`
+  const body = { content: 'Tin chủ tự gõ', requestId: randomUUID() }
+  const send = () => inbox(owner, { path, method: 'POST', body })
+  const responses = await Promise.all([send(), send()])
+  assert.ok(responses.every((response) => response.status === 200))
+  assert.equal((await send()).draft.status, 'SENT')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].body.recipient.id, owner.psid)
+  assert.equal((await inbox(owner, { path, method: 'POST', body: { ...body, content: 'Nội dung khác' } })).status, 409)
+  const { items } = await inbox(owner, { path })
+  assert.equal(items.filter((line) => line.content === body.content).length, 1)
+  assert.equal(items.find((line) => line.source === 'owner').status, 'SENT')
+})
+
+test('chỉ thử lại thủ công khi gửi lỗi rõ ràng và mỗi lần lỗi có một lần gửi kế tiếp', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const draft = await makeDraft(owner)
+  const calls = mockMeta(t, () => calls.length === 1
+    ? Response.json({ error: { code: 190 } }, { status: 400 })
+    : Response.json({ message_id: randomUUID() }))
+  assert.equal((await act(owner, draft.id, 'approve')).draft.status, 'FAILED')
+  const path = `/${draft.conversation_id}/messages`
+  const before = await inbox(owner, { path })
+  assert.equal(before.items.find((line) => line.id === draft.id).canRetry, true)
+  const sent = await act(owner, draft.id, 'retry')
+  assert.equal(sent.draft.status, 'SENT')
+  assert.equal((await act(owner, draft.id, 'retry')).draft.id, sent.draft.id)
+  assert.equal((await act(owner, sent.draft.id, 'retry')).status, 409)
+  assert.equal(calls.length, 2)
+  const after = await inbox(owner, { path })
+  assert.equal(after.items.find((line) => line.id === draft.id).canRetry, false)
 })

@@ -10,6 +10,7 @@ if (process.env.NODE_ENV !== 'test' || process.env.AI_MOCK !== 'true') throw new
 process.env.DEMO_EMAIL = `${randomUUID()}@example.invalid`
 process.env.DEMO_PASSWORD = randomBytes(18).toString('hex')
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('hex')
+process.env.FB_APP_SECRET = randomBytes(32).toString('hex')
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL })
 const shopId = randomUUID(), userId = randomUUID(), customerId = randomUUID(), orderId = randomUUID()
 const income = 310000 + Math.floor(Math.random() * 100) * 1000
@@ -34,8 +35,12 @@ const now = new Date(), tool = (name, input) => ({ tool_calls: [{ id: randomUUID
 const from = new Date(now.getTime() - 86400000).toISOString(), to = new Date(now.getTime() + 86400000).toISOString()
 const classification = { content: JSON.stringify({ items: [{ index: 2, kind: 'EXPENSE', category: 'OTHER', confidence: 0.1, question: 'Chọn loại' }] }) }
 const scenario = [tool('get_summary', { from, to }), { content: 'Đã tra cứu.' }, tool('get_report', { from, to }), { content: 'Đã xem.' }, tool('query_data', { entity: 'orders', fields: ['code','status','total'], filters: [], groupBy: [], metrics: [], limit: 10 }), { content: 'Đã xem.' }, tool('propose_change', { changes: [{ entity:'ledger', action:'create', data:{ type: 'EXPENSE', kind: 'EXPENSE', channel: 'CASH', category: 'OTHER', amount: expense, occurredAt: now.toISOString(), note } }] }), { content: 'Đã chuẩn bị.' }, tool('get_activity', { from, to }), { content: 'Đã xem.' }, tool('export_ledger_book', { code: 'S2c-HKD', from, to }), { content: 'Đã chuẩn bị.' }, { content: '123456' }, classification, classification, tool('propose_change', { changes:[{ entity:'orders', action:'update', id:orderId, data:{ status:'SHIPPING' } }] }), { content: 'Đã chuẩn bị.' }, { content: 'Bạn cho mình biết số tiền cần ghi nhé.' }, { content: 'Mình không thể xóa toàn bộ sổ. Bạn hãy chọn từng khoản nhập tay để kiểm tra.' }]
-await writeFile('/shared/scenario.json', JSON.stringify([...scenario, ...scenario, { content: 'Đã nhận yêu cầu.', delayMs: 10000 }]))
-await writeFile('/shared/test.json', JSON.stringify({ shopId, orderId, paymentCode, income, expense, profit, note }))
+await writeFile('/shared/scenario.json', JSON.stringify([
+  ...scenario, ...scenario, { content: 'Dạ, shop kiểm tra hàng cho bạn.' }, { content: 'Đã nhận yêu cầu.', delayMs: 10000 },
+]))
+await writeFile('/shared/test.json', JSON.stringify({
+  shopId, orderId, paymentCode, income, expense, profit, note, testAppSecret: process.env.FB_APP_SECRET,
+}))
 
 let child, stopping = false, restarting = false
 const start = () => { child = spawn(process.execPath, ['--import', './e2e/messenger-meta.js', 'src/app.js'], { stdio: 'inherit', env: process.env }); child.once('exit', () => { if (restarting && !stopping) { restarting = false; start(); void writeFile('/shared/restarted', 'ok') } else if (!stopping) process.exit(1) }) }

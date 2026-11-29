@@ -5,6 +5,10 @@ import * as validator from '../../validators/messenger/messenger.validator.js'
 // Messenger owner actions, mounted under /api/messenger after requireAuth.
 export const messengerRouter = Router()
 
+messengerRouter.get('/conversations', controller.listConversations)
+messengerRouter.get('/conversations/:id/messages', validator.conversationId, controller.listMessages)
+messengerRouter.post('/conversations/:id/messages', validator.conversationId, validator.sendBody, controller.sendOwnerMessage)
+
 messengerRouter.patch(
   '/conversations/:id',
   validator.conversationId,
@@ -14,3 +18,4 @@ messengerRouter.patch(
 
 messengerRouter.post('/drafts/:id/approve', validator.draftId, validator.approveBody, controller.approveDraft)
 messengerRouter.post('/drafts/:id/reject', validator.draftId, validator.rejectBody, controller.rejectDraft)
+messengerRouter.post('/drafts/:id/retry', validator.draftId, validator.rejectBody, controller.retryFailedMessage)

@@ -2,7 +2,7 @@ import { chromium } from 'playwright'
 import pg from 'pg'
 import Excel from 'exceljs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 
 const data = JSON.parse(await readFile('/shared/test.json', 'utf8'))
@@ -208,9 +208,51 @@ try {
   await messengerSource.getByText('Đã kết nối', { exact: true }).waitFor()
   await messengerSource.getByText(`Page ID ****${testPageId.slice(-4)}`, { exact: true }).waitFor()
   await messengerSource.getByText('Chưa nhận tin', { exact: true }).waitFor()
+
+  const customerMessage = 'Shop ơi, áo còn hàng không?'
+  const psid = randomUUID()
+  const inbound = JSON.stringify({ object: 'page', entry: [{ id: testPageId, messaging: [{
+    sender: { id: psid }, recipient: { id: testPageId }, timestamp: Date.now(),
+    message: { mid: randomUUID(), text: customerMessage },
+  }] }] })
+  const signature = createHmac('sha256', data.testAppSecret).update(inbound).digest('hex')
+  const accepted = await fetch('http://server:4000/webhooks/messenger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${signature}` },
+    body: inbound,
+  })
+  assert.equal(accepted.status, 200)
+  for (let i = 0; i < 80; i++) {
+    const { rowCount } = await db.query("SELECT id FROM messenger_outbox WHERE page_id = $1 AND status = 'DRAFT'", [testPageId])
+    if (rowCount) break
+    if (i === 79) assert.fail('Webhook did not prepare the Messenger draft')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  }
+  const metaLog = '/shared/messenger-sent.jsonl'
+  await assert.rejects(readFile(metaLog), { code: 'ENOENT' })
+  await page.getByRole('button', { name: 'Bot Messenger', exact: true }).click()
+  await page.getByRole('button', { name: /Khách hàng.*nháp chờ duyệt/ }).click()
+  const draftInput = page.getByLabel('Nội dung nháp')
+  await draftInput.waitFor()
+  assert.equal(await draftInput.inputValue(), 'Dạ, shop kiểm tra hàng cho bạn.')
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Hộp thư sáng tràn chiều ngang')
+  const approvedContent = 'Áo còn hàng, shop giữ giúp bạn nhé.'
+  await draftInput.fill(approvedContent)
+  await page.getByRole('button', { name: 'Duyệt và gửi', exact: true }).click()
+  await page.getByText('Đã gửi', { exact: true }).waitFor()
+  const sent = (await readFile(metaLog, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(sent, [{
+    pageId: testPageId, recipient: { id: psid }, messaging_type: 'RESPONSE', message: { text: approvedContent },
+  }])
+  await unlink(metaLog)
+
   await page.getByRole('button', { name: 'Đổi giao diện sáng/tối' }).click()
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
   await page.setViewportSize({ width: 800, height: 900 })
+  await page.getByText(approvedContent, { exact: true }).first().waitFor()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Hộp thư tối tràn chiều ngang')
+  await goToSources()
+  await messengerSource.getByText('Tin gần nhất', { exact: false }).waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Nguồn dữ liệu tràn chiều ngang')
 
   await goToSettings()
