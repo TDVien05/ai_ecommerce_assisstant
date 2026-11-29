@@ -1,4 +1,5 @@
 import * as gate from '../../services/messenger/gate.service.js'
+import * as send from '../../services/messenger/send.service.js'
 import { badRequest } from '../../errors/index.js'
 
 /**
@@ -10,4 +11,16 @@ export async function setPaused(req, res) {
   const conversation = await gate.setBotPaused(req.auth.shopId, req.params.id, req.body.aiPaused)
   if (!conversation) throw badRequest('Không tìm thấy hội thoại của cửa hàng này.')
   res.json({ conversation })
+}
+
+export async function approveDraft(req, res) {
+  const draft = await send.approveDraft(req.auth.shopId, req.params.id, {
+    ownerId: req.auth.userId, content: req.body?.content,
+  })
+  res.json({ draft })
+}
+
+export async function rejectDraft(req, res) {
+  const draft = await send.rejectDraft(req.auth.shopId, req.params.id)
+  res.json({ draft })
 }

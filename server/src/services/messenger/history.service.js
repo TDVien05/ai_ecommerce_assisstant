@@ -97,12 +97,16 @@ export async function backfillShop(shopId, options = {}) {
           continue
         }
 
+        const createdAt = parseMetaDate(message.created_time)
+        const messengerPageId = createdAt && String(message.from?.id) === String(participant.id)
+          && String(pageId) === String(shop.fb_page_id) ? String(pageId) : null
         const saved = await messageRepo.createAt(shopId, {
           conversationId: dbConversation.id,
           mid: message.id,
           role: roleOf(message.from?.id, pageId),
           content: text,
-          createdAt: parseMetaDate(message.created_time),
+          createdAt,
+          messengerPageId,
         })
         if (saved) stats.saved += 1
         else stats.skipped += 1
@@ -111,7 +115,7 @@ export async function backfillShop(shopId, options = {}) {
         if (/deleted|does not exist/i.test(error?.message ?? '')) stats.expired += 1
         else {
           stats.failed += 1
-          logger.warn({ err: error, messageId: entry.id }, 'could not backfill a message')
+          logger.warn({ code: error.code, messageId: entry.id }, 'could not backfill a message')
         }
       }
     }

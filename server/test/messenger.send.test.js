@@ -1,283 +1,291 @@
-// Send API: dựng đúng body, lưu tin của bot, chống trùng, lỗi 24h.
-// Meta Ở ĐÂY được mock qua globalThis.fetch nên test không cần Page token thật, không gọi mạng.
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { setTimeout } from 'node:timers/promises'
+import jwt from 'jsonwebtoken'
+
 process.env.NODE_ENV = 'test'
 process.env.LOG_LEVEL = 'fatal'
-process.env.JWT_SECRET = 'test-secret-only'
-process.env.FB_PAGE_ACCESS_TOKEN = 'env-page-token'
-process.env.GRAPH_API_VERSION = 'v23.0'
+process.env.JWT_SECRET = 'messenger-test-jwt'
+process.env.FB_APP_SECRET = 'messenger-test-app-secret'
+process.env.FB_PAGE_ACCESS_TOKEN = 'messenger-test-fallback'
+process.env.AI_MOCK = 'true'
+process.env.AI_MOCK_SCRIPT = ''
 
-import { test, after, beforeEach } from 'node:test'
-import assert from 'node:assert/strict'
-
-const { createShop, dropShops, dbAvailable, pool } = await import('../test-support/db.js')
-const send = await import('../src/services/messenger/send.service.js')
-const messageRepo = await import('../src/repositories/messenger/message.repository.js')
+const { createShop, createUser, dbAvailable, dropShops, pool } = await import('../test-support/db.js')
+const { createApp } = await import('../src/app.js')
+const { registerMessengerHandlers } = await import('../src/services/messenger/messenger.service.js')
+const { resolveToken } = await import('../src/services/messenger/send.service.js')
 const customerRepo = await import('../src/repositories/messenger/customer.repository.js')
 const conversationRepo = await import('../src/repositories/messenger/conversation.repository.js')
+const messageRepo = await import('../src/repositories/messenger/message.repository.js')
+const { stageBotDraft } = await import('../src/services/messenger/draft.service.js')
 
-after(async () => { await pool.end() })
+const localFetch = globalThis.fetch
+let server
+let base
+let unregister
 
-/** Replaces global fetch for one test; records every call. */
-function mockFetch(handler) {
+before(async () => {
+  if (!(await dbAvailable())) return
+  unregister = registerMessengerHandlers()
+  server = createApp().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  base = `http://127.0.0.1:${server.address().port}`
+})
+
+after(async () => {
+  unregister?.()
+  if (server) await new Promise((resolve) => server.close(resolve))
+  await pool.end()
+})
+
+function mockMeta(t, respond = () => Response.json({ message_id: randomUUID() })) {
   const calls = []
-  const original = globalThis.fetch
-  globalThis.fetch = async (url, init) => {
-    const call = { url: String(url), init, body: init?.body ? JSON.parse(init.body) : null }
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(new URL(url).hostname, 'graph.facebook.com')
+    const call = { url: new URL(url), headers: init.headers, body: JSON.parse(init.body) }
     calls.push(call)
-    const result = await handler(call)
-    return {
-      ok: result.ok ?? true,
-      status: result.status ?? 200,
-      json: async () => result.body ?? { message_id: 'mid.default' },
-    }
-  }
-  return { calls, restore: () => { globalThis.fetch = original } }
+    return respond(call)
+  })
+  return calls
 }
 
-let shopId
-beforeEach(async () => {
-  // Each test gets its own shop so the "already answered" check cannot leak between tests.
-  shopId = null
+async function makeOwner(t, fields = {}) {
+  const shop = await createShop('Messenger test', { fb_page_id: randomUUID(), ...fields })
+  t.after(() => dropShops(shop.id))
+  const user = await createUser(shop.id, `${randomUUID()}@example.test`)
+  const token = jwt.sign({ shopId: shop.id }, process.env.JWT_SECRET, { subject: user.id })
+  return { shop, user, token, psid: randomUUID() }
+}
+
+async function startConversation(owner, timestamp, pageId = owner.shop.fb_page_id) {
+  const { shop, psid } = owner
+  const customer = await customerRepo.upsertByPsid(shop.id, { psid })
+  const conversation = await conversationRepo.ensureForCustomer(shop.id, customer.id)
+  const mid = randomUUID()
+  await messageRepo.createAt(shop.id, {
+    conversationId: conversation.id, mid, role: 'user', content: 'Khách hỏi hàng',
+    createdAt: timestamp, messengerPageId: pageId,
+  })
+  return { conversationId: conversation.id, mid }
+}
+
+async function makeDraft(owner, timestamp = new Date(Date.now() - 1000)) {
+  const { conversationId, mid } = await startConversation(owner, timestamp)
+  const staged = await stageBotDraft({
+    shopId: owner.shop.id, conversationId, pageId: owner.shop.fb_page_id, inboundMid: mid, content: 'Nội dung nháp',
+  })
+  assert.equal(staged.drafted, true)
+  return staged.draft
+}
+
+async function act(owner, id, action, body) {
+  const response = await localFetch(`${base}/api/messenger/drafts/${id}/${action}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${owner.token}`, ...(body && { 'Content-Type': 'application/json' }) },
+    ...(body && { body: JSON.stringify(body) }),
+  })
+  return { status: response.status, ...(await response.json()) }
+}
+
+function postWebhook(owner, { mid = randomUUID(), valid = true, stamp = Date.now() } = {}) {
+  const page = owner.shop.fb_page_id
+  const raw = JSON.stringify({
+    object: 'page',
+    entry: [{
+      id: page, time: Date.now(),
+      messaging: [{
+        sender: { id: owner.psid }, recipient: { id: page }, timestamp: stamp,
+        message: { mid, text: 'Shop còn hàng không?' },
+      }],
+    }],
+  })
+  const signature = createHmac('sha256', process.env.FB_APP_SECRET).update(raw).digest('hex')
+  return localFetch(`${base}/webhooks/messenger`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${valid ? signature : '0'.repeat(64)}` },
+    body: raw,
+  })
+}
+
+async function draftRows(shopId) {
+  return (await pool.query('SELECT * FROM messenger_outbox WHERE shop_id = $1 ORDER BY created_at, id', [shopId])).rows
+}
+
+async function waitFor(check) {
+  for (let i = 0; i < 80; i += 1) {
+    const result = await check()
+    if (result) return result
+    await setTimeout(25)
+  }
+  assert.fail('Messenger webhook did not finish')
+}
+
+test('chọn token của cửa hàng, có thể dùng token dự phòng', () => {
+  assert.equal(resolveToken('page', 'fallback'), 'page')
+  assert.equal(resolveToken(null, 'fallback'), 'fallback')
+  assert.throws(() => resolveToken('', ''), { code: 'MESSENGER_NOT_CONFIGURED' })
 })
 
-async function makeShop(extra = {}) {
-  const shop = await createShop(`send-${Date.now()}-${Math.random()}`, extra)
-  shopId = shop.id
-  return shop
+test('webhook có chữ ký chỉ soạn nháp, chủ shop sửa rồi duyệt mới gửi', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t, { fb_page_token: 'test-page-token' })
+  const calls = mockMeta(t, () => Response.json({ message_id: 'meta-confirmed-id' }))
+  const mid = randomUUID()
+  assert.equal((await postWebhook(owner, { mid, valid: false })).status, 403)
+  assert.equal((await draftRows(owner.shop.id)).length, 0)
+  assert.equal((await postWebhook(owner, { mid })).status, 200)
+
+  const draft = await waitFor(async () => (await draftRows(owner.shop.id))[0])
+  assert.equal(draft.status, 'DRAFT')
+  assert.equal(draft.source, 'bot')
+  assert.equal(calls.length, 0)
+  const beforeApproval = await messageRepo.listByConversation(owner.shop.id, draft.conversation_id)
+  assert.deepEqual(beforeApproval.map((row) => row.role), ['user'])
+
+  const content = ' Dạ shop còn hàng ạ. '
+  const result = await act(owner, draft.id, 'approve', { content })
+  assert.equal(result.status, 200)
+  assert.equal(result.draft.status, 'SENT')
+  assert.equal(result.draft.approvedBy, owner.user.id)
+  assert.equal(result.draft.metaMessageId, 'meta-confirmed-id')
+  for (const key of ['psid', 'token', 'dedupeKey', 'pageId']) assert.equal(Object.hasOwn(result.draft, key), false)
+  assert.equal(calls.length, 1)
+  assert.ok(calls[0].url.pathname.endsWith(`/${owner.shop.fb_page_id}/messages`))
+  assert.equal(calls[0].url.search, '')
+  assert.equal(calls[0].headers.Authorization, 'Bearer test-page-token')
+  assert.deepEqual(calls[0].body, {
+    recipient: { id: owner.psid }, messaging_type: 'RESPONSE', message: { text: content.trim() },
+  })
+
+  const sent = await messageRepo.findByMid(owner.shop.id, 'meta-confirmed-id')
+  assert.equal(sent.role, 'assistant')
+  assert.equal(sent.content, content.trim())
+  assert.equal((await act(owner, draft.id, 'approve', { content: 'Yêu cầu lặp' })).draft.content, content.trim())
+  assert.equal(calls.length, 1)
+})
+
+test('hai lượt duyệt đồng thời chỉ gửi một lần bằng nội dung duyệt đầu tiên', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const draft = await makeDraft(owner)
+  const sending = Promise.withResolvers()
+  const deliver = Promise.withResolvers()
+  const calls = mockMeta(t, () => { sending.resolve(); return deliver.promise })
+  const first = act(owner, draft.id, 'approve', { content: 'Nội dung duyệt lần đầu' })
+  try {
+    const reachedProvider = await Promise.race([sending.promise.then(() => true), first.then(() => false)])
+    assert.equal(reachedProvider, true, 'yêu cầu đầu phải tới Meta')
+    const second = await act(owner, draft.id, 'approve', { content: 'Nội dung từ tab thứ hai' })
+    assert.equal(second.draft.status, 'SENDING')
+    assert.equal(second.draft.content, 'Nội dung duyệt lần đầu')
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].headers.Authorization, 'Bearer messenger-test-fallback')
+  } finally {
+    deliver.resolve(Response.json({ message_id: randomUUID() }))
+  }
+  assert.equal((await first).draft.status, 'SENT')
+})
+
+test('khác shop nhận 404 và từ chối không gửi', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const other = await makeOwner(t)
+  const draft = await makeDraft(owner)
+  const calls = mockMeta(t)
+  assert.equal((await act(other, draft.id, 'approve')).status, 404)
+  assert.equal((await act(other, draft.id, 'reject')).status, 404)
+  assert.equal((await act(owner, draft.id, 'approve', { recipient: 'fake' })).status, 400)
+  assert.equal((await act(owner, draft.id, 'approve', { content: '  ' })).status, 400)
+  assert.equal((await act(owner, draft.id, 'reject')).draft.status, 'REJECTED')
+  assert.equal((await act(owner, draft.id, 'approve')).draft.status, 'REJECTED')
+  assert.equal(calls.length, 0)
+})
+
+test('chặn ngoài cửa sổ 24 giờ kể cả webhook cũ vừa tới và tin mô phỏng mới hơn', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const calls = mockMeta(t)
+  const stamp = Date.now() - 25 * 60 * 60 * 1000
+  assert.equal((await postWebhook(owner, { stamp })).status, 200)
+  const expired = await waitFor(async () => (await draftRows(owner.shop.id))[0])
+  await startConversation(owner, new Date(), null)
+  const result = await act(owner, expired.id, 'approve')
+  assert.equal(result.draft.status, 'EXPIRED')
+  assert.equal(result.draft.failureReason, 'WINDOW_CLOSED')
+  assert.equal(calls.length, 0)
+})
+
+test('nháp mới thay nháp cũ, bản nháp đến trễ không thay ngược lại', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const calls = mockMeta(t)
+  const first = await makeDraft(owner, new Date(Date.now() - 2000))
+  const oldPending = await startConversation(owner, new Date(Date.now() - 1500))
+  const second = await makeDraft(owner)
+  const stale = await stageBotDraft({
+    shopId: owner.shop.id, conversationId: oldPending.conversationId, pageId: owner.shop.fb_page_id,
+    inboundMid: oldPending.mid, content: 'Nháp đến trễ',
+  })
+  assert.deepEqual(stale, { drafted: false, reason: 'stale_inbound' })
+  const [older, newer] = await draftRows(owner.shop.id)
+  assert.equal(older.id, first.id)
+  assert.equal(older.status, 'REJECTED')
+  assert.equal(older.failure_reason, 'SUPERSEDED')
+  assert.equal(newer.id, second.id)
+  assert.equal(newer.status, 'DRAFT')
+  assert.equal(calls.length, 0)
+})
+
+test('đổi Page sau khi soạn nháp thì không gửi bằng Page mới', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const draft = await makeDraft(owner)
+  const calls = mockMeta(t)
+  await pool.query('UPDATE shops SET fb_page_id = $2 WHERE id = $1', [owner.shop.id, randomUUID()])
+  const result = await act(owner, draft.id, 'approve')
+  assert.equal(result.draft.status, 'FAILED')
+  assert.equal(result.draft.failureReason, 'PAGE_CHANGED')
+  assert.equal(calls.length, 0)
+})
+
+for (const [label, respond, expected, reason] of [
+  ['Meta từ chối', () => Response.json({ error: { code: 190, message: 'private provider details' } }, { status: 400 }), 'FAILED', 'META_190'],
+  ['mạng lỗi', () => { throw new TypeError('offline') }, 'UNKNOWN', 'META_RESPONSE_UNAVAILABLE'],
+  ['quá thời gian', () => { throw new DOMException('timeout', 'TimeoutError') }, 'UNKNOWN', 'META_TIMEOUT'],
+  ['Meta lỗi máy chủ', () => Response.json({ error: { code: 2 } }, { status: 500 }), 'UNKNOWN', 'META_UNCONFIRMED'],
+  ['Meta không trả mã tin', () => Response.json({ recipient_id: 'psid' }), 'UNKNOWN', 'META_UNCONFIRMED'],
+]) {
+  test(`${label}: lưu ${expected}, không ghi vào hội thoại và không tự gửi lại`, async (t) => {
+    if (!base) return t.skip('PostgreSQL không truy cập được')
+    const owner = await makeOwner(t)
+    const draft = await makeDraft(owner)
+    const calls = mockMeta(t, respond)
+    const result = await act(owner, draft.id, 'approve')
+    assert.equal(result.draft.status, expected)
+    assert.equal(result.draft.failureReason, reason)
+    assert.equal(result.draft.metaMessageId, null)
+    assert.equal((await act(owner, draft.id, 'approve')).draft.status, expected)
+    assert.equal(calls.length, 1)
+    const transcript = await messageRepo.listByConversation(owner.shop.id, draft.conversation_id)
+    assert.deepEqual(transcript.map((row) => row.role), ['user'])
+  })
 }
 
-async function rows(conversationId) {
-  const { rows: list } = await pool.query(
-    `SELECT m.mid, m.role, m.content FROM messages m
-      WHERE m.conversation_id = $1 ORDER BY m.created_at, m.id`,
-    [conversationId],
+test('lượt gửi bị gián đoạn được hiển thị là không rõ, không gọi lại Meta', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const draft = await makeDraft(owner)
+  const calls = mockMeta(t)
+  await pool.query(
+    `UPDATE messenger_outbox SET status = 'SENDING', approved_by = $2, approved_at = now(),
+       updated_at = now() - interval '5 minutes' WHERE id = $1`,
+    [draft.id, owner.user.id],
   )
-  return list
-}
-
-async function conversationOf(id) {
-  const customer = await customerRepo.upsertByPsid(id, { psid: `psid-${Date.now()}-${Math.random()}` })
-  return conversationRepo.ensureForCustomer(id, customer.id)
-}
-
-test('sendText: dựng đúng body Meta (recipient, messaging_type, text)', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const mock = mockFetch(() => ({ body: { message_id: 'm_123', recipient_id: 'psid-1' } }))
-  try {
-    const result = await send.replyText({ shopId: shop.id, psid: 'psid-1', text: 'Chào bạn' })
-
-    assert.equal(mock.calls.length, 1)
-    const { url, body } = mock.calls[0]
-    assert.match(url, /\/v23\.0\/me\/messages/)
-    assert.match(url, /access_token=/) // token đi qua query string, không lộ trong body
-    assert.deepEqual(body, {
-      recipient: { id: 'psid-1' },
-      messaging_type: 'RESPONSE',
-      message: { text: 'Chào bạn' },
-    })
-    assert.equal(result.messageId, 'm_123')
-    assert.equal(result.saved, true)
-  } finally {
-    mock.restore()
-    await dropShops(shop.id)
-  }
-})
-
-test('sendText: lưu tin của bot với role assistant và mid của Meta', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const psid = `psid-save-${Date.now()}`
-  // The same psid the send call uses, so both land in one conversation.
-  const customer = await customerRepo.upsertByPsid(shop.id, { psid })
-  const conversation = await conversationRepo.ensureForCustomer(shop.id, customer.id)
-  const mock = mockFetch(() => ({ body: { message_id: 'm_bot_1' } }))
-  try {
-    await send.replyText({ shopId: shop.id, psid, text: 'Dạ còn hàng' })
-
-    const list = await rows(conversation.id)
-    assert.deepEqual(list, [{ mid: 'm_bot_1', role: 'assistant', content: 'Dạ còn hàng' }])
-  } finally {
-    mock.restore()
-    await dropShops(shop.id)
-  }
-})
-
-test('gửi lỗi: KHÔNG lưu tin, ném lỗi rõ ràng', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const psid = `psid-err-${Date.now()}`
-  const customer = await customerRepo.upsertByPsid(shop.id, { psid })
-  const conversation = await conversationRepo.ensureForCustomer(shop.id, customer.id)
-  const mock = mockFetch(() => ({ ok: false, status: 400, body: { error: { code: 100, message: 'Invalid parameter' } } }))
-  try {
-    await assert.rejects(
-      () => send.replyText({ shopId: shop.id, psid, text: 'x' }),
-      /Meta từ chối tin nhắn/,
-    )
-    assert.deepEqual(await rows(conversation.id), [], 'không có dòng rác nào được ghi')
-  } finally {
-    mock.restore()
-    await dropShops(shop.id)
-  }
-})
-
-test('lỗi cửa sổ 24h: mã lỗi riêng, thông báo tiếng Việt', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const mock = mockFetch(() => ({ ok: false, status: 400, body: { error: { code: 10, error_subcode: 2018278, message: 'outside window' } } }))
-  try {
-    await assert.rejects(
-      () => send.replyText({ shopId: shop.id, psid: 'psid-win', text: 'x' }),
-      (error) => {
-        assert.equal(error.code, 'MESSENGER_WINDOW_CLOSED')
-        assert.match(error.message, /24 giờ/)
-        return true
-      },
-    )
-  } finally {
-    mock.restore()
-    await dropShops(shop.id)
-  }
-})
-
-test('token theo shop: dùng fb_page_token của shop trước, fallback env', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const withToken = await createShop(`send-own-${Date.now()}-${Math.random()}`, { fb_page_token: 'shop-own-token' })
-  const noToken = await createShop(`send-env-${Date.now()}-${Math.random()}`)
-  const mock = mockFetch(() => ({ body: { message_id: 'm_t' } }))
-  try {
-    // A shop with its own Page token must use that one.
-    await send.replyText({ shopId: withToken.id, psid: 'psid-t', text: 'x' })
-    assert.match(mock.calls[0].url, /access_token=shop-own-token/)
-
-    // A shop without its own token falls back to the deployment token.
-    await send.replyText({ shopId: noToken.id, psid: 'psid-t2', text: 'x' })
-    assert.match(mock.calls[mock.calls.length - 1].url, /access_token=env-page-token/)
-  } finally {
-    mock.restore()
-    await dropShops(withToken.id, noToken.id)
-  }
-})
-
-test('chống trùng: đã trả lời cho mid này rồi thì không gửi lần hai', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const psid = `psid-dup-${Date.now()}`
-  const inboundMid = `m-in-${Date.now()}`
-
-  // The customer's message, then a bot reply, in the real order.
-  const customer = await customerRepo.upsertByPsid(shop.id, { psid })
-  const conversation = await conversationRepo.ensureForCustomer(shop.id, customer.id)
-  await messageRepo.create(shop.id, { conversationId: conversation.id, mid: inboundMid, role: 'user', content: 'Còn hàng không?' })
-
-  const mock = mockFetch(() => ({ body: { message_id: 'm_reply_1' } }))
-  try {
-    const first = await send.replyText({ shopId: shop.id, psid, text: 'Dạ còn', inboundMid })
-    assert.equal(first.skipped, false)
-    assert.equal(mock.calls.length, 1)
-
-    // A retried webhook runs the same reply again: it must be skipped, not sent twice.
-    const second = await send.replyText({ shopId: shop.id, psid, text: 'Dạ còn', inboundMid })
-    assert.equal(second.skipped, true)
-    assert.equal(mock.calls.length, 1, 'không gọi Meta lần hai')
-
-    const list = await rows(conversation.id)
-    assert.equal(list.filter((row) => row.role === 'assistant').length, 1)
-  } finally {
-    mock.restore()
-    await dropShops(shop.id)
-  }
-})
-
-test('sendImage: dựng đúng attachment, lưu cả ảnh và chú thích', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const psid = `psid-img-${Date.now()}`
-  const customer = await customerRepo.upsertByPsid(shop.id, { psid })
-  const conversation = await conversationRepo.ensureForCustomer(shop.id, customer.id)
-  const mock = mockFetch((call) => ({
-    body: { message_id: call.body.message.attachment ? 'm_img' : 'm_cap' },
-  }))
-  try {
-    const url = 'https://img.vietqr.io/image/MB-123-compact2.png?amount=1000&addInfo=DHABC'
-    await send.replyImage({ shopId: shop.id, psid, url, caption: 'Quét mã để chuyển khoản' })
-
-    assert.equal(mock.calls.length, 2, 'một lần gửi ảnh, một lần gửi chú thích')
-    assert.deepEqual(mock.calls[0].body.message.attachment, {
-      type: 'image',
-      payload: { url, is_reusable: true },
-    })
-    assert.equal(mock.calls[1].body.message.text, 'Quét mã để chuyển khoản')
-
-    const list = await rows(conversation.id)
-    assert.equal(list.length, 2)
-    assert.equal(list[0].content, `[image] ${url}`)
-    assert.equal(list[1].content, 'Quét mã để chuyển khoản')
-  } finally {
-    mock.restore()
-    await dropShops(shop.id)
-  }
-})
-
-test('sendQuickReplies: cắt tiêu đề 20 ký tự và tối đa 13 nút', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const mock = mockFetch(() => ({ body: { message_id: 'm_qr' } }))
-  try {
-    const replies = Array.from({ length: 15 }, (_, index) => ({
-      title: `Nút số ${index} với tiêu đề rất dài`,
-      payload: `PAYLOAD_${index}`,
-    }))
-    await send.replyQuickReplies({ shopId: shop.id, psid: 'psid-qr', text: 'Bạn chọn giúp mình', replies })
-
-    const quick = mock.calls[0].body.message.quick_replies
-    assert.equal(quick.length, 13)
-    assert.ok(quick.every((item) => item.title.length <= 20))
-    // Meta caps a quick-reply title at 20 characters; we cut instead of letting Meta reject it.
-    assert.equal(quick[0].title.length, 20)
-    assert.equal(quick[0].payload, 'PAYLOAD_0')
-    assert.equal(quick[0].content_type, 'text')
-  } finally {
-    mock.restore()
-    await dropShops(shop.id)
-  }
-})
-
-test('thiếu token hoàn toàn: báo MESSENGER_NOT_CONFIGURED', () => {
-  // `env` is frozen at import time, so the fallback rule is tested through the pure helper
-  // instead of mutating process.env mid-run.
-  assert.equal(send.resolveToken('shop-token', 'env-token'), 'shop-token', 'token của shop thắng')
-  assert.equal(send.resolveToken(null, 'env-token'), 'env-token', 'fallback về token triển khai')
-  assert.throws(
-    () => send.resolveToken(null, undefined),
-    (error) => {
-      assert.equal(error.code, 'MESSENGER_NOT_CONFIGURED')
-      assert.match(error.message, /Page access token/)
-      return true
-    },
-  )
-})
-
-test('timeout mạng: ném MESSENGER_API_FAILED, không lưu DB', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const psid = `psid-net-${Date.now()}`
-  const customer = await customerRepo.upsertByPsid(shop.id, { psid })
-  const conversation = await conversationRepo.ensureForCustomer(shop.id, customer.id)
-  const original = globalThis.fetch
-  globalThis.fetch = async () => { throw new Error('network down') }
-  try {
-    await assert.rejects(
-      () => send.replyText({ shopId: shop.id, psid, text: 'x' }),
-      (error) => {
-        assert.equal(error.code, 'MESSENGER_API_FAILED')
-        return true
-      },
-    )
-    assert.deepEqual(await rows(conversation.id), [])
-  } finally {
-    globalThis.fetch = original
-    await dropShops(shop.id)
-  }
+  const result = await act(owner, draft.id, 'approve')
+  assert.equal(result.draft.status, 'UNKNOWN')
+  assert.equal(result.draft.failureReason, 'SEND_INTERRUPTED')
+  assert.equal(calls.length, 0)
 })

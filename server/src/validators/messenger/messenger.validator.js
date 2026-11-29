@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { validate } from '../validate.js'
+import { MAX_MESSENGER_TEXT_LENGTH } from '../../services/messenger/draft.service.js'
 
 /** Route input for the messenger feature. Schemas live here, not in routers. */
 export const conversationId = validate(
@@ -12,4 +13,20 @@ export const pauseBody = validate(
   z.object({ aiPaused: z.boolean() }).strict(),
   'body',
   'Trạng thái trợ lý không hợp lệ.',
+)
+
+export const draftId = validate(
+  z.object({ id: z.string().uuid() }).strict(), 'params', 'Mã nháp không hợp lệ.',
+)
+
+const content = z.string().trim().min(1).refine(
+  (value) => Array.from(value).length <= MAX_MESSENGER_TEXT_LENGTH && !value.includes('\0'),
+)
+
+export const approveBody = validate(
+  z.object({ content: content.optional() }).strict().optional(), 'body', 'Nội dung tin nhắn không hợp lệ.',
+)
+
+export const rejectBody = validate(
+  z.object({}).strict().optional(), 'body', 'Yêu cầu từ chối không hợp lệ.',
 )
