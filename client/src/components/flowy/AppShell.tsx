@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react'
-import { MessageSquare } from 'lucide-react'
+import { MessageSquare, Settings } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { FlowyMark } from './FlowyMark'
+import { SkipLink } from './SkipLink'
 import { ThreadList, type ThreadItem } from './ThreadList'
 
 export type FeatureNavItem = { id: string; label: string; icon: LucideIcon }
@@ -14,81 +16,111 @@ type AppShellProps = {
   /** "hub", id của một luồng, hoặc id của một trang chức năng. */
   activeId: string
   onNavigate: (id: string) => void
-  /** Nội dung thanh trên (tiêu đề, đường dẫn, nút ghost). */
+  /** Nội dung thanh tiêu đề trang (PageTitle hoặc đường dẫn, rồi nút của trang). */
   topbar: React.ReactNode
+  /** Nút tài khoản ở góc phải đầu ứng dụng (đổi giao diện, đăng xuất). */
+  userActions?: React.ReactNode
   children: React.ReactNode
   className?: string
 }
 
 /**
- * Khung ứng dụng: sidebar trái (Chat trung tâm, Luồng việc, Chức năng) và vùng chính.
+ * Khung ứng dụng: đầu trang, sidebar (Chat trung tâm, Luồng việc, Chức năng, Cài đặt) và vùng chính.
  * Mở app luôn vào Chat trung tâm (activeId="hub").
  */
 export function AppShell(props: AppShellProps) {
   const { shopName, hubPending = 0, threads, features, activeId, onNavigate } = props
+  const settingsActive = activeId === 'settings'
   return (
-    <div
-      className={cn(
-        'grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-background text-foreground min-[860px]:grid-cols-[232px_minmax(0,1fr)] min-[860px]:grid-rows-1',
-        props.className,
-      )}
-    >
-      <aside className="hidden min-h-0 flex-col border-b bg-sidebar text-sidebar-foreground min-[860px]:flex min-[860px]:border-r min-[860px]:border-b-0 min-[860px]:border-sidebar-border">
-        <div className="flex items-center gap-2 px-3 pt-3 pb-2 font-bold tracking-tight">
-          <span className="grid size-[22px] place-items-center bg-primary text-xs text-primary-foreground">F</span>
-          Flowy
+    <div className={cn('grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-app-surface text-foreground', props.className)}>
+      <SkipLink />
+      <header className="app-chrome flex min-h-16 items-center gap-3 border-b px-3 min-[860px]:px-5">
+        <FlowyMark className="size-10" />
+        <div className="min-w-0 leading-tight">
+          <b className="block text-lg font-bold tracking-tight">Flowy</b>
+          <span className="block truncate text-xs text-muted-foreground max-[479px]:hidden">Trợ lý vận hành cửa hàng</span>
         </div>
-        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
-          <div className="px-2 py-1">
-            <NavButton active={activeId === 'hub'} onClick={() => onNavigate('hub')} icon={MessageSquare}>
+        <span className="flex-1" />
+        <span className="max-w-56 truncate text-sm font-semibold max-[639px]:hidden">{shopName}</span>
+        {props.userActions}
+      </header>
+
+      <div className="grid min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] min-[860px]:grid-cols-[264px_minmax(0,1fr)] min-[860px]:grid-rows-1">
+        <aside className="app-sidebar hidden min-h-0 flex-col border-r border-sidebar-border bg-app-sidebar text-sidebar-foreground min-[860px]:flex">
+          <div className="p-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('hub')}
+              aria-current={activeId === 'hub' ? 'page' : undefined}
+              className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-card bg-brand text-sm font-semibold text-brand-foreground shadow-card hover:bg-brand/90"
+            >
+              <MessageSquare className="size-4 shrink-0" strokeWidth={1.75} />
               Chat trung tâm
               {hubPending > 0 && (
-                <span className="ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-sm bg-risk-high px-1 text-[11px] font-semibold text-primary-foreground">
+                <span className="grid h-5 min-w-5 place-items-center rounded-control bg-brand-foreground px-1.5 text-xs font-semibold text-brand">
                   {hubPending}
                 </span>
               )}
-            </NavButton>
+            </button>
           </div>
-          <SidebarGroup label="Luồng việc">
-            <ThreadList threads={threads} activeId={activeId} onSelect={onNavigate} />
-          </SidebarGroup>
-          <SidebarGroup label="Chức năng" className="hidden md:flex">
-            {features.map((f) => (
-              <NavButton key={f.id} icon={f.icon} active={activeId === f.id} onClick={() => onNavigate(f.id)}>
-                {f.label}
+          <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
+            <SidebarGroup label="Luồng việc">
+              {threads.length > 0 ? (
+                <ThreadList threads={threads} activeId={activeId} onSelect={onNavigate} />
+              ) : (
+                <p className="px-2 text-sm text-muted-foreground">Chưa có luồng việc.</p>
+              )}
+            </SidebarGroup>
+            <SidebarGroup label="Chức năng" className="mt-auto hidden pt-4 md:flex">
+              {features.map((f) => (
+                <NavButton key={f.id} icon={f.icon} active={activeId === f.id} onClick={() => onNavigate(f.id)}>
+                  {f.label}
+                </NavButton>
+              ))}
+            </SidebarGroup>
+            <SidebarGroup label="Cài đặt" className="mt-2 hidden border-t pt-2 md:flex">
+              <NavButton icon={Settings} active={settingsActive} onClick={() => onNavigate('settings')}>
+                Cài đặt cửa hàng
               </NavButton>
-            ))}
-          </SidebarGroup>
+            </SidebarGroup>
+          </nav>
+        </aside>
+
+        <nav aria-label="Điều hướng" className="app-sidebar flex items-center gap-2 overflow-x-auto border-b bg-app-sidebar p-2 min-[860px]:hidden">
+          <MobileButton active={activeId === 'hub'} onClick={() => onNavigate('hub')}>Chat trung tâm</MobileButton>
+          {features.map((f) => <MobileButton key={f.id} active={activeId === f.id} onClick={() => onNavigate(f.id)}>{f.label}</MobileButton>)}
+          <MobileButton active={settingsActive} onClick={() => onNavigate('settings')}>Cài đặt cửa hàng</MobileButton>
+          {threads.map((thread) => <MobileButton key={thread.id} active={activeId === thread.id} onClick={() => onNavigate(thread.id)}>{thread.title}</MobileButton>)}
         </nav>
-        <button type="button" onClick={() => onNavigate('settings')} aria-current={activeId === 'settings' ? 'page' : undefined} className="hidden w-full items-center gap-2.5 border-t px-3.5 py-2.5 text-left hover:bg-sidebar-accent md:flex">
-          <span className="grid size-7 place-items-center border bg-muted text-xs font-semibold">
-            {shopName.slice(0, 2).toUpperCase()}
-          </span>
-          <div className="leading-tight">
-            <b className="font-semibold">{shopName}</b>
-            <small className="block text-xs text-muted-foreground">Cài đặt cửa hàng</small>
-          </div>
-        </button>
-      </aside>
-      <nav aria-label="Điều hướng" className="flex items-center gap-2 overflow-x-auto border-b bg-sidebar p-2 min-[860px]:hidden">
-        <span className="shrink-0 px-2 font-semibold">Flowy</span>
-        <button type="button" onClick={() => onNavigate('hub')} aria-current={activeId === 'hub' ? 'page' : undefined} className={cn('shrink-0 rounded-sm px-2 py-1', activeId === 'hub' ? 'bg-sidebar-primary text-sidebar-primary-foreground' : 'hover:bg-sidebar-accent')}>Chat trung tâm</button>
-        {features.map((f) => <button key={f.id} type="button" onClick={() => onNavigate(f.id)} aria-current={activeId === f.id ? 'page' : undefined} className={cn('shrink-0 rounded-sm px-2 py-1', activeId === f.id ? 'bg-sidebar-primary text-sidebar-primary-foreground' : 'hover:bg-sidebar-accent')}>{f.label}</button>)}
-        <button type="button" onClick={() => onNavigate('settings')} aria-current={activeId === 'settings' ? 'page' : undefined} className={cn('shrink-0 rounded-sm px-2 py-1', activeId === 'settings' ? 'bg-sidebar-primary text-sidebar-primary-foreground' : 'hover:bg-sidebar-accent')}>Cài đặt cửa hàng</button>
-        {threads.map((thread) => <button key={thread.id} type="button" onClick={() => onNavigate(thread.id)} className={cn('shrink-0 rounded-sm px-2 py-1', activeId === thread.id ? 'bg-sidebar-primary text-sidebar-primary-foreground' : 'hover:bg-sidebar-accent')}>{thread.title}</button>)}
-      </nav>
-      <main className="flex min-h-0 min-w-0 flex-col">
-        <div className="flex h-11 shrink-0 items-center gap-2 border-b px-5">{props.topbar}</div>
-        {props.children}
-      </main>
+
+        <main id="main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-col">
+          <div className="app-chrome flex min-h-16 shrink-0 items-center gap-2 border-b px-5 py-2">{props.topbar}</div>
+          {props.children}
+        </main>
+      </div>
+    </div>
+  )
+}
+
+/** Tiêu đề trong thanh trang: ô biểu tượng, tên trang và một dòng mô tả. */
+export function PageTitle({ icon: Icon, title, subtitle }: { icon: LucideIcon; title: string; subtitle?: string }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
+        <Icon className="size-5" strokeWidth={1.75} />
+      </span>
+      <div className="min-w-0 leading-tight">
+        <b className="block truncate font-semibold">{title}</b>
+        {subtitle && <span className="block truncate text-xs text-muted-foreground max-[639px]:hidden">{subtitle}</span>}
+      </div>
     </div>
   )
 }
 
 function SidebarGroup({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-col gap-px px-2 py-1', className)}>
-      <h4 className="mx-1.5 mt-2 mb-1 text-[11px] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+    <div className={cn('flex flex-col gap-1 px-3 py-1', className)}>
+      <h4 className="mx-2 mt-1 mb-1 text-xs leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase">
         {label}
       </h4>
       {children}
@@ -113,8 +145,8 @@ function NavButton({
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-left',
-        active ? 'bg-sidebar-primary text-sidebar-primary-foreground' : 'hover:bg-sidebar-accent',
+        'flex h-11 w-full shrink-0 cursor-pointer items-center gap-3 rounded-card border border-transparent px-3 text-left',
+        active ? 'border-border bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-card' : 'hover:bg-sidebar-accent',
       )}
     >
       <Icon className="size-4 shrink-0" strokeWidth={1.75} />
@@ -123,10 +155,26 @@ function NavButton({
   )
 }
 
+function MobileButton({ active, children, onClick }: { active: boolean; children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'shrink-0 cursor-pointer rounded-control border border-transparent px-3 py-1.5',
+        active ? 'border-border bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-card' : 'hover:bg-sidebar-accent',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
 /** Vùng cuộn của chat: cột tối đa 680px căn giữa, khoảng cách tin nhắn 16px. */
 export function ChatFeed({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="min-h-0 flex-1 overflow-y-auto bg-app-canvas">
       <div className="mx-auto flex max-w-[680px] flex-col gap-4 px-5 py-6">{children}</div>
     </div>
   )
@@ -134,7 +182,7 @@ export function ChatFeed({ children }: { children: React.ReactNode }) {
 
 /** Đáy khung chat, chứa Composer. */
 export function ChatFooter({ children }: { children: React.ReactNode }) {
-  return <div className="shrink-0 border-t px-5 pt-3 pb-3.5">{children}</div>
+  return <div className="shrink-0 border-t bg-app-surface px-5 pt-3 pb-3">{children}</div>
 }
 
 /** Đường dẫn trên thanh trên khi đang trong một luồng: "Chat trung tâm / Ghi sổ sao kê 26/11". */

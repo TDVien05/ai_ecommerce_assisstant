@@ -63,7 +63,7 @@ export function ResultCard({ metrics, details, source, updatedAt, how }: ResultC
           ))}
         </dl>
       )}
-      <div className="flex flex-wrap gap-3.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-3.5 text-xs text-muted-foreground">
         <span>
           Nguồn: {source}, cập nhật {updatedAt}
         </span>
@@ -72,7 +72,7 @@ export function ResultCard({ metrics, details, source, updatedAt, how }: ResultC
             type="button"
             onClick={() => setOpen(!open)}
             aria-expanded={open}
-            className="text-foreground underline underline-offset-[3px]"
+            className="inline-flex min-h-6 items-center text-foreground underline underline-offset-[3px]"
           >
             Cách tính
           </button>

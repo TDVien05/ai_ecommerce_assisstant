@@ -32,7 +32,7 @@ export function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: (
       () => toast.error('Không sao chép được. Bạn chọn và copy tay nhé.'),
     )
   }
-  return <Dialog open onOpenChange={(open) => !open && onClose()}><DialogContent showCloseButton={false} className="max-h-[85dvh] overflow-y-auto rounded-none shadow-overlay sm:max-w-md">
+  return <Dialog open onOpenChange={(open) => !open && onClose()}><DialogContent showCloseButton={false} className="app-surface max-h-[85dvh] overflow-y-auto rounded-card shadow-overlay sm:max-w-md">
     <DialogHeader><DialogTitle>Chi tiết đơn hàng</DialogTitle></DialogHeader>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {!order && !error && <p>Đang tải đơn hàng…</p>}

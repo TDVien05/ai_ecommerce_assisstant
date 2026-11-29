@@ -1,7 +1,8 @@
-import { Moon, Sun } from 'lucide-react'
+import { Database, MessageSquare, Moon, Settings, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { Navigate, useMatch, useNavigate } from 'react-router-dom'
-import { AppShell, StateLabel, THREAD_STATUS_LABEL, ThreadBreadcrumb } from '@/components/flowy'
+import type { LucideIcon } from 'lucide-react'
+import { AppShell, EmptyState, PageTitle, StateLabel, THREAD_STATUS_LABEL, ThreadBreadcrumb } from '@/components/flowy'
 import { Button } from '@/components/ui/button'
 import { ChatView } from '@/features/app/ChatView'
 import { FeaturePage } from '@/features/app/FeaturePage'
@@ -29,7 +30,7 @@ function DemoApp() {
   if (!state) return <div role="status" className="grid min-h-screen place-items-center text-muted-foreground">{connection === 'disconnected' ? 'Không kết nối được chat. Mình đang thử lại.' : 'Đang kết nối chat…'}</div>
 
   const thread = state.threads.find((t) => t.id === threadId)
-  const feature = FEATURES.find((f) => f.id === featureId) ?? (featureId === 'settings' ? { id: 'settings', label: 'Cài đặt cửa hàng', about: 'Thông tin cửa hàng và tài khoản nhận tiền.' } : undefined)
+  const feature = FEATURES.find((f) => f.id === featureId) ?? (featureId === 'settings' ? SETTINGS : undefined)
   if (!atHub && !thread && !feature) return <Navigate to="/app" replace />
 
   const conversationId = thread?.id ?? HUB
@@ -48,12 +49,13 @@ function DemoApp() {
       features={FEATURES}
       activeId={feature?.id ?? conversationId}
       onNavigate={go}
+      userActions={<UserActions onLogout={logout} />}
       topbar={
         <>
           {thread ? (
             <ThreadBreadcrumb title={thread.title} onBack={() => go(HUB)} />
           ) : (
-            <b className="font-semibold">{feature ? feature.label : 'Chat trung tâm'}</b>
+            <PageTitle {...pageHeading(feature)} />
           )}
           <span className="flex-1" />
           {thread && <StateLabel muted={thread.status === 'done'}>{THREAD_STATUS_LABEL[thread.status]}</StateLabel>}
@@ -62,8 +64,6 @@ function DemoApp() {
               Hỏi AI về trang này
             </Button>
           )}
-          <ThemeToggle />
-          <Button variant="ghost" onClick={() => { logout(); window.location.assign('/') }}>Đăng xuất</Button>
         </>
       }
     >
@@ -89,16 +89,36 @@ function EmptyApp() {
   const { session, logout } = useAuth()
   const navigate = useNavigate()
   const featureId = useMatch('/pages/:id')?.params.id
-  const feature = FEATURES.find((item) => item.id === featureId) ?? (featureId === 'settings' ? { id: 'settings', label: 'Cài đặt cửa hàng', about: 'Thông tin cửa hàng và tài khoản nhận tiền.' } : undefined)
+  const feature = FEATURES.find((item) => item.id === featureId) ?? (featureId === 'settings' ? SETTINGS : undefined)
   const go = (id: string) => navigate(id === HUB ? '/app' : `/pages/${id}`)
   return <AppShell shopName={session?.shop.name ?? ''} hubPending={0} threads={[]} features={FEATURES} activeId={feature?.id ?? HUB} onNavigate={go}
-    topbar={<><b className="font-semibold">{feature?.label ?? 'Chat trung tâm'}</b><span className="flex-1" /><ThemeToggle /><Button variant="ghost" onClick={() => { logout(); window.location.assign('/') }}>Đăng xuất</Button></>}>
+    userActions={<UserActions onLogout={logout} />}
+    topbar={<PageTitle {...pageHeading(feature)} subtitle={feature && !(feature.id === 'settings' || feature.id === 'sources') ? undefined : pageHeading(feature).subtitle} />}>
     {feature && (feature.id === 'settings' || feature.id === 'sources' || (feature.id === 'messenger' && isReal('conversations'))) ? (
       <FeaturePage id={feature.id} title={feature.label} about={feature.about} allowMock={false} />
-    ) : <div className="flex-1 overflow-y-auto"><div className="mx-auto max-w-2xl space-y-4 p-6">
-      {feature ? <><h1 className="text-[22px] font-semibold">{feature.label}</h1><p>{feature.about}</p><p className="border border-dashed p-4 text-muted-foreground">Chưa có dữ liệu. Hãy kết nối nguồn dữ liệu để bắt đầu.</p></> : <><h1 className="text-[22px] font-semibold">Chào mừng bạn đến với Flowy</h1><div className="border p-4"><p>Mình là Flowy. Bạn có thể bắt đầu bằng cách kết nối nguồn dữ liệu của cửa hàng.</p><p className="mt-2 text-sm text-muted-foreground">Các tính năng dữ liệu thật sẽ sẵn sàng khi kết nối máy chủ.</p></div><Button variant="outline" onClick={() => go('sources')}>Xem nguồn dữ liệu</Button></>}
+    ) : <div className="min-h-0 flex-1 overflow-y-auto bg-app-canvas"><div className="mx-auto flex min-h-full w-full max-w-5xl flex-col justify-center px-5 py-6">
+      {feature ? (
+        <EmptyState headingLevel="h1" icon={feature.icon} title={feature.label} description={feature.about} note="Chưa có dữ liệu. Hãy kết nối nguồn dữ liệu để bắt đầu." />
+      ) : (
+        <EmptyState headingLevel="h1" title="Chào mừng bạn đến với Flowy" description="Mình là Flowy. Bạn có thể bắt đầu bằng cách kết nối nguồn dữ liệu của cửa hàng." note="Các tính năng dữ liệu thật sẽ sẵn sàng khi kết nối máy chủ." actions={[{ id: 'sources', label: 'Xem nguồn dữ liệu', icon: Database, onClick: () => go('sources') }]} />
+      )}
     </div></div>}
   </AppShell>
+}
+
+const SETTINGS = { id: 'settings', label: 'Cài đặt cửa hàng', about: 'Thông tin cửa hàng và tài khoản nhận tiền.', icon: Settings }
+
+function pageHeading(feature?: { label: string; about: string; icon?: LucideIcon }) {
+  return feature
+    ? { icon: feature.icon ?? Settings, title: feature.label, subtitle: feature.about }
+    : { icon: MessageSquare, title: 'Chat trung tâm', subtitle: 'Giao việc, hỏi đáp và duyệt đề xuất.' }
+}
+
+function UserActions({ onLogout }: { onLogout: () => void }) {
+  return <>
+    <ThemeToggle />
+    <Button variant="ghost" onClick={() => { onLogout(); window.location.assign('/') }}>Đăng xuất</Button>
+  </>
 }
 
 function ThemeToggle() {

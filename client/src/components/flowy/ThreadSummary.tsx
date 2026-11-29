@@ -47,7 +47,7 @@ export function ThreadSummary({ title, status, updatedAt, summary, onOpen }: Thr
           <button
             type="button"
             onClick={onOpen}
-            className="inline-flex items-center gap-1.5 text-[13px] underline underline-offset-[3px]"
+            className="inline-flex min-h-6 items-center gap-1.5 text-[13px] underline underline-offset-[3px]"
           >
             Mở luồng
             <ArrowRight className="size-4" />

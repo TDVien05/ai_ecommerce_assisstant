@@ -20,8 +20,13 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 ```
 
 - `AppShell`: sidebar 232px (Chat trung tâm, Luồng việc, Chức năng) và vùng chính. Mở app luôn vào `activeId="hub"`.
+- `SkipLink`: liên kết "Bỏ qua đến nội dung chính", chỉ hiện khi được focus; trang cần có `<main id="main" tabIndex={-1}>`. `AppShell` và đầu trang công khai đã có sẵn; xem `/design-system` (bấm Tab khi vừa mở trang).
 - `ChatFeed`, `ChatFooter`: vùng cuộn và đáy khung chat. Cột chat tối đa 680px.
 - `ThreadBreadcrumb`, `ThreadScope`: đường dẫn "Chat trung tâm / tên luồng" ở thanh trên và dòng phạm vi đầu luồng.
+
+## Logo
+
+`<FlowyMark />`: ký hiệu logo 24px, đổi cỡ qua `className`. Ảnh trang trí (`alt=""`), luôn đặt cạnh chữ "Flowy". Dùng ở sidebar, thanh điều hướng hẹp của `AppShell` và đầu trang công khai; ví dụ xem trên `/design-system`.
 
 ## Chat
 
@@ -61,6 +66,22 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 - `Button` shadcn: `default` cho hành động chính (một nút mỗi khối), `outline` cho phụ, `ghost` cho thanh công cụ, `destructive` cho xóa. Nút trong khối AI dùng `size="lg"`.
 - `AgentStep` có thể nhận `onSkip` và `skipLabel` để bỏ qua đề xuất, `actionsDisabled` để khóa thao tác khi đang gửi yêu cầu, `extra` để ghép ô nhập chuyên biệt và `canUndo={false}` cho tin nhắn đã gửi không thể hoàn tác.
 - `Badge` shadcn có thêm biến thể `risk-low`, `risk-mid`, `risk-high`.
+
+## Giao diện ứng dụng
+
+- `AppShell`: thêm prop `userActions` (đổi giao diện, đăng xuất) hiện ở đầu ứng dụng. `topbar` là thanh tiêu đề trang.
+- `<PageTitle icon={BookOpen} title="Sổ thu chi" subtitle="..." />`: ô biểu tượng, tên trang và mô tả trong `topbar`. Không phải thẻ tiêu đề; trang vẫn cần một `h1` (có thể `sr-only`).
+- `<EmptyState icon title description note actions headingLevel />`: màn chưa có dữ liệu; `note` hiện trong khung nét đứt, `actions` chỉ gồm lối đi màn hình vốn có. Không có icon thì dùng `FlowyMark`. Ví dụ ở trang `/design-system`.
+
+## Chuyển động (chỉ trang công khai)
+
+`<RevealText text="..." className="..." />`: đoạn văn hiện dần từng dòng một lần khi mở trang. Chỉ truyền chữ tĩnh, không truyền nội dung người dùng nhập, lỗi hay cảnh báo. Không dùng trong chat và trang chức năng. Khi bật giảm chuyển động, component là đoạn văn thường.
+
+`<RevealBlock delay={0.1} className="grid sm:grid-cols-3">...</RevealBlock>`: các ô con trực tiếp hiện lần lượt và trượt lên một lần khi mở trang. Đặt lớp lưới ở `className`. Không bọc nút hành động, form, lỗi, cảnh báo, vùng live hay nội dung người dùng nhập. Khi bật giảm chuyển động, component là div thường. Bên trong dùng `AnimatedContent` của React Bits (`client/src/components/AnimatedContent.tsx`, mã bên thứ ba); không import trực tiếp ở màn hình.
+
+`RevealText` bên trong dùng `SplitText` của React Bits (`client/src/components/SplitText.tsx`, mã bên thứ ba, giấy phép trong `THIRD_PARTY_LICENSES/`). Không import trực tiếp `SplitText` ở màn hình.
+
+Cuộn mượt: `useSmoothScroll()` (`@/hooks/useSmoothScroll`) đã gọi trong `PublicShell`. Không gọi thêm ở nơi khác.
 
 ## Quy tắc ghép màn hình mới
 

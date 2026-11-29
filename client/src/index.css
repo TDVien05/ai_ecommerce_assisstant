@@ -34,6 +34,14 @@
     --color-risk-high-soft: var(--risk-high-soft);
     --color-success: var(--success);
     --color-warning: var(--warning);
+    --color-brand: var(--brand);
+    --color-brand-foreground: var(--brand-foreground);
+    --color-brand-soft: var(--brand-soft);
+    --color-brand-panel: var(--brand-panel);
+    --color-brand-panel-foreground: var(--brand-panel-foreground);
+    --color-brand-panel-muted: var(--brand-panel-muted);
+    --color-brand-highlight: var(--brand-highlight);
+    --color-brand-highlight-foreground: var(--brand-highlight-foreground);
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
@@ -56,6 +64,12 @@
     --radius-3xl: 0px;
     --radius-4xl: 0px;
     --shadow-overlay: var(--elevation-overlay);
+    --color-app-canvas: var(--app-canvas);
+    --color-app-sidebar: var(--app-sidebar);
+    --color-app-surface: var(--app-surface);
+    --radius-card: var(--app-radius-card);
+    --radius-control: var(--app-radius-control);
+    --shadow-card: var(--app-shadow);
 }
 
 :root {
@@ -98,8 +112,24 @@
     --sidebar-accent-foreground: var(--accent-foreground);
     --sidebar-border: var(--border);
     --sidebar-ring: var(--ring);
+    /* Màu từ logo, chỉ dùng cho trang công khai. */
+    --brand: #0b6f49;
+    --brand-foreground: #ffffff;
+    --brand-soft: #f1f8e4;
+    --brand-panel: #0b4f35;
+    --brand-panel-foreground: #ffffff;
+    --brand-panel-muted: #d6e9dc;
+    --brand-highlight: #90c92c;
+    --brand-highlight-foreground: #08301f;
     --radius: 2px;
     --elevation-overlay: 0 8px 24px -8px rgba(0,0,0,0.18);
+    /* Khung ứng dụng và trang chức năng */
+    --app-canvas: #f7faf8;
+    --app-sidebar: #f1f8f3;
+    --app-surface: #ffffff;
+    --app-radius-card: 16px;
+    --app-radius-control: 10px;
+    --app-shadow: 0 1px 2px rgba(11,79,53,0.05), 0 10px 24px -18px rgba(11,79,53,0.28);
 }
 
 .dark {
@@ -142,7 +172,23 @@
     --sidebar-accent-foreground: var(--accent-foreground);
     --sidebar-border: var(--border);
     --sidebar-ring: var(--ring);
+    /* Màu từ logo, chỉ dùng cho trang công khai. */
+    --brand: #90c92c;
+    --brand-foreground: #08301f;
+    --brand-soft: #111a0e;
+    --brand-panel: #0b4f35;
+    --brand-panel-foreground: #ffffff;
+    --brand-panel-muted: #d6e9dc;
+    --brand-highlight: #90c92c;
+    --brand-highlight-foreground: #08301f;
     --elevation-overlay: 0 8px 24px -8px rgba(0,0,0,0.7);
+    /* Khung ứng dụng và trang chức năng */
+    --app-canvas: #0a0d0a;
+    --app-sidebar: #0d120d;
+    --app-surface: #121712;
+    --app-radius-card: 16px;
+    --app-radius-control: 10px;
+    --app-shadow: none;
 }
 
 @layer base {
@@ -155,6 +201,63 @@
     html {
         @apply font-sans;
     }
+    /* Focus bàn phím: viền 2px liền, cách 2px */
+    :focus-visible {
+        outline-width: 2px;
+        outline-style: solid;
+        outline-offset: 2px;
+    }
+    /* Màn cảm ứng: vùng bấm tối thiểu 44px. Chuột giữ nguyên cỡ. */
+    @media (pointer: coarse) {
+        button, select, textarea,
+        input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']),
+        label:has(> input[type='checkbox']) {
+            min-height: 2.75rem;
+        }
+        button {
+            min-width: 2.75rem;
+        }
+        label:has(> input[type='checkbox']) {
+            align-items: center;
+        }
+    }
+}
+
+/* Đầu ứng dụng và thanh tiêu đề trang: nút bo cùng cỡ với sidebar. */
+.app-chrome {
+    --radius: var(--app-radius-control);
+    --radius-md: var(--app-radius-control);
+}
+
+/* Sidebar: mục đang chọn là thẻ nổi, chữ màu xanh. */
+.app-sidebar {
+    --sidebar-primary: var(--app-surface);
+    --sidebar-primary-foreground: var(--brand);
+    --sidebar-accent: var(--brand-soft);
+    --radius: var(--app-radius-control);
+    --radius-md: var(--app-radius-control);
+}
+
+/* Trang chức năng và hộp thoại của chúng: nút chính màu xanh, bo góc lớn. Không dùng cho chat. */
+.app-surface {
+    --primary: var(--brand);
+    --primary-foreground: var(--brand-foreground);
+    --card: var(--app-surface);
+    --radius: var(--app-radius-control);
+    --radius-md: var(--app-radius-control);
+}
+
+@layer base {
+    /* Khối có viền thành thẻ. Lớp tiện ích (rounded-*, bg-*) vẫn ghi đè được. */
+    .app-surface :where(div, section, form, article).border {
+        border-radius: var(--app-radius-card);
+        background-color: var(--app-surface);
+        box-shadow: var(--app-shadow);
+    }
+}
+
+.app-surface [data-slot='tabs-trigger']::after {
+    background-color: var(--brand);
 }
 
 @layer utilities {

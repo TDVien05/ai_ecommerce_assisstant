@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from './useAuth'
 import { AuthLayout } from './PublicPages'
+import { brandButton, textLink } from './publicStyles'
+import { cn } from '@/lib/utils'
 
 export default function LoginPage() {
   const { session, loading, login } = useAuth()
@@ -28,13 +30,13 @@ export default function LoginPage() {
       <h1 className="text-[22px] font-semibold">Đăng nhập</h1>
       <p className="mt-2 text-sm text-muted-foreground">Đăng nhập để tiếp tục quản lý cửa hàng.</p>
       <form className="mt-6 space-y-4" onSubmit={submit}>
-        <div className="space-y-2"><label htmlFor="email">Email</label><Input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <div className="space-y-2"><label htmlFor="password">Mật khẩu</label><Input id="password" type={show ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Hiện mật khẩu</label>
+        <div className="space-y-2"><label htmlFor="email">Email</label><Input className="h-11 md:text-base" id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+        <div className="space-y-2"><label htmlFor="password">Mật khẩu</label><Input className="h-11 md:text-base" id="password" type={show ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand" checked={show} onChange={(e) => setShow(e.target.checked)} /> Hiện mật khẩu</label>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button type="submit" className="w-full" disabled={submitting || loading}>{submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button>
+        <Button type="submit" className={cn('h-11 w-full', brandButton)} disabled={submitting || loading}>{submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button>
       </form>
-      <p className="mt-4 text-sm">Chưa có tài khoản? <Link className="underline" to="/register">Đăng ký</Link></p>
+      <p className="mt-4 text-sm">Chưa có tài khoản? <Link className={cn('inline-flex min-h-11 items-center', textLink)} to="/register">Đăng ký</Link></p>
     </div>
   </AuthLayout>
 }

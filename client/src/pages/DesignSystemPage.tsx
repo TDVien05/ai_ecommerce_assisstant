@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import {
   AgentStep,
   AppShell,
+  EmptyState,
   BarChart,
   AssistantMessage,
   AssistantText,
@@ -17,6 +18,8 @@ import {
   OrderStatusBadge,
   ProactiveNotice,
   ResultCard,
+  RevealText,
+  RevealBlock,
   DataTable,
   RiskAlert,
   RiskBadge,
@@ -47,6 +50,7 @@ export default function DesignSystemPage() {
       features={FEATURES}
       activeId={active}
       onNavigate={setActive}
+      userActions={<ThemeToggle />}
       topbar={
         <>
           {thread ? (
@@ -62,7 +66,6 @@ export default function DesignSystemPage() {
               Lịch sử thao tác
             </Button>
           )}
-          <ThemeToggle />
         </>
       }
     >
@@ -248,6 +251,15 @@ function FeaturePlaceholder({ label, onAsk }: { label: string; onAsk: () => void
       <p className="m-0 text-muted-foreground">
         Trang chức năng thay chỗ khung chat. Người dùng xem và chỉnh tay ở đây; muốn nhờ AI thì quay lại chat.
       </p>
+      <EmptyState title="Ví dụ EmptyState" description="Màn hình chưa có dữ liệu." note="Chưa có dữ liệu." />
+      <div className="border border-dashed p-4">
+        <p className="mb-2 text-xs text-muted-foreground">Ví dụ RevealText (chỉ dùng cho trang công khai):</p>
+        <RevealText className="max-w-xs" text="Flowy giúp bạn theo dõi giao dịch, đơn hàng và sổ thu chi trong một nơi. Mọi thay đổi do AI đề xuất đều chờ bạn duyệt." />
+        <p className="mt-4 mb-2 text-xs text-muted-foreground">Ví dụ RevealBlock (chỉ dùng cho trang công khai):</p>
+        <RevealBlock className="grid gap-3 sm:grid-cols-3">
+          {['Một', 'Hai', 'Ba'].map((label) => <div key={label} className="border p-3">{label}</div>)}
+        </RevealBlock>
+      </div>
       <div>
         <Button variant="outline" onClick={onAsk}>
           Hỏi AI về trang này

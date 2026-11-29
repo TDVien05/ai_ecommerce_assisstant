@@ -16,9 +16,9 @@ Tài liệu này áp dụng cho mọi agent AI (Claude Code, Cursor, Copilot, Co
 
 1.4. Các nội dung sau là bắt buộc đối với mọi màn hình:
 
-- chỉ dùng token màu của theme (trắng và đen), màu chỉ dành cho mức rủi ro, trạng thái đơn hàng và tiền tăng giảm;
-- bo góc tối đa 2px (`rounded-none` cho khung và thẻ, `rounded-sm` cho nút, ô nhập, huy hiệu);
-- tách khối bằng viền, không dùng bóng đổ ngoài lớp nổi (hộp thoại, menu, thông báo);
+- chỉ dùng token màu của theme (trắng và đen), màu chỉ dành cho mức rủi ro, trạng thái đơn hàng và tiền tăng giảm (ngoại lệ: trang công khai (`/`, `/login`, `/register`, `/terms`) và khung ứng dụng (`AppShell`), trang chức năng, Cài đặt và hộp thoại của chúng dùng token `brand-*`, theo mục "Màu" trong `docs/design-system/README.md`);
+- bo góc tối đa 2px (`rounded-none` cho khung và thẻ, `rounded-sm` cho nút, ô nhập, huy hiệu); ngoại lệ: phần "Giao diện ứng dụng" trong `docs/design-system/README.md`;
+- tách khối bằng viền, không dùng bóng đổ ngoài lớp nổi (hộp thoại, menu, thông báo) và thẻ của giao diện ứng dụng (`shadow-card`);
 - số tiền hiển thị bằng component `Money`, là số nguyên đồng Việt Nam;
 - mọi thay đổi dữ liệu do AI đề xuất phải đi qua `AgentStep` có nút Duyệt và Hoàn tác;
 - mức rủi ro luôn kèm nhãn chữ;
@@ -34,7 +34,7 @@ Tài liệu này áp dụng cho mọi agent AI (Claude Code, Cursor, Copilot, Co
 
 - chạy `npm run build` và `npm run lint` trong thư mục `client/`;
 - kiểm tra màn hình ở cả chế độ sáng và chế độ tối;
-- rà soát để bảo đảm không có mã màu viết tay, không có lớp màu mặc định của Tailwind (ví dụ `bg-blue-500`), không có gradient, không có bo góc lớn hơn 2px.
+- rà soát để bảo đảm không có mã màu viết tay, không có lớp màu mặc định của Tailwind (ví dụ `bg-blue-500`), không có gradient, không có bo góc lớn hơn 2px ngoài các token `rounded-card`, `rounded-control` và phạm vi `.app-surface`, `.app-sidebar`.
 
 2.4. Khi nội dung trong `docs/design-system/` mâu thuẫn với yêu cầu của người dùng hoặc với mã nguồn, agent không tự suy đoán; agent dừng lại và hỏi người phụ trách.
 

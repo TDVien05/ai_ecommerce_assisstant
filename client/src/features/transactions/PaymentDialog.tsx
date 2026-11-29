@@ -60,7 +60,7 @@ export function PaymentDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false} className="max-h-[85dvh] overflow-y-auto shadow-overlay sm:max-w-md">
+      <DialogContent showCloseButton={false} className="app-surface max-h-[85dvh] overflow-y-auto rounded-card shadow-overlay sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{payment.transferType === 'in' ? 'Tiền vào' : 'Tiền ra'}</DialogTitle>
           <PaymentAmount payment={payment} size="lg" />
