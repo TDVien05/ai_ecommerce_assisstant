@@ -74,6 +74,8 @@ Tất cả endpoint dưới đây yêu cầu `Authorization: Bearer <JWT>`. Lỗ
 | `POST /api/assistant/steps/:id/message-draft` | `{ text, conversationId }` | `204`, lưu bản nháp đã sửa |
 | `POST /api/assistant/alerts/:id/safe-action` | Không body | `204` |
 | `POST /api/assistant/notices/:id/dismiss` | Không body | `204` |
+| `POST /api/assistant/proactive/refresh` | Không body; khi mở Chat trung tâm | `204`, lên lịch quét ngoài yêu cầu |
+| `POST /api/assistant/proactive/:id/dismiss` | Không body; ID UUID của thông báo | `204`, lưu việc bỏ qua cho cửa hàng |
 
 `conversationId` của chat trung tâm là `hub`; ID khác là luồng việc. Tin người dùng có `{ id, role: 'user', text, files? }`, tin trợ lý có `{ id, role: 'assistant', blocks }`. Khối gồm `text`, `agentStep`, `resultCard`, `dataTable`, `ledgerExport`, `pageLink`, `legalNotice`, `riskAlert`, `threadSummary`, `proactiveNotice`; trường và trạng thái theo `types.ts`, không thay bằng mô tả tự do. Tiền là số nguyên VND từ máy chủ; bảng và thẻ có nguồn và thời điểm cập nhật.
 
@@ -100,6 +102,14 @@ data: {"conversationId":"hub","value":true}
 
 Gửi chú thích `: ping` mỗi 20 giây. `message` thêm tin mới hoặc thay tin cùng ID; `thread` thêm hoặc thay luồng cùng ID. Khi kết nối lại phải gửi snapshot đầu tiên để đồng bộ; không gửi sự kiện của cửa hàng khác. `updatedAt` của `Thread` là chuỗi hiển thị như `21:40` theo kiểu client, không giả định là ISO.
 
+### Thông báo chủ động
+
+`snapshot.proactive` và sự kiện SSE `proactive` mang cùng cấu trúc `{ revision, notices }`. Sự kiện gửi toàn bộ danh sách đang mở. Giao diện bỏ qua bản cập nhật cũ theo `revision`. Mỗi phần tử là khối `proactiveNotice` có đường dẫn trang và bộ lọc do máy chủ chọn, tùy chọn kèm `resultCard` hoặc khối nhắc pháp lý có nguồn.
+
+Máy chủ quét theo cửa hàng khi mở chat, sau khi duyệt hoặc hoàn tác (gồm sao kê), và định kỳ mỗi 5 phút cho cửa hàng hoạt động trong 7 ngày qua. Lượt mở cách nhau dưới 5 phút không quét lại. Máy chủ lưu tối đa 5 thông báo đang mở, ưu tiên rủi ro, dùng ID cố định theo luật và kỳ hoặc theo đơn. Bỏ qua được lưu tại máy chủ.
+
+`PROACTIVE_ENABLED` mặc định bật. `PROACTIVE_AI_DAILY_LIMIT` mặc định 3 đợt có thông báo mới mỗi cửa hàng mỗi ngày giờ Việt Nam. Mỗi đợt gửi một yêu cầu viết lời dựa trên số liệu tổng hợp và dùng hạn mức riêng. Giá trị 0, chế độ giả lập và lỗi nhà cung cấp đều dùng nội dung mẫu.
+
 ### Điểm nối cảnh báo
 
 `createAlert(shopId, { eventKey, level, title, reasons, orderId? }, { client } = {})` trong `services/alerts/alerts.service.js` tạo hoặc tìm lại cảnh báo theo cặp cửa hàng và sự việc; `level` là `mid` hoặc `high`. Kết quả `{ alert, created, events }`. Khi truyền `client` đã trong transaction, bên gọi chỉ được gọi `publishAlert(shopId, events)` sau khi commit; không truyền `client` thì service tự giao dịch và phát sự kiện sau commit. Các cảnh báo cùng `eventKey` trong một cửa hàng không tạo thêm luồng hoặc thông báo. Hàm không phát hiện gian lận và không thay đổi đơn hàng.
@@ -111,8 +121,10 @@ Khoản sổ tự động chỉ cho phép đề xuất thay đổi phân loại 
 
 Sản phẩm, khách hàng, việc cần làm và chế độ AI hội thoại cũng có thể được đề xuất thay đổi. Xóa sản phẩm được chuyển thành ngừng bán. Đơn mới chỉ ở trạng thái chờ thanh toán, giá lấy từ sản phẩm của cửa hàng, không trừ tồn kho; nếu giá thay đổi trước khi duyệt, đề xuất bị từ chối. Nhật ký hoàn tác các dữ liệu này được mã hóa; khóa lấy từ `APP_ENCRYPTION_KEY`, hoặc `JWT_SECRET` nếu chưa đặt. Cần giữ khóa ổn định để các thay đổi trước đó còn hoàn tác được.
 
+`query_data` lọc đơn theo `orders.customerName` hoặc `orders.code`. Tên khách trong kết quả chỉ hiển thị cho cửa hàng trong phiên. Dùng `order_items.orderCode` để lọc dòng hàng theo mã đơn và `order_items.lineTotal` để lấy thành tiền do máy chủ tính. Hoàn tác tạo khách hàng hoặc sản phẩm trả `STEP_CONFLICT` khi đã có đơn, dòng hàng hoặc hội thoại tham chiếu bản ghi đó.
+
 `get_report` trả báo cáo từng phần cho kỳ đã chọn và kỳ so sánh tùy chọn từ cùng một ảnh chụp DB; doanh thu và chi phí chỉ gồm khoản kinh doanh hợp lệ, còn dòng tiền gồm mọi khoản thu/chi. Khi thiếu phân loại, thiếu giá vốn hoặc giá vốn bằng 0 cần xác minh, máy chủ không tính lãi. `ledger_book` cung cấp danh sách, gợi ý, xem trước, tên hộ và doanh thu lũy kế; cột tự đặt chỉ được điền sẵn trên trang Mẫu sổ để người dùng tự thêm, chưa lưu trên máy chủ. `open_page` trả nút và bộ lọc trong danh sách cho phép, không tự điều hướng.
 
-Đổi tài khoản nhận tiền mặc định tắt (`ASSISTANT_SENSITIVE_ENABLED=false`) cho tới khi kiểm thử tổng. Các trường phải có nguyên văn trong tin của chủ cửa hàng; duyệt và hoàn tác yêu cầu nhập lại mật khẩu. Giới hạn thử mật khẩu tạm nằm trong bộ nhớ một tiến trình. Nội dung tin nhắn gửi khách do chủ shop sửa và chọn người nhận; đầu nối `sendCustomerMessage(shopId, conversationId, text)` chưa gửi thật, trả trạng thái chưa kết nối. Chỉ nối gửi thật sau khi có cơ chế gửi bền vững, chống gửi trùng và kiểm thử tổng. Lịch sử chat che dãy số tài khoản trong tin có ngữ cảnh ngân hàng, giữ số tiền kèm đơn vị hoặc dấu phân cách. Bản nháp tin khách từ chối dãy liền từ 9 chữ số không có đơn vị tiền.
+Đổi tài khoản nhận tiền giữ mặc định `ASSISTANT_SENSITIVE_ENABLED=false`. Các trường phải có nguyên văn trong tin của chủ cửa hàng. Khi bật trong môi trường kiểm thử, cả duyệt và hoàn tác đều yêu cầu nhập lại mật khẩu. Giới hạn thử mật khẩu tạm nằm trong bộ nhớ một tiến trình. Nội dung tin nhắn gửi khách do chủ shop sửa và chọn người nhận. Đầu nối `sendCustomerMessage(shopId, conversationId, text)` đang phát triển và trả trạng thái chưa kết nối. Lịch sử chat che dãy số tài khoản trong tin có ngữ cảnh ngân hàng, giữ số tiền kèm đơn vị hoặc dấu phân cách. Bản nháp tin khách từ chối dãy liền từ 9 chữ số không có đơn vị tiền.
 
 `statement` hỗ trợ lịch sử, xem trước, đối chiếu với sổ theo ngày, chiều và số tiền, đề xuất nhập hoặc hoàn tác một lần nhập; đối chiếu chỉ là gợi ý, không gán vào đơn hay sửa giao dịch ngân hàng. CSV UTF-8 và XLSX tối đa 2 MB, 100 dòng dữ liệu; XLSX chỉ đọc trang tính đầu, tối đa 30 cột, giới hạn giải nén 12 MB, từ chối công thức trong trang được đọc và thành phần nhúng. Mô tả và tham chiếu được che các dãy số tài khoản dạng thông dụng, qua `guardData` trước khi hiển thị hoặc phân loại; nội dung tệp tự do không đưa vào kết quả cho mô hình. Việc che theo mẫu không bảo đảm nhận diện mọi cách viết số tài khoản. Tệp gốc vẫn lưu trong cơ sở dữ liệu để kiểm tra trùng và đọc lại.

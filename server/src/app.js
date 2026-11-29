@@ -31,6 +31,7 @@ import { registerMessengerHandlers } from './services/messenger/messenger.servic
 import { onEvent } from './services/webhook/webhook.service.js'
 import { reconcilePayment } from './services/payments/reconcile.service.js'
 import { expireOverdueOrders } from './services/orders/expiry.service.js'
+import { startProactiveScheduler } from './services/assistant/proactive.service.js'
 
 /** Dashboard REST API, mounted at /api (docs/API.md section 3). Add a new feature router here. */
 function createApiRouter() {
@@ -123,6 +124,7 @@ export async function startServer() {
     deleteExpiredDemoShops().catch((err) => logger.error({ err }, 'demo shop cleanup failed'))
   sweepDemoShops()
   setInterval(sweepDemoShops, 60 * 60 * 1000).unref()
+  const stopProactive = startProactiveScheduler()
 
   // Unpaid orders past their 30-minute deadline become EXPIRED and release their stock.
   // Every minute, so the window the customer sees matches the one the sweep enforces.
@@ -133,6 +135,7 @@ export async function startServer() {
 
   const shutdown = (signal) => {
     logger.info(`${signal} received, shutting down`)
+    stopProactive()
     closeAllStreams()
     const closing = new Promise((resolve) => server.close(resolve))
     Promise.all([closing, interruptActive().catch((err) => logger.error({ err }, 'Assistant shutdown recovery failed'))])

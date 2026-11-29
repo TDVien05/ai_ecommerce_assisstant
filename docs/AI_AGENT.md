@@ -1,6 +1,6 @@
 # AI Agent
 
-The tools the owner's chat assistant can call today are listed in [tools.md](tools.md).
+The tools the owner's chat assistant can call today are listed in [tools-context.md](tools-context.md).
 
 ## Principles
 - The LLM **only decides what to say and which tool to call**. Prices, stock, totals and payment status always come from the DB through tools; the LLM never calculates or makes them up.
@@ -58,6 +58,12 @@ Giới hạn mặc định là 50 yêu cầu được chấp nhận mỗi cửa 
 
 Trợ lý cửa hàng đề xuất thay đổi qua `propose_change`. Máy chủ kiểm tra thực thể, thao tác và trường theo danh sách cho phép; dữ liệu chỉ thay đổi sau khi người dùng duyệt, có nhật ký và hoàn tác khi không xung đột. Không cho công cụ đưa đơn sang trạng thái đã thanh toán hoặc sửa giao dịch ngân hàng.
 
-`get_report` trả báo cáo từng phần và so sánh từ dữ liệu máy chủ; lãi không được tính khi dữ liệu chưa đủ. `ledger_book` tra cứu mẫu sổ và doanh thu lũy kế, `open_page` dựng nút mở trang cùng bộ lọc được phép. Các công cụ đọc chuyên biệt cũ vẫn được giữ để tương thích trong khi chờ kiểm thử tổng.
+`get_report` trả báo cáo từng phần và so sánh từ dữ liệu máy chủ. Máy chủ để trống số lãi khi thiếu phân loại hoặc giá vốn. `ledger_book` tra cứu mẫu sổ và doanh thu lũy kế. `open_page` tạo nút mở trang với bộ lọc được phép. Các công cụ đọc chuyên biệt cũ phục vụ chế độ dự phòng và lượt chat tương thích.
 
-Đổi tài khoản nhận tiền mặc định tắt cho tới khi kiểm thử tổng. Bản nháp tin khách cần người dùng chọn người nhận, chỉnh sửa và duyệt; Messenger chưa được nối và công cụ không báo đã gửi.
+Đổi tài khoản nhận tiền giữ mặc định `ASSISTANT_SENSITIVE_ENABLED=false`. Bản nháp tin khách cần người dùng chọn người nhận, chỉnh sửa và duyệt. Gửi qua Messenger đang phát triển.
+
+### Xác minh trợ lý cửa hàng
+
+Kiểm thử dùng cơ sở dữ liệu riêng trong Docker. Các ca bao gồm truy vấn theo cửa hàng, báo cáo khi thiếu dữ liệu, xung đột khi duyệt hoặc hoàn tác, nhập và đối chiếu sao kê, thông báo chủ động và giao diện sáng/tối. Khi khách hàng hoặc sản phẩm được tham chiếu bởi dữ liệu phát sinh sau khi tạo, hoàn tác trả về xung đột để bảo toàn dữ liệu liên quan.
+
+Lượt thử với mô hình thật ngày 29/11/2026 dùng dữ liệu giả. Cả 7 câu chọn đúng công cụ và tham số cho cảnh báo mở, giao dịch ngân hàng, sản phẩm đang bán, báo cáo so sánh, đề xuất ghi chi, mở trang đã lọc và xem trước mẫu sổ. Đề xuất ghi chi dừng ở bước chờ duyệt.

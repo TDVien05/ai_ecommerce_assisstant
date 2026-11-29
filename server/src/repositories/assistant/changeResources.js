@@ -33,7 +33,14 @@ export async function update(shopId, entity, id, data, db) {
 }
 export async function remove(shopId, entity, id, db) {
   requireShopId(shopId); spec(entity)
-  const result = await query(`DELETE FROM ${entity} WHERE shop_id=$1 AND id=$2`, [shopId,id], db)
+  // Undoing creation must preserve records added after the original approval.
+  const dependencyCheck = {
+    customers: `AND NOT EXISTS (SELECT 1 FROM orders WHERE customer_id = resource.id)
+                AND NOT EXISTS (SELECT 1 FROM conversations WHERE customer_id = resource.id)`,
+    products: 'AND NOT EXISTS (SELECT 1 FROM order_items WHERE product_id = resource.id)',
+  }
+  const result = await query(`DELETE FROM ${entity} resource WHERE shop_id = $1 AND id = $2
+    ${dependencyCheck[entity] ?? ''}`, [shopId, id], db)
   return result.rowCount === 1
 }
 export async function restoreTodo(shopId, row, db) {
