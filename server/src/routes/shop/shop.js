@@ -5,6 +5,9 @@ import * as validator from '../../validators/shop/shop.validator.js'
 // Payment credentials of the caller's shop. Mounted under /api/shop after requireAuth.
 export const shopRouter = Router()
 
+shopRouter.get('/', controller.getShop)
+shopRouter.put('/', validator.updateShop, controller.updateShop)
+
 shopRouter.get('/payment', controller.getPaymentConfig)
 shopRouter.put('/payment', validator.setPaymentSecret, controller.setPaymentSecret)
 shopRouter.delete('/payment', controller.clearPaymentSecret)

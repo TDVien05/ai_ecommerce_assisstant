@@ -2,10 +2,36 @@
 // Free API, no SDK: plain fetch, exactly like services/ai/client.js talks to the LLM.
 import { env } from '../../config/env.js'
 import { logger } from '../../lib/logger.js'
+import { createHmac } from 'node:crypto'
 import { appError } from '../../errors/index.js'
 
 const TIMEOUT_MS = 15000
 const BASE = () => `https://graph.facebook.com/${env.GRAPH_API_VERSION}`
+
+/** appsecret_proof = HMAC-SHA256(token, app secret). Meta accepts it always and requires it when
+ * the app has "Require App Secret" switched on. */
+export function appSecretProof(token, secret = env.FB_APP_SECRET) {
+  return secret ? createHmac('sha256', secret).update(token).digest('hex') : null
+}
+
+function graphUrl(path, token, params = {}) {
+  const url = new URL(`${BASE()}/${path}`)
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value))
+  }
+  const proof = appSecretProof(token)
+  if (proof) url.searchParams.set('appsecret_proof', proof)
+  return url
+}
+
+/** Meta's own error code and message, shortened, with anything token-like removed. */
+export function metaErrorDetail(payload) {
+  const error = payload?.error
+  if (!error || typeof error !== 'object') return ''
+  const code = Number.isSafeInteger(error.code) ? `mã ${error.code}${Number.isSafeInteger(error.error_subcode) ? '/' + error.error_subcode : ''}` : ''
+  const text = typeof error.message === 'string' ? error.message.replace(/[A-Za-z0-9_-]{30,}/g, '[đã ẩn]').slice(0, 200) : ''
+  return [code, text].filter(Boolean).join(': ')
+}
 
 function pageAuthorization(token) {
   if (typeof token !== 'string' || !token.trim()) {
@@ -16,10 +42,7 @@ function pageAuthorization(token) {
 
 async function call(path, params, token) {
   const headers = pageAuthorization(token)
-  const url = new URL(`${BASE()}/${path}`)
-  for (const [key, value] of Object.entries(params ?? {})) {
-    if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value))
-  }
+  const url = graphUrl(path, token, params ?? {})
   let response
   try {
     response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error' })
@@ -35,7 +58,8 @@ async function call(path, params, token) {
       { status: response.status },
       'Graph API returned an error',
     )
-    throw appError('MESSENGER_API_FAILED', 'Meta từ chối yêu cầu. Kiểm tra quyền của Page access token.')
+    const detail = metaErrorDetail(payload)
+    throw appError('MESSENGER_API_FAILED', `Meta từ chối yêu cầu${detail ? ` (${detail})` : ''}. Kiểm tra quyền của Page access token.`)
   }
   return payload
 }
@@ -46,7 +70,7 @@ export async function readPageIdentity(token) {
   let response
   let payload
   try {
-    response = await fetch(`${BASE()}/me?fields=id`, {
+    response = await fetch(graphUrl('me', token, { fields: 'id' }), {
       headers,
       signal: AbortSignal.timeout(TIMEOUT_MS),
       redirect: 'error',
@@ -56,7 +80,8 @@ export async function readPageIdentity(token) {
     throw appError('MESSENGER_API_FAILED', 'Chưa kiểm tra được mã truy cập với Meta. Bạn thử lại sau.')
   }
   if ([400, 401, 403].includes(response.status) && payload?.error?.is_transient !== true) {
-    throw appError('BAD_REQUEST', 'Meta từ chối mã truy cập. Bạn kiểm tra lại Page access token.')
+    const detail = metaErrorDetail(payload)
+    throw appError('BAD_REQUEST', `Meta từ chối mã truy cập${detail ? ` (${detail})` : ''}. Bạn kiểm tra lại Page access token.`)
   }
   if (!response.ok || payload?.error || typeof payload?.id !== 'string') {
     throw appError('MESSENGER_API_FAILED', 'Chưa kiểm tra được mã truy cập với Meta. Bạn thử lại sau.')
@@ -70,7 +95,7 @@ export async function sendText({ pageId, psid, text, token }) {
   let response
   let payload
   try {
-    response = await fetch(`${BASE()}/${encodeURIComponent(pageId)}/messages`, {
+    response = await fetch(graphUrl(`${encodeURIComponent(pageId)}/messages`, token), {
       method: 'POST',
       headers,
       body: JSON.stringify({ recipient: { id: psid }, messaging_type: 'RESPONSE', message: { text } }),
