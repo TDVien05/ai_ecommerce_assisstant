@@ -1,6 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TransactionsPanel } from '@/features/transactions/TransactionsPanel'
 import { OrdersPage } from '@/features/orders/OrdersPage'
+import { ProductsPage } from '@/features/products/ProductsPage'
 import { LedgerPanel } from '@/features/ledger/LedgerPanel'
 import { ReportsPage } from '@/features/reports/ReportsPage'
 import { AlertsPage } from '@/features/alerts/AlertsPage'
@@ -21,7 +22,7 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-5 py-6">
         {/* Tên trang đã hiện ở thanh tiêu đề; h1 giữ cho trình đọc màn hình. */}
         <h1 className="sr-only">{title}</h1>
-        {!allowMock && !(isReal('finance') && (id === 'ledger' || id === 'reports')) && !(realBooks && id === 'ledger') && !(isReal('orders') && id === 'orders') && !(isReal('alerts') && id === 'fraud') && !(isReal('conversations') && id === 'messenger') && id !== 'settings' && id !== 'sources' ? <Empty about={about} /> : id === 'ledger' ? (
+        {!allowMock && !(isReal('finance') && (id === 'ledger' || id === 'reports')) && !(realBooks && id === 'ledger') && !(isReal('orders') && id === 'orders') && !(isReal('products') && id === 'products') && !(isReal('alerts') && id === 'fraud') && !(isReal('conversations') && id === 'messenger') && id !== 'settings' && id !== 'sources' ? <Empty about={about} /> : id === 'ledger' ? (
           <>
           {allowMock && !isReal('finance') && <><p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p><ThresholdCard /></>}
           <Tabs defaultValue={new URLSearchParams(window.location.search).get('tab') === 'templates' || (!allowMock && !isReal('finance')) ? 'templates' : isReal('finance') ? 'entries' : 'payments'} className="gap-4">
@@ -44,6 +45,8 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
           </>
         ) : id === 'orders' ? (
           <>{!isReal('orders') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}<OrdersPage /></>
+        ) : id === 'products' ? (
+          <ProductsPage />
         ) : id === 'reports' ? (
           <ReportsPage />
         ) : id === 'fraud' ? (
