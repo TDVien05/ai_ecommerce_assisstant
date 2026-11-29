@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { withTransaction } from '../../repositories/database.js'
-import { findShop, saveShop } from '../../repositories/shop/shop.repository.js'
+import { findShop, saveShop, findById } from '../../repositories/shop/shop.repository.js'
+import { verifyOwnerPassword } from '../auth/owner-password.js'
 import { appError, badRequest } from '../../errors/index.js'
 
 const textOrNull = (max) => z.string().trim().min(1).max(max).nullable()
@@ -43,4 +44,26 @@ export async function updateShopSettings(shopId, patch, { client } = {}) {
     return { before, after }
   }
   return client ? update(client) : withTransaction(update)
+}
+
+const bankFields = ['bankCode', 'bankAccountNumber', 'bankAccountName']
+
+/**
+ * Settings page of the signed-in owner. A change to the receiving bank account is sensitive
+ * (customers pay into it), so it needs the owner's password again and is refused for demo shops.
+ */
+export async function updateOwnSettings(auth, { password, ...patch }) {
+  const current = await getShopSettings(auth.shopId)
+  const norm = (field, value) => {
+    if (value === null || value === undefined || String(value).trim() === '') return null
+    return field === 'bankCode' ? String(value).trim().toUpperCase() : String(value).trim()
+  }
+  const bankChanged = bankFields.some((field) => Object.hasOwn(patch, field)
+    && norm(field, patch[field]) !== norm(field, current[field]))
+  if (bankChanged) {
+    const shop = await findById(auth.shopId)
+    if (shop?.is_demo) throw appError('FORBIDDEN', 'Cửa hàng dùng thử không đổi được tài khoản nhận tiền.')
+    await verifyOwnerPassword(auth, password)
+  }
+  return (await updateShopSettings(auth.shopId, patch)).after
 }

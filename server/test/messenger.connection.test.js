@@ -74,7 +74,8 @@ function graph(t, respond) {
     const target = new URL(url)
     assert.equal(target.hostname, 'graph.facebook.com')
     assert.match(target.pathname, /\/me$/)
-    assert.equal(target.search, '?fields=id')
+    assert.equal(target.searchParams.get('fields'), 'id')
+    assert.match(target.searchParams.get('appsecret_proof') ?? '', /^[a-f0-9]{64}$/)
     assert.equal(init.method ?? 'GET', 'GET')
     return respond(init.headers.Authorization)
   }).mock
