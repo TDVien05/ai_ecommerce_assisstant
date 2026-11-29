@@ -26,6 +26,10 @@ const redact = (value) => value
   .replace(/(?:địa chỉ|số nhà|giao đến|giao tới)\s*[:\-]?[^\n]*/giu, '[đã ẩn địa chỉ]')
   .replace(/(?:\+?\d[\d .()-]{7,}\d)/g, (match) => `${'*'.repeat(Math.max(0, match.length - 4))}${match.slice(-4)}`)
 const statusLabels = { alerts: { OPEN:'Đang mở', HELD:'Đã giữ', DISMISSED:'Đã bỏ qua' }, orders: { AWAITING_PAYMENT:'Chờ thanh toán', PAID:'Đã thanh toán', SHIPPING:'Đang giao', COMPLETED:'Hoàn tất', CANCELLED:'Đã hủy', EXPIRED:'Hết hạn', REFUNDED:'Đã hoàn tiền' }, payments: { MATCHED:'Đã đối soát', UNDERPAID:'Thiếu tiền', NO_ORDER:'Chưa gắn đơn', IGNORED:'Đã bỏ qua' }, todos: { OPEN:'Đang mở', DONE:'Đã xong', DISMISSED:'Đã bỏ qua' } }
+statusLabels.messenger_drafts = {
+  DRAFT: 'Chờ duyệt', APPROVED: 'Đã duyệt', SENDING: 'Đang gửi', SENT: 'Đã gửi',
+  FAILED: 'Gửi lỗi', UNKNOWN: 'Không rõ kết quả', REJECTED: 'Đã từ chối', EXPIRED: 'Đã quá 24 giờ',
+}
 function safeNumber(value) { const number = Number(value); if (!Number.isSafeInteger(number)) throw bad('Kết quả số vượt giới hạn hỗ trợ.'); return number }
 function fieldFor(entity, name, allowMasked = true) {
   const field = Object.hasOwn(entity.fields, name) ? entity.fields[name] : null
@@ -91,7 +95,8 @@ export async function queryData(input, ctx) {
     if (typeof value !== 'string') return { view: String(value), model: String(value) }
     const text = ['id', 'orderId', 'conversationId', 'customerId'].includes(column.key) ? value.slice(0, 500) : redact(value.slice(0, 500))
     if (!column.untrusted) return { view: column.key === 'status' ? statusLabels[request.entity]?.[text] ?? text : text, model: text }
-    const checked = await guardData(text, { source: request.entity === 'messages' ? 'customer_message' : 'statement', channel: 'owner', ctx })
+    const source = ['messages', 'messenger_drafts'].includes(request.entity) ? 'customer_message' : 'statement'
+    const checked = await guardData(text, { source, channel: 'owner', ctx })
     // The provisional guard only wraps untrusted text; it cannot guarantee secret/PII removal.
     // Show the redacted text to the owner, but do not send it to the external model.
     return { view: checked.flagged ? '[Nội dung cần kiểm tra]' : text, model: '[Nội dung ẩn khỏi mô hình; xem bảng kết quả.]' }

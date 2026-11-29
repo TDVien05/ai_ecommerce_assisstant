@@ -230,7 +230,11 @@ try {
   }
   const metaLog = '/shared/messenger-sent.jsonl'
   await assert.rejects(readFile(metaLog), { code: 'ENOENT' })
-  await page.getByRole('button', { name: 'Bot Messenger', exact: true }).click()
+  const goToChat = () => page.getByRole('button', { name: /Chat trung tâm/ }).first().click()
+  await goToChat()
+  const notice = page.getByRole('region', { name: 'Thông báo chủ động' })
+  await notice.getByText('Có 1 tin khách chờ duyệt', { exact: true }).waitFor()
+  await notice.getByRole('button', { name: 'Mở Messenger', exact: true }).click()
   await page.getByRole('button', { name: /Khách hàng.*nháp chờ duyệt/ }).click()
   const draftInput = page.getByLabel('Nội dung nháp')
   await draftInput.waitFor()
@@ -245,6 +249,27 @@ try {
     pageId: testPageId, recipient: { id: psid }, messaging_type: 'RESPONSE', message: { text: approvedContent },
   }])
   await unlink(metaLog)
+
+  await goToChat()
+  const centralInput = page.getByRole('textbox', { name: /Nhắn cho AI/ })
+  await centralInput.fill('Nhắn khách là đơn đang giao')
+  await centralInput.press('Enter')
+  const recipients = page.getByLabel('Người nhận', { exact: true })
+  await recipients.locator('option').nth(1).waitFor({ state: 'attached' })
+  await recipients.selectOption({ index: 1 })
+  const approvedInChat = 'Đơn sách của bạn đang được giao.'
+  await page.getByLabel('Nội dung tin nhắn', { exact: true }).fill(approvedInChat)
+  await assert.rejects(readFile(metaLog), { code: 'ENOENT' })
+  await page.getByRole('button', { name: 'Duyệt và gửi tin', exact: true }).click()
+  await page.getByText('Đã gửi tin nhắn.', { exact: true }).waitFor()
+  const chatSent = (await readFile(metaLog, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(chatSent, [{
+    pageId: testPageId, recipient: { id: psid }, messaging_type: 'RESPONSE', message: { text: approvedInChat },
+  }])
+  await unlink(metaLog)
+  await page.getByRole('button', { name: 'Bot Messenger', exact: true }).click()
+  await page.getByRole('button', { name: /Khách hàng.*Đơn sách của bạn/ }).click()
+  await page.getByText(approvedInChat, { exact: true }).first().waitFor()
 
   await page.getByRole('button', { name: 'Đổi giao diện sáng/tối' }).click()
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))

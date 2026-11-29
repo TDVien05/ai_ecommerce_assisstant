@@ -1,6 +1,17 @@
 import { query } from '../../config/database.js'
 import { requireShopId } from '../guard.js'
 
+export async function pendingBotDrafts(shopId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT id, (count(*) OVER ())::int AS total FROM messenger_outbox
+      WHERE shop_id = $1 AND status = 'DRAFT' AND source = 'bot'
+      ORDER BY created_at, id LIMIT 1`,
+    [shopId], db,
+  )
+  return rows[0] ?? null
+}
+
 export async function listTimeline(shopId, conversationId, db) {
   requireShopId(shopId)
   const { rows } = await query(
@@ -63,15 +74,15 @@ export async function createBotDraft(shopId, { conversationId, pageId, content, 
   return rows[0]
 }
 
-export async function createOwnerApproved(shopId, { conversationId, pageId, content, dedupeKey, ownerId }, db) {
+export async function createApproved(shopId, { conversationId, pageId, content, dedupeKey, ownerId, source }, db) {
   requireShopId(shopId)
   const { rows } = await query(
     `INSERT INTO messenger_outbox
        (shop_id, conversation_id, page_id, content, source, dedupe_key, status, approved_by, approved_at)
-     SELECT $1, $2, $3, $4, 'owner', $5, 'APPROVED', u.id, now()
+     SELECT $1, $2, $3, $4, $7, $5, 'APPROVED', u.id, now()
        FROM users u WHERE u.shop_id = $1 AND u.id = $6
      ON CONFLICT (dedupe_key) DO NOTHING RETURNING *`,
-    [shopId, conversationId, pageId, content, dedupeKey, ownerId], db,
+    [shopId, conversationId, pageId, content, dedupeKey, ownerId, source], db,
   )
   return rows[0] ?? null
 }

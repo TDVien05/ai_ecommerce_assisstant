@@ -75,6 +75,7 @@ export type Block =
       entities?: ('ledger' | 'orders' | 'alerts' | 'shop' | 'products' | 'customers' | 'todos' | 'conversations' | 'bank' | 'customer_message')[]
       requiresPassword?: boolean
       messageDraft?: { text: string; conversationId: string | null }
+      deliveryStatus?: import('@/lib/conversations').DeliveryStatus
       steps: { label: string; meta?: string; status: StepStatus }[]
       questions?: Question[]
       approveLabel: string

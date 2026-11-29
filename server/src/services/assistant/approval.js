@@ -9,6 +9,7 @@ import { updateThread, publishUpdate } from './threads.js'
 import { verifyOwnerPassword } from './password.js'
 import * as conversationRepo from '../../repositories/messenger/conversation.repository.js'
 import { requestProactiveScan } from './proactive.service.js'
+import { approvedDraftSchema, sendCustomerMessage } from './tools/change-message.js'
 
 const notFound = () => appError('STEP_NOT_FOUND', 'Không tìm thấy bước cần duyệt.')
 const conflict = () => appError('STEP_CONFLICT', 'Bước đã thay đổi hoặc không thể thực hiện.')
@@ -62,9 +63,60 @@ export async function updateMessageDraft(auth,id,input) {
   notify(auth,result.step,result.message)
 }
 
-export async function approve(auth, id, { password } = {}) {
+const deliveryText = {
+  APPROVED: 'Đang gửi tin nhắn.',
+  SENDING: 'Đang gửi tin nhắn.',
+  SENT: 'Đã gửi tin nhắn.',
+  FAILED: 'Gửi tin nhắn thất bại. Bạn có thể kiểm tra trong hộp thư Messenger.',
+  UNKNOWN: 'Chưa rõ kết quả gửi. Bạn kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại.',
+  EXPIRED: 'Đã quá 24 giờ kể từ tin cuối của khách.',
+}
+
+async function approveMessage(auth, step, messageDraft, client) {
+  if (step.actions.length !== 1) throw conflict()
+  if (step.view.deliveryStatus) return { step, delivery: true }
+  if (step.state !== 'waiting') throw conflict()
+  const [action] = step.actions
+  const tool = tools.get(action.tool)
+  const draft = approvedDraftSchema.safeParse(messageDraft)
+  if (!draft.success) throw badInput()
+  const log = await tool.apply(client, draft.data, { ...auth, stepId: step.id })
+  await store.saveActions(auth.shopId, step.id, [{ ...action, input: draft.data }], client)
+  await store.addLog(auth.shopId, step.id, auth.userId, tool.name, null, log.after, client)
+  // Record the approved content and recipient in the same transaction as the outbox row.
+  const view = { ...step.view, state: 'done', deliveryStatus: 'APPROVED', messageDraft: draft.data }
+  return { step, message: await store.saveStepAndMessage(step, view, client), delivery: true }
+}
+
+async function finishMessageApproval(auth, result) {
+  if (result.message) notify(auth, result.step, result.message)
+  const delivery = await sendCustomerMessage(auth.shopId, result.step.id)
+  const status = Object.hasOwn(deliveryText, delivery.status) && (delivery.status !== 'SENT' || delivery.metaMessageId)
+    ? delivery.status : 'UNKNOWN'
+  const description = deliveryText[status]
+  if (status !== 'SENDING' && status !== 'APPROVED') {
+    const saved = await withTransaction(async (client) => {
+      const step = await getLocked(auth, result.step.id, client)
+      if (step.view.deliveryStatus === status) return null
+      const sent = status === 'SENT'
+      const view = {
+        ...step.view, deliveryStatus: status, state: sent ? 'done' : 'failed', doneText: description,
+        steps: step.view.steps.map((item) => ({ ...item, status: sent ? 'done' : 'failed' })),
+      }
+      return { step, message: await store.saveStepAndMessage(step, view, client) }
+    })
+    if (saved) notify(auth, saved.step, saved.message)
+  }
+  return { message: description, deliveryStatus: status }
+}
+
+export async function approve(auth, id, { password, messageDraft } = {}) {
   const result = await withTransaction(async (client) => {
     const step = await getLocked(auth, id, client)
+    if (step.actions.some((action) => tools.get(action.tool)?.messageDraft)) {
+      return approveMessage(auth, step, messageDraft, client)
+    }
+    if (messageDraft) throw badInput()
     if (step.state !== 'waiting') throw conflict()
     if (step.actions.some((action)=>tools.get(action.tool)?.requiresPassword)) await verifyOwnerPassword(auth,password,client)
     let actions
@@ -94,6 +146,7 @@ export async function approve(auth, id, { password } = {}) {
     const update = step.conversation_id === 'hub' ? null : await updateThread(auth.shopId,step.conversation_id,'done','Sao kê đã được duyệt và ghi sổ.',client)
     return { step, message, description, update, events }
   })
+  if (result.delivery) return finishMessageApproval(auth, result)
   notify(auth, result.step, result.message)
   for (const event of result.events) publish(auth.shopId, event)
   publishUpdate(auth.shopId,result.update)
@@ -106,6 +159,7 @@ export async function undo(auth, id, { password } = {}) {
   try {
     result = await withTransaction(async (client) => {
       const step = await getLocked(auth, id, client)
+      if (step.view.deliveryStatus) throw appError('STEP_CONFLICT', 'Tin nhắn đã duyệt không thể hoàn tác.')
       if (step.state !== 'done') throw conflict()
       if (step.actions.some((action)=>tools.get(action.tool)?.requiresPassword)) await verifyOwnerPassword(auth,password,client)
       const logs = await store.getLogs(auth.shopId, id, client)

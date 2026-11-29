@@ -17,5 +17,14 @@ export const entities = {
   alerts: { source: 'cảnh báo', table: 'assistant_alerts t', scope: 't.shop_id', fields: { id, title: note('t.title','Tiêu đề'), level: col('t.level','Rủi ro'), status: col('t.status','Trạng thái'), detectedAt: col('t.detected_at','Phát hiện','date') } },
   conversations: { source: 'hội thoại Messenger', table: 'conversations t JOIN customers c ON c.id=t.customer_id AND c.shop_id=t.shop_id', scope: 't.shop_id', fields: { id, customerId: col('t.customer_id','Mã khách'), aiPaused: col('t.ai_paused','AI tạm ngưng','boolean'), createdAt: created } },
   messages: { source: 'tin nhắn Messenger', table: 'messages t JOIN conversations c ON c.id=t.conversation_id JOIN customers u ON u.id=c.customer_id AND u.shop_id=c.shop_id', scope: 'c.shop_id', fields: { id, conversationId: col('t.conversation_id','Mã hội thoại'), role: col('t.role','Vai trò'), content: note('t.content','Nội dung'), createdAt: created } },
+  messenger_drafts: {
+    source: 'bản nháp và lượt gửi Messenger', table: 'messenger_outbox t', scope: 't.shop_id',
+    fields: {
+      id, conversationId: col('t.conversation_id', 'Mã hội thoại'), content: note('t.content', 'Nội dung'),
+      source: col('t.source', 'Nguồn'),
+      status: col("CASE WHEN t.status = 'SENDING' AND t.updated_at < now() - interval '2 minutes' THEN 'UNKNOWN' ELSE t.status END", 'Trạng thái gửi'),
+      createdAt: created, updatedAt: col('t.updated_at', 'Cập nhật lúc', 'date'),
+    },
+  },
   todos: { source: 'việc cần làm', table: 'todos t', scope: 't.shop_id', fields: { id, title: note('t.title','Tiêu đề'), detail: note('t.detail','Chi tiết'), status: col('t.status','Trạng thái'), dueAt: col('t.due_at','Hạn','date'), createdAt: created } },
 }

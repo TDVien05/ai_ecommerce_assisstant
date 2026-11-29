@@ -13,7 +13,7 @@ Tài liệu này giới thiệu ngắn gọn các công cụ mà trợ lý AI tr
 
 | Công cụ | Làm gì |
 |---|---|
-| Tra cứu dữ liệu (`query_data`) | Tìm, lọc và tổng hợp dữ liệu của shop như đơn hàng, sản phẩm, khách hàng, sổ thu chi, cảnh báo. Ví dụ: "Đơn nào đang chờ thanh toán?" |
+| Tra cứu dữ liệu (`query_data`) | Tìm, lọc và tổng hợp dữ liệu của shop như đơn hàng, sổ thu chi, cảnh báo và trạng thái gửi Messenger. Ví dụ "Có bao nhiêu tin khách chờ duyệt?" |
 | Báo cáo (`get_report`) | Cho biết doanh thu, chi phí, lãi và dòng tiền của một khoảng thời gian, có thể so sánh với kỳ trước. |
 | Tóm tắt thu chi (`get_summary`) | Tổng thu và tổng chi trong một khoảng thời gian. |
 | Danh sách thu chi (`list_ledger`) | Liệt kê các khoản thu chi trong một khoảng thời gian. |
@@ -40,6 +40,8 @@ Tài liệu này giới thiệu ngắn gọn các công cụ mà trợ lý AI tr
 | Công cụ | Làm gì |
 |---|---|
 | Đề xuất thay đổi (`propose_change`) | Soạn một thẻ để chủ shop duyệt, có thể gồm tối đa 20 thay đổi. Dùng để ghi hoặc sửa khoản thu chi, tạo hoặc cập nhật đơn hàng, xử lý cảnh báo, sửa tên shop, quản lý sản phẩm, khách hàng và việc cần làm, bật hoặc tắt AI cho từng cuộc trò chuyện, soạn nháp tin nhắn cho khách. Đổi tài khoản nhận tiền là tính năng nhạy cảm, đang tắt mặc định và cần nhập lại mật khẩu. |
+
+Với tin nhắn khách, chọn một hội thoại, sửa nội dung và bấm **Duyệt và gửi tin**. Flowy hiển thị trạng thái theo kết quả Meta. Bot Messenger cũng gửi nhắc trong chat trung tâm khi có bản nháp chờ duyệt.
 
 ## Những việc trợ lý không làm
 
