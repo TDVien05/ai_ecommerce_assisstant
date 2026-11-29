@@ -56,3 +56,6 @@ services:
       - ./.e2e-artifacts:/artifacts
 volumes:
   e2e_shared:
+networks:
+  default:
+    internal: true

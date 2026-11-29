@@ -122,7 +122,7 @@ Proposes 1 to 20 changes for the owner to approve (`tools/change.js` and the `ch
 | `customer_message` | create | Prepare one draft for owner review and delivery through the shop's connected Messenger Page |
 
 - **Bank account:** the bank code, account number and name must appear in the owner's current message; approval and undo require the password again.
-- **Customer message:** the owner picks one conversation, edits the text and approves it. The step reports that delivery is pending, confirmed by Meta, failed, unknown, or outside the reply window. Drafts with long unlabelled digit sequences are rejected. Sending is irreversible.
+- **Customer message:** the owner picks one conversation, edits the text and approves it. Delivery uses the shop's connected Page and the 24-hour reply window. The step reports the outbox status and only marks a send as confirmed when Meta returns a message ID. Drafts with long unlabelled digit sequences are rejected. Sending is irreversible. See [Messenger setup and verification](MESSENGER.md).
 - **Undo logs** for products, customers, todos, conversations, order details and bank data are encrypted with `APP_ENCRYPTION_KEY`, or `JWT_SECRET` if unset. Keep the key stable so earlier changes can still be undone.
 - **Examples:** "Ghi khoản chi 200.000 đồng tiền điện hôm nay.", "Tạm giữ cảnh báo đang mở."
 
