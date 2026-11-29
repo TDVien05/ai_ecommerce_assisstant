@@ -49,8 +49,15 @@ export async function setStatus(shopId, id, status, db) {
 /** Demo copy: todos, due dates shifted by `interval`. */
 export async function copyFromShop(shopId, templateId, interval, db) {
   await query(
-    `INSERT INTO todos (shop_id, title, detail, status, due_at)
-     SELECT $1, title, detail, status, due_at + $3::interval FROM todos WHERE shop_id = $2`,
+    `INSERT INTO todos (shop_id, title, detail, status, due_at, order_id)
+     SELECT $1, t.title, CASE WHEN n.id IS NULL THEN t.detail
+       ELSE replace(t.detail, o.payment_code, n.payment_code) END,
+       t.status, t.due_at + $3::interval, n.id
+     FROM todos t
+     LEFT JOIN orders o ON o.id = t.order_id AND o.shop_id = t.shop_id
+     LEFT JOIN demo_order_map m ON m.old_id = o.id
+     LEFT JOIN orders n ON n.id = m.new_id AND n.shop_id = $1
+     WHERE t.shop_id = $2`,
     [shopId, templateId, interval], db,
   )
 }

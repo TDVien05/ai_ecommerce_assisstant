@@ -80,9 +80,8 @@ export async function deleteExpiredDemoShops(now = new Date()) {
 }
 
 /**
- * Copy every table of the template into a demo shop, in one transaction. Every date is shifted
- * so that the newest template order lands "now"; the demo therefore always looks like the last
- * 30 days of trading. The order matters: children are matched to the rows copied before them.
+ * Copy the template data into a demo shop in one transaction. Anchor the dates to the latest
+ * financial activity and preserve the history. Children are matched to the copied parent rows.
  */
 async function copyTemplate(client, shopId, templateId) {
   await paymentRepo.ensureDemoSequence(client)
