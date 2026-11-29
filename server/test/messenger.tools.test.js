@@ -121,7 +121,7 @@ test('search_products: lọc theo mùa, danh mục, thẻ và giá; bỏ dấu t
     const byPrice = await searchProducts.run({ season: 'dong', maxPrice: 300000, limit: 10 }, ctx)
     assert.deepEqual(byPrice.items.map((item) => item.name), ['Áo len cổ lọ'])
 
-    const browse = await browseProducts.run({}, ctx)
+    const browse = await tools.browseProducts.run({}, ctx)
     assert.equal(browse.items.length, 4, 'chỉ sản phẩm của shop này')
     assert.ok(browse.items.every((item) => !('variants' in item)), 'bản duyệt danh mục phải gọn')
   } finally {
@@ -135,7 +135,7 @@ test('browse_products: mặc định ẩn hàng hết tồn kho', async (t) => {
   try {
     await makeProduct(shop.id, { name: 'Còn hàng', stock: 3 })
     await makeProduct(shop.id, { name: 'Hết hàng', stock: 0 })
-    const result = await browseProducts.run({}, ctxFor(shop.id, 'psid-x'))
+    const result = await tools.browseProducts.run({}, ctxFor(shop.id, 'psid-x'))
     assert.deepEqual(result.items.map((item) => item.name), ['Còn hàng'])
   } finally {
     await dropShops(shop.id)
@@ -264,10 +264,10 @@ test('handover_to_human: reason quá ngắn bị schema từ chối', () => {
 // ---------------------------------------------------------------- tool set
 
 test('bộ công cụ bot chỉ đọc và chuyển hội thoại', () => {
-  assert.equal(tools.botTools.length, 4)
+  assert.equal(tools.botTools.length, 5)
   const names = tools.botTools.map((tool) => tool.name)
   assert.deepEqual(names.sort(), [
-    'check_payment_status', 'get_customer_profile', 'handover_to_human', 'search_products',
+    'browse_products', 'check_payment_status', 'get_customer_profile', 'handover_to_human', 'search_products',
   ])
   assert.ok(tools.botTools.every((tool) => tool.schema && typeof tool.run === 'function'))
 })
