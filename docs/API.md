@@ -118,7 +118,7 @@ Draft actions are scoped to the authenticated shop. A missing or foreign draft r
 
 Connection endpoints return `{ messenger: { connected, hasToken, tokenMask, pageIdMask, lastMessageAt, canConfigure, encryptionConfigured } }` without credentials. Duplicate Page IDs return `409`, demo mutations return `403`, and saving requires `APP_ENCRYPTION_KEY`. `lastMessageAt` reflects the most recent incoming event of the connected Page.
 
-Transcript items provide `id`, `role`, `content`, `createdAt`, `source`, `status`, `failureReason`, and `canRetry`. The dashboard uses these APIs when `VITE_REAL_API` includes `conversations`. A demo shop can view its sample transcript.
+Transcript items provide `id`, `role`, `content`, `createdAt`, `source`, `status`, `failureReason`, and `canRetry`. The dashboard uses these APIs unless `VITE_MOCK_API` includes `conversations`. A demo shop can view its sample transcript.
 
 Approval commits before the server claims the send. Concurrent requests can return `SENDING`. Repeating approval for a delivered, rejected or failed draft returns its persisted state. `SENT` requires a Meta message ID and records the delivered text in the transcript. An explicit Meta rejection is `FAILED`. An ambiguous response or a send stuck for more than two minutes appears as `UNKNOWN`. These sends are never replayed automatically. A draft becomes `EXPIRED` when the most recent verified inbound for its Page is at least 24 hours old or unavailable. Legacy records without a verified Page and simulated messages cannot extend the window.
 

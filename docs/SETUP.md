@@ -106,7 +106,7 @@ touches shops owned by these emails and aborts if such a shop is shared with ano
 
 ## 5. Facebook Page configuration
 
-Apply the server migrations and set `FB_APP_SECRET`, `FB_VERIFY_TOKEN`, and `APP_ENCRYPTION_KEY` on the server. Keep the existing encryption key when updating a deployment. Configure the HTTPS Messenger callback and subscribe the test Page to `messages` and `messaging_postbacks`. In Flowy, connect the Page from **Cài đặt cửa hàng** using the Page access token. Add `conversations` to the frontend's `VITE_REAL_API` and rebuild. The [Messenger guide](MESSENGER.md) covers provider setup, offline Docker tests, and the live verification checklist.
+Apply the server migrations and set `FB_APP_SECRET`, `FB_VERIFY_TOKEN`, and `APP_ENCRYPTION_KEY` on the server. Keep the existing encryption key when updating a deployment. Configure the HTTPS Messenger callback and subscribe the test Page to `messages` and `messaging_postbacks`. In Flowy, connect the Page from **Cài đặt cửa hàng** using the Page access token. The frontend uses the real Messenger inbox by default. The [Messenger guide](MESSENGER.md) covers provider setup, offline Docker tests, and the live verification checklist.
 
 ## 6. SePay configuration
 1. Sign up at https://my.sepay.vn and link your bank account.
@@ -120,9 +120,9 @@ The frontend (Vercel) and the API (Railway) run on different domains, so two var
 | Where | Variable | Value |
 |---|---|---|
 | Vercel (Production) | `VITE_API_BASE_URL` | `https://flowy.api.vientruong.site` |
-| Vercel (Production) | `VITE_REAL_API` | Append `conversations` to the enabled modules for the Messenger inbox |
 | Railway (server) | `CORS_ORIGIN` | `https://flowy.vientruong.site` |
 
+- The client uses the real API for every module by default. `VITE_MOCK_API` (comma-separated module names) switches modules to sample data; leave it unset in production.
 - `VITE_API_BASE_URL` is baked in at build time: redeploy the frontend after changing it. Leave it empty in dev (the Vite proxy handles `/api`) and in the single-image Docker build (same origin).
 - `CORS_ORIGIN` accepts a comma-separated list, e.g. `https://flowy.vientruong.site,http://localhost:5173`. Write origins without a trailing path.
 - Auth uses a Bearer token in `localStorage`, so no cookie or `SameSite` settings are involved.
