@@ -7,8 +7,8 @@
 // Live messages do NOT need this: they arrive on /webhooks/messenger. See
 // docs/MESSENGER.md. Meta only lets you read the 20 most recent messages of a conversation.
 import 'dotenv/config'
-import { pool } from '../db/pool.js'
-import { backfillShop } from '../services/messenger/history.service.js'
+import { pool } from '../src/db/pool.js'
+import { backfillShop } from '../src/services/messenger/history.service.js'
 
 function readArgs(argv) {
   const args = { dryRun: false }

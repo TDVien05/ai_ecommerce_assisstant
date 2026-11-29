@@ -34,7 +34,8 @@ test('rule mode answers a read question from the database when AI is off', { ski
     const blocks = await runAgent({ text, history: [{ role: 'user', text }], ctx: { ...ctx(), shopId } })
     assert.match(blocks[0].text, /chế độ cơ bản/)
     const card = blocks.find((block) => block.type === 'resultCard')
-    assert.deepEqual(card.metrics.map((metric) => metric.value), [250000, 40000, 210000])
+    assert.deepEqual(card.metrics.map((metric) => metric.value), [250000, 40000])
+    assert.ok(blocks.some((block) => block.type === 'text' && block.text.includes('chưa tính được lãi')))
 
     const missing = await runAgent({ text: 'Đơn DHZZZZZZ', history: [], ctx: { ...ctx(), shopId } })
     assert.equal(missing.length, 1)

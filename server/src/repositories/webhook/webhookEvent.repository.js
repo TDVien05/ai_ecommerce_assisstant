@@ -1,7 +1,20 @@
 // All queries for the `webhook_events` table. See docs/ARCHITECTURE.md, section "Repositories".
 import { query } from '../../config/database.js'
+import { requireShopId } from '../guard.js'
 
 const columns = 'id, provider, external_id, type, shop_id, payload, status, error, received_at, processed_at'
+
+export async function latestMessengerReceipt(shopId, pageId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT max(received_at) AS received_at
+       FROM webhook_events
+      WHERE shop_id = $1 AND provider = 'messenger' AND type = 'messenger.message'
+        AND payload #>> '{entry,0,id}' = $2`,
+    [shopId, pageId], db,
+  )
+  return rows[0].received_at
+}
 
 /**
  * Claim an incoming event. The unique (provider, external_id) pair makes provider retries

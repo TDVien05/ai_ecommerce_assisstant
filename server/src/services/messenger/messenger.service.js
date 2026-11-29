@@ -39,13 +39,13 @@ export function postbackText(event) {
  * Save one customer event. Creates the customer + conversation on first contact.
  * `mid` makes this idempotent: Meta retries and our own replays both collapse into one row.
  */
-export async function saveInbound({ shopId, psid, mid, text, createdAt = null, db }) {
+export async function saveInbound({ shopId, psid, mid, text, createdAt, messengerPageId, db }) {
   if (!shopId || !psid) return null
   const customer = await customerRepo.upsertByPsid(shopId, { psid }, db)
   const conversation = await conversationRepo.ensureForCustomer(shopId, customer.id, db)
   return messageRepo.createAt(
     shopId,
-    { conversationId: conversation.id, mid, role: 'user', content: text, createdAt },
+    { conversationId: conversation.id, mid, role: 'user', content: text, createdAt, messengerPageId },
     db,
   )
 }
@@ -55,13 +55,13 @@ export async function saveInbound({ shopId, psid, mid, text, createdAt = null, d
  *
  * The message is always stored first. Then `checkBotReply` decides whether the bot may answer
  * (paused conversation, exhausted quota), and only if it may does `answerCustomer` run the model
- * and send one reply.
+ * and store one draft.
  *
  * The reply is awaited rather than fired in the background: the webhook already answered Meta
  * with 200 before this handler runs (defer), so nothing is waiting on us, and a failure here is
  * visible in the event status instead of the void.
  */
-export async function handleMessengerEvent({ eventId, shopId, externalId, payload }) {
+export async function handleMessengerEvent({ eventId, shopId, externalId, provider, payload }) {
   const event = firstMessaging(payload)
   if (!event) return null
 
@@ -69,16 +69,24 @@ export async function handleMessengerEvent({ eventId, shopId, externalId, payloa
   // `mid` when present; the controller falls back to `<psid>:<timestamp>` for postbacks.
   const mid = event.message?.mid ?? externalId
   const text = event.message ? messageText(event) : postbackText(event)
-  if (!text) return null
+  const stamp = event.timestamp
+  if (!text || !mid || !Number.isSafeInteger(stamp) || stamp <= 0) return null
 
-  const saved = await saveInbound({ shopId, psid, mid, text })
+  const pageId = payload.entry[0].id
+  const messengerPageId = provider === 'messenger' && typeof pageId === 'string' && pageId === event.recipient?.id
+    ? pageId
+    : null
+  const createdAt = new Date(Math.min(stamp, Date.now()))
+  const saved = await saveInbound({ shopId, psid, mid, text, createdAt, messengerPageId })
+  if (!saved) return null
+  if (!messengerPageId) return { saved, gate: null, reply: null }
 
   // Decide here, before any AI work: a paused conversation or an exhausted quota costs nothing.
   const gate = await checkBotReply(shopId, psid)
   if (!gate.reply) {
     logger.info(
-      { eventId, shopId, mid, reason: gate.reason, stored: Boolean(saved) },
-      'bot will not reply',
+      { eventId, shopId, reason: gate.reason },
+      'bot will not draft',
     )
     return { saved, gate, reply: null }
   }
@@ -95,12 +103,12 @@ export async function handleMessengerEvent({ eventId, shopId, externalId, payloa
   } catch (error) {
     // The quota must not leak when the turn dies unexpectedly.
     gate.reservation?.refund()
-    logger.error({ err: error, eventId, shopId, mid }, 'bot reply failed')
-    return { saved, gate, reply: null, error: error.message }
+    logger.error({ code: error.code, eventId, shopId }, 'bot draft failed')
+    throw new Error('Could not prepare Messenger draft')
   }
 
   logger.info(
-    { eventId, shopId, mid, saved: Boolean(saved), replied: reply.replied },
+    { eventId, shopId, drafted: reply.drafted },
     'messenger event handled',
   )
   return { saved, gate, reply }

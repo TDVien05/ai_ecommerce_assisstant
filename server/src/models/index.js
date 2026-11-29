@@ -16,6 +16,7 @@ import { Label } from './finance/Label.js'
 import { Customer } from './messenger/Customer.js'
 import { Conversation } from './messenger/Conversation.js'
 import { Message } from './messenger/Message.js'
+import { MessengerOutbox } from './messenger/MessengerOutbox.js'
 import { Order } from './orders/Order.js'
 import { OrderItem } from './orders/OrderItem.js'
 import { PaymentTransaction } from './payments/PaymentTransaction.js'
@@ -46,6 +47,7 @@ export {
   Label,
   LedgerEntry,
   Message,
+  MessengerOutbox,
   Order,
   OrderItem,
   PaymentTransaction,
@@ -76,6 +78,7 @@ export const entities = [
   Label,
   LedgerEntry,
   Message,
+  MessengerOutbox,
   Order,
   OrderItem,
   PaymentTransaction,

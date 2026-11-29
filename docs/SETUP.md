@@ -3,7 +3,7 @@
 ## Requirements
 - Node.js 20.19+ or 22.13+ (required by TypeORM 1.x; the Docker image uses Node 22)
 - PostgreSQL (local or Docker)
-- A public HTTPS tunnel so Meta and SePay can reach webhooks on your local machine (ngrok, cloudflared…)
+- Public HTTPS callback for live Meta or SePay webhooks. Docker tests use local fixtures and an internal network.
 
 ## 1. Initialize the repo
 
@@ -44,7 +44,8 @@ JWT_SECRET=change-me
 # Meta
 FB_APP_SECRET=
 FB_VERIFY_TOKEN=any-random-string
-FB_PAGE_ACCESS_TOKEN=
+APP_ENCRYPTION_KEY=
+FB_PAGE_ACCESS_TOKEN=           # optional history backfill only
 GRAPH_API_VERSION=v23.0         # check the current version in the App Dashboard
 
 # SePay
@@ -76,9 +77,8 @@ cd server && npm run seed
 ```
 
 Creates the template shop **Lan Closet** (marked by `shops.fb_page_id = 'TEMPLATE_LAN_CLOSET'`):
-18 products, 25 customers, 12 conversations, 60 orders covering every status over the last
-30 days, ledger entries (including days that run negative), SePay transactions, one fraud case
-and a few todos — generated from a fixed seed, so the numbers are always the same.
+18 products, 25 customers, 12 conversations, 60 orders over 90 days, ledger entries with refunds,
+sample bank transactions, a fraud alert, and linked tasks.
 The command is idempotent: run it twice and nothing is duplicated.
 
 Every call to `POST /api/auth/demo` copies the template into a fresh demo shop
@@ -86,39 +86,9 @@ Every call to `POST /api/auth/demo` copies the template into a fresh demo shop
 `DEMO_SHOP_TTL_HOURS` (default 24) by the hourly sweep started with the server.
 `POST /api/demo/reset` (shop JWT) puts a demo shop back to the template data.
 
-To fill one account's own shop (for example the demo login `vientruong@gmail.com`, whose shop is
-separate from the template) with the same catalogue:
+## 5. Facebook Page configuration
 
-```bash
-cd server && npm run seed:products
-# or another account
-npm run seed:products -- --email khac@example.com
-```
-
-It is idempotent by SKU: existing rows are updated back to the catalogue values, missing rows are
-inserted, and no other shop is touched. The catalogue lives in `server/src/lib/productCatalog.js`.
-
-### Import products from Excel
-
-In the app: **Sản phẩm → Tệp mẫu** downloads a header-only workbook, then **Nhập từ Excel** accepts
-`.xlsx` up to 2 MB / 500 rows. Required columns are `Tên sản phẩm` and `Giá bán`; optional columns
-are `Mã hàng`, `Mô tả`, `Giá vốn`, `Tồn kho`, `Danh mục`, `Mùa` (Xuân/Hạ/Thu/Đông/Bốn mùa) and
-`Thẻ` (comma-separated). A row whose `Mã hàng` already exists in the shop updates
-that product; the rest are created. One invalid row rejects the whole file and nothing is written.
-`POST /api/products/import` and `GET /api/products/import-template` are documented in
-[API.md](API.md#products).
-
-## 5. Facebook App configuration
-1. Create an app at https://developers.facebook.com and add the **Messenger** product.
-2. Connect the Page → generate a **Page access token** → `FB_PAGE_ACCESS_TOKEN`.
-3. App Settings → Basic → **App Secret** → `FB_APP_SECRET`.
-4. Webhooks: Callback URL = `https://<tunnel>/webhooks/messenger`, Verify Token = `FB_VERIFY_TOKEN`. Subscribe to at least `messages` (add `messaging_postbacks` if you use buttons).
-5. Test the handshake locally:
-```bash
-curl "http://localhost:4000/webhooks/messenger?hub.mode=subscribe&hub.verify_token=<FB_VERIFY_TOKEN>&hub.challenge=CHALLENGE_ACCEPTED"
-# → CHALLENGE_ACCEPTED
-```
-6. While the app is in development mode, only accounts with a role in the app can message it. Opening it to real customers requires App Review; see the requirements on the Messenger Platform page.
+Apply the server migrations and set `FB_APP_SECRET`, `FB_VERIFY_TOKEN`, and `APP_ENCRYPTION_KEY` on the server. Keep the existing encryption key when updating a deployment. Configure the HTTPS Messenger callback and subscribe the test Page to `messages` and `messaging_postbacks`. In Flowy, connect the Page from **Cài đặt cửa hàng** using the Page access token. Add `conversations` to the frontend's `VITE_REAL_API` and rebuild. The [Messenger guide](MESSENGER.md) covers provider setup, offline Docker tests, and the live verification checklist.
 
 ## 6. SePay configuration
 1. Sign up at https://my.sepay.vn and link your bank account.
@@ -132,6 +102,7 @@ The frontend (Vercel) and the API (Railway) run on different domains, so two var
 | Where | Variable | Value |
 |---|---|---|
 | Vercel (Production) | `VITE_API_BASE_URL` | `https://flowy.api.vientruong.site` |
+| Vercel (Production) | `VITE_REAL_API` | Append `conversations` to the enabled modules for the Messenger inbox |
 | Railway (server) | `CORS_ORIGIN` | `https://flowy.vientruong.site` |
 
 - `VITE_API_BASE_URL` is baked in at build time: redeploy the frontend after changing it. Leave it empty in dev (the Vite proxy handles `/api`) and in the single-image Docker build (same origin).
@@ -152,4 +123,4 @@ Chạy một lệnh sau từ thư mục gốc để xây dựng và thực hiệ
 docker compose -f docker-compose.e2e.yml up --build --abort-on-container-exit --exit-code-from e2e
 ```
 
-Dự án Compose dùng mạng riêng, không mở cổng và cơ sở dữ liệu tạm trong bộ nhớ. Tài khoản, đơn, cảnh báo và giao dịch được tạo trong lần chạy; không nạp khóa hay dữ liệu thật. Nếu lỗi, ảnh được ghi vào `.e2e-artifacts/`. Sau khi chạy, dọn container và volume của dự án thử bằng `docker compose -f docker-compose.e2e.yml down -v`.
+Dự án Compose dùng mạng nội bộ và PostgreSQL tạm trong bộ nhớ. Tài khoản, dữ liệu nghiệp vụ và khóa ký thử được tạo trong lần chạy. Messenger sử dụng Meta giả lập. Nếu lỗi, ảnh được ghi vào `.e2e-artifacts/`. Dọn dự án thử bằng `docker compose -f docker-compose.e2e.yml down -v`. Xem [cách chạy từ image có sẵn](MESSENGER.md#kiểm-thử-trong-docker).

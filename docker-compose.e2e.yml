@@ -37,7 +37,7 @@ services:
     build: ./client
     environment:
       API_PROXY_TARGET: http://server:4000
-      VITE_REAL_API: auth,assistant,finance,orders,alerts
+      VITE_REAL_API: auth,assistant,finance,orders,alerts,conversations
       __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: client
     depends_on:
       server:
@@ -56,3 +56,6 @@ services:
       - ./.e2e-artifacts:/artifacts
 volumes:
   e2e_shared:
+networks:
+  default:
+    internal: true

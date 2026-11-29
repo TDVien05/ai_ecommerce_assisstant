@@ -2,7 +2,7 @@ import { chromium } from 'playwright'
 import pg from 'pg'
 import Excel from 'exceljs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 
 const data = JSON.parse(await readFile('/shared/test.json', 'utf8'))
@@ -12,6 +12,12 @@ const count = async (note) => Number((await db.query('SELECT count(*) FROM ledge
 const orderStatus = async () => (await db.query('SELECT status FROM orders WHERE id=$1', [data.orderId])).rows[0].status
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] })
 let page, currentContext
+// The demo button was removed from the site; tests open a demo shop through the same API.
+async function openDemo(page) {
+  await page.goto('http://client:5173/', { waitUntil: 'networkidle', timeout: 60000 })
+  await page.evaluate(async () => { const r = await fetch('/api/auth/demo', { method: 'POST' }); if (!r.ok) throw new Error('demo ' + r.status); localStorage.setItem('auth_token', (await r.json()).token) })
+  await page.goto('http://client:5173/app', { waitUntil: 'domcontentloaded', timeout: 60000 })
+}
 try {
   for (let cycle = 1; cycle <= 2; cycle++) {
     const narrow = cycle === 2
@@ -22,8 +28,7 @@ try {
     currentContext = context
     await context.tracing.start({ screenshots: true, snapshots: true })
     page = await context.newPage()
-    await page.goto('http://client:5173/', { waitUntil: 'networkidle', timeout: 60000 })
-    await page.getByRole('button', { name: 'Dùng thử với tài khoản demo' }).click()
+    await openDemo(page)
     const input = page.getByRole('textbox', { name: /Nhắn cho AI/ })
     await input.waitFor()
     await page.waitForFunction((theme) => document.documentElement.classList.contains(theme), narrow ? 'dark' : 'light')
@@ -33,6 +38,17 @@ try {
     const formattedIncome = new Intl.NumberFormat('vi-VN').format(data.income)
     assert((await page.locator('main').innerText()).includes(formattedIncome), 'Doanh thu không khớp dữ liệu')
     console.log(`${cycle}: đăng nhập và tra doanh thu đạt`)
+    const calc = page.getByRole('button', { name: 'Cách tính', exact: true })
+    const cardsBeforeOverview = await calc.count()
+    await input.fill('Hiện tại tình hình kinh doanh thế nào'); await input.press('Enter')
+    const profitMetric = page.getByText('Lãi tạm tính', { exact: true }).nth(cycle - 1)
+    await profitMetric.waitFor()
+    assert((await profitMetric.locator('..').innerText()).includes(new Intl.NumberFormat('vi-VN').format(data.profit)), 'Lãi tính sai khi có tiền nhập hàng')
+    assert.equal(await calc.count(), cardsBeforeOverview + 1)
+    await page.getByText('Tiền đã chi mua hàng (không trừ thêm vào lãi)', { exact: true }).last().waitFor()
+    await calc.last().click()
+    await page.getByText('Trừ giá vốn hàng đã bán', { exact: true }).last().waitFor()
+    await calc.last().click()
     await input.fill('Xem bảng đơn hàng'); await input.press('Enter')
     await page.getByRole('table').nth(cycle - 1).waitFor()
     assert((await page.getByRole('table').nth(cycle - 1).innerText()).includes(data.paymentCode), 'Bảng đơn không khớp DB')
@@ -141,7 +157,7 @@ try {
     await context.tracing.stop()
     await context.close()
   }
-  const registration = await browser.newContext()
+  const registration = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' })
   currentContext = registration
   await registration.tracing.start({ screenshots: true, snapshots: true })
   page = await registration.newPage()
@@ -169,14 +185,116 @@ try {
   await page.getByRole('button', { name: 'Bỏ cột Ghi chú riêng' }).click()
   await addedColumn.first().waitFor({ state: 'detached' })
   console.log('Đăng ký tài khoản mới: giao diện chat hiển thị')
+
+  const goToSettings = () => page.getByRole('button', { name: /Cài đặt cửa hàng/ }).click()
+  const goToSources = () => page.getByRole('button', { name: 'Nguồn dữ liệu', exact: true }).click()
+  await goToSettings()
+  const messengerSettings = page.getByRole('region', { name: 'Kết nối Trang Facebook' })
+  await messengerSettings.getByText('Chưa kết nối Messenger', { exact: true }).waitFor()
+  const testPageId = String(Date.now())
+  const fakeAccess = `flowy-e2e-page-${testPageId}-${randomUUID()}`
+  await messengerSettings.getByLabel('Page ID', { exact: true }).fill(testPageId)
+  assert.equal(await messengerSettings.getByLabel('Page access token').getAttribute('type'), 'password')
+  await messengerSettings.getByLabel('Page access token').fill(fakeAccess)
+  await messengerSettings.getByLabel('Nhập lại mật khẩu').fill(credentials)
+  await messengerSettings.getByRole('button', { name: 'Lưu kết nối' }).click()
+  await messengerSettings.getByText('Đã kết nối Messenger', { exact: true }).waitFor()
+  await messengerSettings.getByText(`Mã truy cập ****${fakeAccess.slice(-4)}`, { exact: true }).waitFor()
+  assert.equal(await messengerSettings.getByLabel('Page access token').inputValue(), '')
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Cài đặt tràn chiều ngang')
+
+  await goToSources()
+  const messengerSource = page.getByRole('region', { name: 'Messenger', exact: true })
+  await messengerSource.getByText('Đã kết nối', { exact: true }).waitFor()
+  await messengerSource.getByText(`Page ID ****${testPageId.slice(-4)}`, { exact: true }).waitFor()
+  await messengerSource.getByText('Chưa nhận tin', { exact: true }).waitFor()
+
+  const customerMessage = 'Shop ơi, áo còn hàng không?'
+  const psid = randomUUID()
+  const inbound = JSON.stringify({ object: 'page', entry: [{ id: testPageId, messaging: [{
+    sender: { id: psid }, recipient: { id: testPageId }, timestamp: Date.now(),
+    message: { mid: randomUUID(), text: customerMessage },
+  }] }] })
+  const signature = createHmac('sha256', data.testAppSecret).update(inbound).digest('hex')
+  const accepted = await fetch('http://server:4000/webhooks/messenger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${signature}` },
+    body: inbound,
+  })
+  assert.equal(accepted.status, 200)
+  for (let i = 0; i < 80; i++) {
+    const { rowCount } = await db.query("SELECT id FROM messenger_outbox WHERE page_id = $1 AND status = 'DRAFT'", [testPageId])
+    if (rowCount) break
+    if (i === 79) assert.fail('Webhook did not prepare the Messenger draft')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  }
+  const metaLog = '/shared/messenger-sent.jsonl'
+  await assert.rejects(readFile(metaLog), { code: 'ENOENT' })
+  const goToChat = () => page.getByRole('button', { name: /Chat trung tâm/ }).first().click()
+  await goToChat()
+  const notice = page.getByRole('region', { name: 'Thông báo chủ động' })
+  await notice.getByText('Có 1 tin khách chờ duyệt', { exact: true }).waitFor()
+  await notice.getByRole('button', { name: 'Mở Messenger', exact: true }).click()
+  await page.getByRole('button', { name: /Khách hàng.*nháp chờ duyệt/ }).click()
+  const draftInput = page.getByLabel('Nội dung nháp')
+  await draftInput.waitFor()
+  assert.equal(await draftInput.inputValue(), 'Dạ, shop kiểm tra hàng cho bạn.')
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Hộp thư sáng tràn chiều ngang')
+  const approvedContent = 'Áo còn hàng, shop giữ giúp bạn nhé.'
+  await draftInput.fill(approvedContent)
+  await page.getByRole('button', { name: 'Duyệt và gửi', exact: true }).click()
+  await page.getByText('Đã gửi', { exact: true }).waitFor()
+  const sent = (await readFile(metaLog, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(sent, [{
+    pageId: testPageId, recipient: { id: psid }, messaging_type: 'RESPONSE', message: { text: approvedContent },
+  }])
+  await unlink(metaLog)
+
+  await goToChat()
+  const centralInput = page.getByRole('textbox', { name: /Nhắn cho AI/ })
+  await centralInput.fill('Nhắn khách là đơn đang giao')
+  await centralInput.press('Enter')
+  const recipients = page.getByLabel('Người nhận', { exact: true })
+  await recipients.locator('option').nth(1).waitFor({ state: 'attached' })
+  await recipients.selectOption({ index: 1 })
+  const approvedInChat = 'Đơn sách của bạn đang được giao.'
+  await page.getByLabel('Nội dung tin nhắn', { exact: true }).fill(approvedInChat)
+  await assert.rejects(readFile(metaLog), { code: 'ENOENT' })
+  await page.getByRole('button', { name: 'Duyệt và gửi tin', exact: true }).click()
+  await page.getByText('Đã gửi tin nhắn.', { exact: true }).waitFor()
+  const chatSent = (await readFile(metaLog, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(chatSent, [{
+    pageId: testPageId, recipient: { id: psid }, messaging_type: 'RESPONSE', message: { text: approvedInChat },
+  }])
+  await unlink(metaLog)
+  await page.getByRole('button', { name: 'Bot Messenger', exact: true }).click()
+  await page.getByRole('button', { name: /Khách hàng.*Đơn sách của bạn/ }).click()
+  await page.getByText(approvedInChat, { exact: true }).first().waitFor()
+
+  await page.getByRole('button', { name: 'Đổi giao diện sáng/tối' }).click()
+  await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
+  await page.setViewportSize({ width: 800, height: 900 })
+  await page.getByText(approvedContent, { exact: true }).first().waitFor()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Hộp thư tối tràn chiều ngang')
+  await goToSources()
+  await messengerSource.getByText('Tin gần nhất', { exact: false }).waitFor()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Nguồn dữ liệu tràn chiều ngang')
+
+  await goToSettings()
+  await messengerSettings.getByLabel('Nhập lại mật khẩu').fill(credentials)
+  await messengerSettings.getByRole('button', { name: 'Gỡ kết nối' }).click()
+  await messengerSettings.getByText('Chưa kết nối Messenger', { exact: true }).waitFor()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Cài đặt tối tràn chiều ngang')
+  await goToSources()
+  await messengerSource.getByText('Chưa kết nối', { exact: true }).waitFor()
+  console.log('Messenger: kết nối, trạng thái nguồn, che dữ liệu và gỡ đạt trên giao diện sáng và tối')
   await registration.tracing.stop()
   await registration.close()
   const restartContext = await browser.newContext()
   currentContext = restartContext
   await restartContext.tracing.start({ screenshots: true, snapshots: true })
   page = await restartContext.newPage()
-  await page.goto('http://client:5173/')
-  await page.getByRole('button', { name: 'Dùng thử với tài khoản demo' }).click()
+  await openDemo(page)
   const restartInput = page.getByRole('textbox', { name: /Nhắn cho AI/ })
   await restartInput.fill('Kiểm tra kết nối')
   await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/assistant/messages') && r.status() === 204), restartInput.press('Enter')])

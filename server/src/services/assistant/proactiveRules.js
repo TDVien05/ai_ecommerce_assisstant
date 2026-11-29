@@ -113,6 +113,17 @@ export function unclassifiedNotice(total, { now, month }) {
   }
 }
 
+export function messengerDraftNotice(pending, { now }) {
+  if (!pending) return null
+  return {
+    key: `messenger:${pending.id}`, rule: 'messenger', priority: 2,
+    headline: `Có ${pending.total} tin khách chờ duyệt`,
+    detail: 'Mở Messenger để xem và duyệt bản nháp.',
+    ...link('messenger', 'Mở Messenger'),
+    result: result(now, 'Hộp thư Messenger', [count('Bản nháp chờ duyệt', pending.total)]),
+  }
+}
+
 export function revenueNotice(facts, { now, year }) {
   const { revenueThreshold, revenueReminderPercent } = PROACTIVE_LIMITS
   const revenue = safeAmount(facts.revenue)

@@ -13,9 +13,39 @@ export async function list(shopId, { limit = 50, offset = 0 } = {}, db) {
   return rows
 }
 
+export async function listInbox(shopId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT c.id, c.ai_paused, COALESCE(NULLIF(u.name, ''), 'Khách hàng') AS customer_name,
+            recent.content AS last_message, COALESCE(recent.created_at, c.created_at) AS updated_at,
+            (SELECT count(*)::int FROM messenger_outbox o
+              WHERE o.shop_id = c.shop_id AND o.conversation_id = c.id AND o.status = 'DRAFT') AS pending_drafts
+       FROM conversations c
+       JOIN customers u ON u.id = c.customer_id AND u.shop_id = c.shop_id
+       LEFT JOIN LATERAL (
+         SELECT m.content, m.created_at FROM messages m
+          WHERE m.conversation_id = c.id AND m.role IN ('user', 'assistant')
+          ORDER BY m.created_at DESC, m.id DESC LIMIT 1
+       ) recent ON true
+      WHERE c.shop_id = $1
+      ORDER BY updated_at DESC, c.id DESC LIMIT 20`,
+    [shopId], db,
+  )
+  return rows
+}
+
 export async function findById(shopId, id, db) {
   requireShopId(shopId)
   const { rows } = await query(`SELECT ${columns} FROM conversations WHERE shop_id = $1 AND id = $2`, [shopId, id], db)
+  return rows[0] ?? null
+}
+
+export async function lockById(shopId, id, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT ${columns} FROM conversations WHERE shop_id = $1 AND id = $2 FOR UPDATE`,
+    [shopId, id], db,
+  )
   return rows[0] ?? null
 }
 

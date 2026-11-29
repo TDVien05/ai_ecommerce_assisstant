@@ -37,16 +37,17 @@ Example requests are in Vietnamese, as the shop owner types them.
 Looks up, filters and aggregates the shop's own records (`tools/query.js`, `query-data.service.js`, `query-entities.js`).
 
 - **Input:** `entity`, `fields` (up to 12), `filters` (up to 10; `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`), `groupBy` (up to 2; day, week or month for dates), `metrics` (`count`, `sum`, `avg`, `min`, `max`), `sort`, `limit` (up to 100, default 50).
-- **Entities:** `ledger`, `orders`, `order_items`, `products`, `customers`, `payments` (bank transactions already linked to the shop), `files`, `imports`, `alerts`, `conversations`, `messages`, `todos`.
+- **Entities:** `ledger`, `orders`, `order_items`, `products`, `customers`, `payments` (bank transactions already linked to the shop), `files`, `imports`, `alerts`, `conversations`, `messages`, `messenger_drafts`, `todos`. `messenger_drafts` includes the source and delivery status for approved and pending replies.
 - **Limits:** read-only transaction with a statement timeout; only listed fields; phone numbers are masked and addresses hidden. Free text from outside sources (such as messages, notes and bank descriptions) is shown to the owner after pattern-based redaction and is not sent to the model.
 - **Examples:** "Đơn nào đang chờ thanh toán?", "Doanh thu theo ngày trong tuần này là bao nhiêu đơn?"
 
 ### `get_report`
 Revenue, expenses, profit and cash flow for a period, with an optional comparison period (`tools/report.js`).
 
-- **Input:** `from`, `to`, optional `compareFrom`, `compareTo`.
-- **Limits:** business revenue and expenses count only validly classified entries; cash flow counts all entries. Profit is withheld when entries are unclassified, cost is missing, or a cost of zero needs checking. The report says how many records are affected.
-- **Example:** "So sánh lãi tháng này với tháng trước."
+- **Input:** use `period: "current_month"` for the current calendar month in Vietnam. For a specific period use `from` and exclusive `to`, with optional `compareFrom` and `compareTo`. Use `view: "cashflow"` for a request specifically about inflows and outflows.
+- **Calculation:** profit equals business revenue less cost of goods sold and classified operating expenses. Stock purchases stay in cash outflow and are shown separately from operating expenses. Unclassified entries and missing or zero item costs leave the profit figure blank.
+- **Output:** one summary card per period with a server-generated interpretation. Cash-flow requests show all recorded inflows and outflows for the period.
+- **Examples:** "Hiện tại tình hình kinh doanh thế nào", "So sánh lãi tháng này với tháng trước."
 
 ### `get_summary`, `list_ledger`, `get_activity`
 Earlier ledger tools, still registered (`tools/finance.read.js`).
@@ -118,10 +119,10 @@ Proposes 1 to 20 changes for the owner to approve (`tools/change.js` and the `ch
 | `todos` | create, update, delete | |
 | `conversations` | update | Turn the AI on or off for one conversation |
 | `bank` | update | Receiving bank account. **Disabled** unless `ASSISTANT_SENSITIVE_ENABLED=true` |
-| `customer_message` | create | Draft only. **Sending is not connected** |
+| `customer_message` | create | Prepare one draft for owner review and delivery through the shop's connected Messenger Page |
 
 - **Bank account:** the bank code, account number and name must appear in the owner's current message; approval and undo require the password again.
-- **Customer message:** the owner picks the recipient among the shop's conversations, edits the text and approves. The send function reports that nothing was sent. Drafts with long unlabelled digit sequences are rejected. A sent message could not be undone.
+- **Customer message:** the owner picks one conversation, edits the text and approves it. Delivery uses the shop's connected Page and the 24-hour reply window. The step reports the outbox status and only marks a send as confirmed when Meta returns a message ID. Drafts with long unlabelled digit sequences are rejected. Sending is irreversible. See [Messenger setup and verification](MESSENGER.md).
 - **Undo logs** for products, customers, todos, conversations, order details and bank data are encrypted with `APP_ENCRYPTION_KEY`, or `JWT_SECRET` if unset. Keep the key stable so earlier changes can still be undone.
 - **Examples:** "Ghi khoản chi 200.000 đồng tiền điện hôm nay.", "Tạm giữ cảnh báo đang mở."
 

@@ -29,6 +29,7 @@ import { deleteExpiredDemoShops } from './services/demo/demo.service.js'
 import { recover, interruptActive } from './services/assistant/assistant.service.js'
 import { closeAllStreams } from './services/assistant/events.js'
 import { registerMessengerHandlers } from './services/messenger/messenger.service.js'
+import { migrateLegacyPageTokens } from './services/messenger/connection.service.js'
 import { onEvent } from './services/webhook/webhook.service.js'
 import { reconcilePayment } from './services/payments/reconcile.service.js'
 import { expireOverdueOrders } from './services/orders/expiry.service.js'
@@ -106,6 +107,11 @@ export function createApp() {
 /** Recover interrupted work, listen on PORT, start background jobs and handle shutdown. */
 export async function startServer() {
   try { await recover() } catch (err) { logger.error({ err }, 'Assistant recovery failed') }
+  try {
+    await migrateLegacyPageTokens()
+  } catch (error) {
+    logger.error({ code: error.code }, 'Legacy Messenger token migration failed')
+  }
 
   // Customer Messenger messages are written to `messages` from here on. Registered here, not at
   // import time, so tests calling createApp() keep a clean handler list.

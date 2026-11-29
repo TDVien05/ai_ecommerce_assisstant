@@ -1,153 +1,182 @@
 import * as shopRepo from '../../repositories/shop/shop.repository.js'
-import * as customerRepo from '../../repositories/messenger/customer.repository.js'
-import * as conversationRepo from '../../repositories/messenger/conversation.repository.js'
-import * as messageRepo from '../../repositories/messenger/message.repository.js'
-import * as graph from './graph.client.js'
-import { env } from '../../config/env.js'
-import { appError } from '../../errors/index.js'
+import * as outbox from '../../repositories/messenger/messengerOutbox.repository.js'
+import * as messages from '../../repositories/messenger/message.repository.js'
+import * as conversations from '../../repositories/messenger/conversation.repository.js'
+import { withTransaction } from '../../repositories/database.js'
+import { sendText } from './graph.client.js'
+import { connectedPage } from './connection.service.js'
+import { appError, forbidden, notFound } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
+import { requestProactiveScan } from '../assistant/proactive.service.js'
 
-/**
- * Sending messages back to a customer on Messenger.
- *
- * Two responsibilities the HTTP client must not have:
- *  1. Resolve the Page access token per shop (model A: each shop owns its own Page).
- *  2. Record what was sent in `messages` with role 'assistant', so the next bot turn sees its
- *     own previous reply in the history and does not repeat itself.
- *
- * A reply is only stored after Meta confirms it, so a failed send never leaves a phantom message
- * in the transcript.
- */
-
-/**
- * Pick the token to use: the shop's own Page token, else the deployment-wide one.
- * Pure function so the "no token at all" branch is testable without touching the frozen env.
- */
-export function resolveToken(shopToken, deploymentToken) {
-  const token = shopToken || deploymentToken
-  if (!token) {
-    throw appError('MESSENGER_NOT_CONFIGURED', 'Cửa hàng chưa có Page access token để gửi tin nhắn.')
-  }
-  return token
+export async function sendingPage(shopId, db) {
+  const page = connectedPage(await shopRepo.findByIdWithToken(shopId, db))
+  if (!page) throw appError('MESSENGER_NOT_CONFIGURED')
+  return page
 }
 
-/** Token for a shop: its own Page token first, then the deployment-wide one. */
-export async function tokenForShop(shopId) {
-  const shop = await shopRepo.findByIdWithToken(shopId)
-  return resolveToken(shop?.fb_page_token, env.FB_PAGE_ACCESS_TOKEN)
-}
-
-/**
- * Fail fast when this shop cannot send at all, so the caller does not pay for a model call whose
- * answer could never be delivered. Throws MESSENGER_NOT_CONFIGURED.
- */
-export async function assertCanSend(shopId) {
-  await tokenForShop(shopId)
-}
-
-/** Customer + conversation for a PSID, creating both on first contact. */
-async function contextFor(shopId, psid) {
-  const customer = await customerRepo.upsertByPsid(shopId, { psid })
-  const conversation = await conversationRepo.ensureForCustomer(shopId, customer.id)
-  return { customer, conversation }
-}
-
-/**
- * Anti-duplicate guard: has the bot already answered the message right before this one?
- *
- * Meta can deliver the same webhook twice, and a retried run would otherwise send a second
- * identical reply. We look at the last assistant row in the conversation and compare it with the
- * newest customer message we are replying to. No extra table, no locks.
- */
-export async function alreadyAnswered(shopId, conversationId, inboundMid, db) {
-  const recent = await messageRepo.listByConversation(shopId, conversationId, { limit: 2 }, db)
-  if (recent.length < 2) return false
-  const [previous, last] = recent
-  // previous = the message before the newest one (the customer's), last = the newest.
-  return last.role === 'assistant' && previous.mid === inboundMid
-}
-
-/**
- * Send a text reply and store it.
- * Returns `{ skipped: true }` when the bot already replied to this inbound message.
- */
-export async function replyText({ shopId, psid, text, inboundMid = null }) {
-  const { conversation } = await contextFor(shopId, psid)
-
-  if (inboundMid && (await alreadyAnswered(shopId, conversation.id, inboundMid))) {
-    logger.info({ shopId, inboundMid }, 'bot already answered this message, skipping')
-    return { skipped: true }
-  }
-
-  const token = await tokenForShop(shopId)
-  const result = await graph.sendText({ psid, text, token })
-
-  const saved = await messageRepo.create(shopId, {
-    conversationId: conversation.id,
-    mid: result?.message_id ?? null,
-    role: 'assistant',
-    content: text,
-  })
-
-  return { skipped: false, messageId: result?.message_id ?? null, saved: Boolean(saved) }
-}
-
-/** Send the VietQR image, then a short caption. Two Send API calls, both stored. */
-export async function replyImage({ shopId, psid, url, caption = null, inboundMid = null }) {
-  const { conversation } = await contextFor(shopId, psid)
-
-  if (inboundMid && (await alreadyAnswered(shopId, conversation.id, inboundMid))) {
-    logger.info({ shopId, inboundMid }, 'bot already answered this message, skipping')
-    return { skipped: true }
-  }
-
-  const token = await tokenForShop(shopId)
-  const image = await graph.sendImage({ psid, url, token })
-
-  const savedImage = await messageRepo.create(shopId, {
-    conversationId: conversation.id,
-    mid: image?.message_id ?? null,
-    role: 'assistant',
-    content: `[image] ${url}`,
-  })
-
-  let savedCaption = null
-  if (caption) {
-    const text = await graph.sendText({ psid, text: caption, token })
-    savedCaption = await messageRepo.create(shopId, {
-      conversationId: conversation.id,
-      mid: text?.message_id ?? null,
-      role: 'assistant',
-      content: caption,
-    })
-  }
-
+function view(row) {
   return {
-    skipped: false,
-    messageId: image?.message_id ?? null,
-    saved: Boolean(savedImage),
-    captionSaved: Boolean(savedCaption),
+    id: row.id, conversationId: row.conversation_id, content: row.content, source: row.source,
+    status: row.status, approvedBy: row.approved_by, approvedAt: row.approved_at,
+    metaMessageId: row.meta_message_id, failureReason: row.failure_reason, sentAt: row.sent_at,
+    createdAt: row.created_at, updatedAt: row.updated_at,
   }
 }
 
-/** Quick replies offer canned answers without the customer typing. */
-export async function replyQuickReplies({ shopId, psid, text, replies, inboundMid = null }) {
-  const { conversation } = await contextFor(shopId, psid)
+async function findDraft(shopId, id, db) {
+  const row = await outbox.lockById(shopId, id, db)
+  if (!row) throw notFound('Không tìm thấy nháp Messenger.')
+  return row
+}
 
-  if (inboundMid && (await alreadyAnswered(shopId, conversation.id, inboundMid))) {
-    logger.info({ shopId, inboundMid }, 'bot already answered this message, skipping')
-    return { skipped: true }
-  }
+async function expireIfClosed(shopId, row, db) {
+  const latest = await messages.latestMessengerInbound(shopId, row.conversation_id, row.page_id, db)
+  if (latest?.within_window) return null
+  return outbox.transition(shopId, row.id, {
+    from: row.status, to: 'EXPIRED', failureReason: 'WINDOW_CLOSED',
+  }, db)
+}
 
-  const token = await tokenForShop(shopId)
-  const result = await graph.sendQuickReplies({ psid, text, replies, token })
-
-  const saved = await messageRepo.create(shopId, {
-    conversationId: conversation.id,
-    mid: result?.message_id ?? null,
-    role: 'assistant',
-    content: text,
+export async function rejectDraft(shopId, id) {
+  const rejected = await withTransaction(async (db) => {
+    const row = await findDraft(shopId, id, db)
+    if (row.status !== 'DRAFT') return view(row)
+    return view(await outbox.transition(shopId, id, { from: 'DRAFT', to: 'REJECTED' }, db))
   })
+  if (rejected.status === 'REJECTED') requestProactiveScan(shopId, { force: true })
+  return rejected
+}
 
-  return { skipped: false, messageId: result?.message_id ?? null, saved: Boolean(saved) }
+export async function approveDraft(shopId, id, { ownerId, content }) {
+  const approved = await withTransaction(async (db) => {
+    const row = await findDraft(shopId, id, db)
+    if (row.status !== 'DRAFT') return row
+    const expired = await expireIfClosed(shopId, row, db)
+    if (expired) return expired
+    const updated = await outbox.approve(shopId, id, { ownerId, content }, db)
+    if (!updated) throw forbidden()
+    return updated
+  })
+  if (approved.status === 'APPROVED' || approved.status === 'EXPIRED') requestProactiveScan(shopId, { force: true })
+  return sendApproved(shopId, approved)
+}
+
+export async function sendOwnerMessage({ shopId, userId }, conversationId, { requestId, content }) {
+  const approved = await withTransaction(async (db) => {
+    if (!await conversations.lockById(shopId, conversationId, db)) {
+      throw notFound('Không tìm thấy hội thoại.')
+    }
+    const key = `owner:${shopId}:${conversationId}:${requestId}`
+    const existing = await outbox.findByDedupeKey(shopId, key, db)
+    if (existing) {
+      if (existing.content !== content) throw appError('CONFLICT', 'Lượt gửi đã dùng nội dung khác.')
+      return existing
+    }
+    const { pageId } = await sendingPage(shopId, db)
+    const row = await outbox.createApproved(shopId, {
+      ownerId: userId, conversationId, pageId, content, dedupeKey: key, source: 'owner',
+    }, db)
+    if (!row) throw forbidden()
+    return row
+  })
+  return sendApproved(shopId, approved)
+}
+
+export async function retryFailedMessage({ shopId, userId }, id) {
+  const approved = await withTransaction(async (db) => {
+    const failed = await findDraft(shopId, id, db)
+    if (failed.status !== 'FAILED') throw appError('CONFLICT', 'Chỉ thử lại được tin đã gửi lỗi.')
+    const key = `retry:${shopId}:${id}`
+    const existing = await outbox.findByDedupeKey(shopId, key, db)
+    if (existing) return existing
+    const row = await outbox.createApproved(shopId, {
+      ownerId: userId, conversationId: failed.conversation_id, pageId: failed.page_id,
+      content: failed.content, dedupeKey: key, source: 'owner',
+    }, db)
+    if (!row) throw forbidden()
+    return row
+  })
+  return sendApproved(shopId, approved)
+}
+
+const assistantKey = (shopId, stepId) => `assistant:${shopId}:${stepId}`
+
+export async function queueAssistantMessage({ shopId, userId, stepId }, { conversationId, text }, db) {
+  if (!await conversations.lockById(shopId, conversationId, db)) {
+    throw notFound('Không tìm thấy hội thoại.')
+  }
+  const { pageId } = await sendingPage(shopId, db)
+  const row = await outbox.createApproved(shopId, {
+    ownerId: userId, conversationId, pageId, content: text, dedupeKey: assistantKey(shopId, stepId), source: 'assistant',
+  }, db)
+  if (!row) throw forbidden()
+  return row.id
+}
+
+export async function sendAssistantMessage(shopId, stepId) {
+  const row = await outbox.findByDedupeKey(shopId, assistantKey(shopId, stepId))
+  if (!row) throw notFound('Không tìm thấy tin đã duyệt.')
+  return sendApproved(shopId, row)
+}
+
+async function sendApproved(shopId, approved) {
+  if (approved.status !== 'APPROVED' && approved.status !== 'SENDING') return view(approved)
+  const id = approved.id
+
+  // Claim in a new transaction after approval commits. A concurrent caller sees SENDING.
+  const claim = await withTransaction(async (db) => {
+    const row = await findDraft(shopId, id, db)
+    if (row.status === 'SENDING' && row.send_stale) {
+      const uncertain = await outbox.transition(shopId, id, {
+        from: 'SENDING', to: 'UNKNOWN', failureReason: 'SEND_INTERRUPTED',
+      }, db)
+      return { row: uncertain }
+    }
+    if (row.status !== 'APPROVED') return { row }
+    const expired = await expireIfClosed(shopId, row, db)
+    if (expired) return { row: expired }
+    const claimed = await outbox.transition(shopId, id, { from: 'APPROVED', to: 'SENDING' }, db)
+    return { row: claimed, recipient: row.psid }
+  })
+  if (claim.recipient === undefined) return view(claim.row)
+
+  const result = await deliver(shopId, claim)
+  try {
+    return await withTransaction(async (db) => {
+      const saved = await outbox.transition(shopId, id, { from: 'SENDING', ...result }, db)
+      if (!saved) return view(await findDraft(shopId, id, db))
+      if (result.to === 'SENT') {
+        const sent = await messages.create(shopId, {
+          conversationId: saved.conversation_id, mid: result.metaId, role: 'assistant', content: saved.content,
+        }, db)
+        if (!sent) {
+          const existing = await messages.findByMid(shopId, result.metaId, db)
+          if (existing?.conversation_id !== saved.conversation_id || existing.role !== 'assistant') {
+            throw new Error('Messenger message ID conflicts with the transcript')
+          }
+        }
+      }
+      return view(saved)
+    })
+  } catch (error) {
+    // Never replay a send after losing its result. Log only metadata about the DB error.
+    logger.error({ shopId, draftId: id, code: error.code }, 'could not store messenger delivery result')
+    const uncertain = await outbox.transition(shopId, id, {
+      from: 'SENDING', to: 'UNKNOWN', failureReason: 'SEND_RESULT_NOT_SAVED',
+    })
+    if (uncertain) return view(uncertain)
+    return withTransaction(async (db) => view(await findDraft(shopId, id, db)))
+  }
+}
+
+async function deliver(shopId, { row, recipient }) {
+  let page
+  try {
+    page = await sendingPage(shopId)
+  } catch (error) {
+    return { to: 'FAILED', failureReason: error.code === 'MESSENGER_NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'TOKEN_UNAVAILABLE' }
+  }
+  if (page.pageId !== row.page_id) return { to: 'FAILED', failureReason: 'PAGE_CHANGED' }
+  return sendText({ ...page, psid: recipient, text: row.content })
 }

@@ -1,0 +1,121 @@
+import { query } from '../../config/database.js'
+import { requireShopId } from '../guard.js'
+
+export async function pendingBotDrafts(shopId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT id, (count(*) OVER ())::int AS total FROM messenger_outbox
+      WHERE shop_id = $1 AND status = 'DRAFT' AND source = 'bot'
+      ORDER BY created_at, id LIMIT 1`,
+    [shopId], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function listTimeline(shopId, conversationId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `WITH timeline AS (
+       SELECT m.id, m.role, m.content, m.created_at, NULL::text AS source,
+              CASE WHEN m.role = 'assistant' THEN CASE WHEN m.mid IS NOT NULL THEN 'SENT' ELSE 'UNKNOWN' END END AS status,
+              NULL::text AS failure_reason, false AS can_retry
+        FROM messages m JOIN conversations c ON c.id = m.conversation_id
+        WHERE c.shop_id = $1 AND c.id = $2 AND m.role IN ('user', 'assistant')
+          AND NOT EXISTS (SELECT 1 FROM messenger_outbox o
+            WHERE o.shop_id = $1 AND o.conversation_id = $2 AND o.meta_message_id = m.mid)
+       UNION ALL
+       SELECT o.id, 'assistant', o.content, COALESCE(o.sent_at, o.created_at), o.source,
+              CASE WHEN o.status = 'SENDING' AND o.updated_at < now() - interval '2 minutes'
+                   THEN 'UNKNOWN' ELSE o.status END,
+              o.failure_reason, o.status = 'FAILED' AND NOT EXISTS (
+                SELECT 1 FROM messenger_outbox r WHERE r.shop_id = o.shop_id
+                  AND r.dedupe_key = 'retry:' || o.shop_id || ':' || o.id)
+        FROM messenger_outbox o WHERE o.shop_id = $1 AND o.conversation_id = $2
+          AND o.failure_reason IS DISTINCT FROM 'SUPERSEDED'
+     )
+     SELECT * FROM (
+       SELECT * FROM timeline ORDER BY (status = 'DRAFT') DESC NULLS LAST, created_at DESC, id DESC LIMIT 20
+     ) recent ORDER BY created_at, id`,
+    [shopId, conversationId], db,
+  )
+  return rows
+}
+
+export async function findByDedupeKey(shopId, key, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    'SELECT * FROM messenger_outbox WHERE shop_id = $1 AND dedupe_key = $2',
+    [shopId, key], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function lockById(shopId, id, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT o.*, o.updated_at < now() - interval '2 minutes' AS send_stale, u.psid
+       FROM messenger_outbox o
+       JOIN conversations c ON c.shop_id = o.shop_id AND c.id = o.conversation_id
+       JOIN customers u ON u.shop_id = c.shop_id AND u.id = c.customer_id
+      WHERE o.shop_id = $1 AND o.id = $2
+      FOR UPDATE OF o`,
+    [shopId, id], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function createBotDraft(shopId, { conversationId, pageId, content, dedupeKey }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `INSERT INTO messenger_outbox (shop_id, conversation_id, page_id, content, source, dedupe_key)
+     VALUES ($1, $2, $3, $4, 'bot', $5) RETURNING *`,
+    [shopId, conversationId, pageId, content, dedupeKey], db,
+  )
+  return rows[0]
+}
+
+export async function createApproved(shopId, { conversationId, pageId, content, dedupeKey, ownerId, source }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `INSERT INTO messenger_outbox
+       (shop_id, conversation_id, page_id, content, source, dedupe_key, status, approved_by, approved_at)
+     SELECT $1, $2, $3, $4, $7, $5, 'APPROVED', u.id, now()
+       FROM users u WHERE u.shop_id = $1 AND u.id = $6
+     ON CONFLICT (dedupe_key) DO NOTHING RETURNING *`,
+    [shopId, conversationId, pageId, content, dedupeKey, ownerId, source], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function supersedeDraft(shopId, conversationId, db) {
+  requireShopId(shopId)
+  await query(
+    `UPDATE messenger_outbox SET status = 'REJECTED', updated_at = now(), failure_reason = 'SUPERSEDED'
+      WHERE shop_id = $1 AND conversation_id = $2 AND status = 'DRAFT'`,
+    [shopId, conversationId], db,
+  )
+}
+
+export async function approve(shopId, id, { ownerId, content }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE messenger_outbox SET status = 'APPROVED', content = COALESCE($4, content),
+            approved_by = $3, approved_at = now(), updated_at = now()
+      WHERE shop_id = $1 AND id = $2 AND status = 'DRAFT'
+        AND EXISTS (SELECT 1 FROM users WHERE id = $3 AND shop_id = $1)
+      RETURNING *`,
+    [shopId, id, ownerId, content ?? null], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function transition(shopId, id, { from, to, failureReason = null, metaId = null }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE messenger_outbox SET status = $4, updated_at = now(), failure_reason = $5,
+            meta_message_id = $6, sent_at = CASE WHEN $4 = 'SENT' THEN now() END
+      WHERE shop_id = $1 AND id = $2 AND status = $3 RETURNING *`,
+    [shopId, id, from, to, failureReason, metaId], db,
+  )
+  return rows[0] ?? null
+}

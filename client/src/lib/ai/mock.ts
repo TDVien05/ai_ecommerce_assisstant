@@ -1,6 +1,8 @@
 // AI giả lập chạy trong trình duyệt. Không gọi mạng, tải lại trang là về dữ liệu đầu.
 import { clock, initialSnapshot, ledgerStep, profitResult, say, text, today } from './mockData'
 import { applyEvent } from './reduce'
+import { mockFinance } from '@/lib/finance/mock'
+import { range } from '@/lib/finance/period'
 import {
   HUB,
   type AIEvent,
@@ -53,8 +55,11 @@ export class MockFlowyAI implements FlowyAI {
       if (attachments.length === 0) return this.reply(HUB, text('Bạn đính kèm file sao kê (nút kẹp giấy) rồi gửi nhé.'))
       return this.openLedgerThread()
     }
-    if (q.includes('lãi') || q.includes('doanh thu')) {
-      return this.reply(conversationId, text('Số tạm tính trong tuần:'), profitResult())
+    if (q.includes('lãi') || q.includes('lỗ') || q.includes('doanh thu') || q.includes('tình hình kinh doanh')) {
+      const period = q.includes('hôm nay') ? 'today' : q.includes('tuần') ? 'calendar-week' : 'month'
+      const summary = await mockFinance.summary(range(period))
+      const note = summary.netProfit === null ? 'Dữ liệu mẫu chưa đủ để tính lãi.' : 'Đây là báo cáo tạm tính từ dữ liệu mẫu.'
+      return this.reply(conversationId, text(note), profitResult(summary))
     }
     if (q.includes('chưa thanh toán')) {
       return this.reply(conversationId, text('Đơn #1042 đang chờ thanh toán. Ngân hàng chưa báo tiền vào.'))
@@ -124,8 +129,9 @@ export class MockFlowyAI implements FlowyAI {
   private start() {
     if (this.started) return
     this.started = true
-    setTimeout(() => {
-      this.post('t-week', say('m-week-done', text('Báo cáo tuần đã xong.'), profitResult()))
+    setTimeout(async () => {
+      const summary = await mockFinance.summary(range('calendar-week'))
+      this.post('t-week', say('m-week-done', text('Báo cáo tuần đã xong.'), profitResult(summary)))
       this.setThread('t-week', 'done', 'Báo cáo tuần đã xong. Mở luồng để xem số liệu và cách tính.')
     }, REPORT_DELAY)
     setTimeout(() => this.raiseSuspiciousOrder(), NOTICE_DELAY)

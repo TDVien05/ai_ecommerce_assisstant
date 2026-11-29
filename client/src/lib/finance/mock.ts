@@ -31,14 +31,25 @@ export const mockFinance = {
   },
   async summary(query: { from?: string; to?: string } = {}) {
     const { items } = await this.ledger(query)
-    const sales = items.filter((entry) => entry.kind === 'BUSINESS_REVENUE')
+    const sales = items.filter((entry) => entry.type === 'INCOME' && entry.kind === 'BUSINESS_REVENUE')
     const revenue = sales.reduce((sum, entry) => sum + entry.amount, 0)
-    const expenses = items.filter((entry) => entry.kind === 'EXPENSE').reduce((sum, entry) => sum + entry.amount, 0)
+    const expenses = items.filter((entry) => entry.type === 'EXPENSE' && entry.kind === 'EXPENSE')
+    const inventorySpend = expenses.filter((entry) => entry.category === 'INVENTORY').reduce((sum, entry) => sum + entry.amount, 0)
+    const operatingExpenses = expenses.filter((entry) => entry.category !== 'INVENTORY').reduce((sum, entry) => sum + entry.amount, 0)
     const orderIds = [...new Set(sales.map((entry) => entry.orderId).filter((id): id is string => id !== null))]
-    const cost = orderIds.reduce((sum, id) => sum + (store.orderCosts[id] ?? 0), 0)
-    const grossProfit = revenue - cost
+    const incomplete = (!sales.length && !expenses.length)
+      || items.some((entry) => entry.kind === null
+        || (entry.type === 'INCOME' && entry.kind === 'EXPENSE')
+        || (entry.type === 'EXPENSE' && entry.kind === 'BUSINESS_REVENUE'))
+      || sales.some((entry) => !entry.orderId || !(store.orderCosts[entry.orderId] > 0))
+    const cost = incomplete ? null : orderIds.reduce((sum, id) => sum + store.orderCosts[id], 0)
+    const grossProfit = cost === null ? null : revenue - cost
     const orderRevenue = sales.filter((entry) => entry.orderId !== null).reduce((sum, entry) => sum + entry.amount, 0)
-    return respond({ revenue, cost, grossProfit, expenses, netProfit: grossProfit - expenses, orderCount: orderIds.length, aov: orderIds.length ? Math.round(orderRevenue / orderIds.length) : 0 })
+    return respond({
+      revenue, cost, grossProfit, expenses: operatingExpenses + inventorySpend, operatingExpenses, inventorySpend,
+      netProfit: grossProfit === null ? null : grossProfit - operatingExpenses,
+      orderCount: orderIds.length, aov: orderIds.length ? Math.round(orderRevenue / orderIds.length) : 0,
+    })
   },
   async timeseries(query: { from?: string; to?: string } = {}) {
     const { items } = await this.ledger(query)

@@ -32,17 +32,18 @@ export async function create(shopId, { conversationId, mid = null, role, content
 }
 
 /**
- * Store a message with its original timestamp (history backfill). Same dedupe as `create()`.
- * `createdAt` stays null for live webhook traffic, which uses the column default.
+ * Store a message with its original timestamp if supplied. Same dedupe as `create()`.
  */
-export async function createAt(shopId, { conversationId, mid = null, role, content = null, createdAt = null }, db) {
+export async function createAt(
+  shopId, { conversationId, mid = null, role, content = null, createdAt = null, messengerPageId = null }, db,
+) {
   requireShopId(shopId)
   const { rows } = await query(
-    `INSERT INTO messages (conversation_id, mid, role, content, created_at)
-     SELECT c.id, $3, $4, $5, COALESCE($6, now()) FROM conversations c WHERE c.id = $2 AND c.shop_id = $1
+    `INSERT INTO messages (conversation_id, mid, role, content, created_at, messenger_page_id)
+     SELECT c.id, $3, $4, $5, COALESCE($6, now()), $7 FROM conversations c WHERE c.id = $2 AND c.shop_id = $1
      ON CONFLICT (mid) DO NOTHING
      RETURNING ${columns}`,
-    [shopId, conversationId, mid, role, content, createdAt], db,
+    [shopId, conversationId, mid, role, content, createdAt, messengerPageId], db,
   )
   return rows[0] ?? null
 }
@@ -54,6 +55,20 @@ export async function findByMid(shopId, mid, db) {
        FROM messages m JOIN conversations c ON c.id = m.conversation_id
       WHERE c.shop_id = $1 AND m.mid = $2`,
     [shopId, mid], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function latestMessengerInbound(shopId, conversationId, pageId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT m.mid, m.created_at > now() - interval '24 hours' AS within_window
+       FROM messages m JOIN conversations c ON c.id = m.conversation_id
+      WHERE c.shop_id = $1 AND m.conversation_id = $2 AND m.messenger_page_id = $3
+        AND m.role = 'user' AND m.created_at <= now()
+      ORDER BY m.created_at DESC, m.id DESC
+      LIMIT 1`,
+    [shopId, conversationId, pageId], db,
   )
   return rows[0] ?? null
 }

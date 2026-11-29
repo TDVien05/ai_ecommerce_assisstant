@@ -11,15 +11,16 @@ If `hub.verify_token === FB_VERIFY_TOKEN` → return `200` with the value of `hu
 ### `POST /webhooks/messenger` — receive events
 - Header `X-Hub-Signature-256: sha256=<hex>`: HMAC-SHA256 of the **raw body**, keyed with `FB_APP_SECRET`. It must be verified on the raw bytes (use `express.raw()` or `express.json({ verify })` to keep the raw body); invalid signature → `403`.
 - Return `200` immediately and process asynchronously.
-- Payload: `{ object: "page", entry: [{ id: PAGE_ID, messaging: [{ sender: { id: PSID }, message: { mid, text, attachments? } }] }] }`
+- Payload: `{ object: "page", entry: [{ id: PAGE_ID, messaging: [{ sender: { id: PSID }, recipient: { id: PAGE_ID }, timestamp, message: { mid, text, attachments? } }] }] }`
 - Ignore: `message.is_echo === true`, `delivery`/`read` events, already-processed `mid`s.
+- The bot stores a draft for owner review. A new draft replaces the previous pending draft in the same conversation.
 
 ### Sending messages (outbound, Send API)
 ```
-POST https://graph.facebook.com/{GRAPH_API_VERSION}/me/messages?access_token={PAGE_ACCESS_TOKEN}
+POST https://graph.facebook.com/{GRAPH_API_VERSION}/{PAGE_ID}/messages
+Authorization: Bearer {PAGE_ACCESS_TOKEN}
 { "recipient": { "id": "<PSID>" }, "messaging_type": "RESPONSE", "message": { "text": "..." } }
 ```
-Sending a QR image: `message.attachment = { type: "image", payload: { url, is_reusable: true } }`.
 
 ## 2. SePay webhook
 
@@ -75,6 +76,8 @@ Login, registration and demo are public; `/me` requires `Authorization: Bearer <
 
 `GET /api/assistant/stream` provides a JWT-protected SSE stream with a snapshot first and heartbeats every 20 seconds. `POST /api/assistant/messages` accepts `{ conversationId, text, attachments }`, persists the message and returns `204`. Ledger write tools create proposals; they do not change the ledger until approval. `POST /api/assistant/steps/:id/answers` accepts `{ questionId, option }` and returns `204`; `POST /api/assistant/steps/:id/approve` returns `{ message }`; `POST /api/assistant/steps/:id/undo` returns `204`. The latter three never call the model. Repeated approval or undo returns `409 STEP_CONFLICT`; another shop's resources return `404`. Mỗi yêu cầu messages được chấp nhận tính một lượt theo cửa hàng, kể cả nhập sao kê; AI_DAILY_RUN_LIMIT mặc định 50 lượt/ngày theo giờ Việt Nam, vượt trả 429 AI_DAILY_LIMIT. Bộ đếm trong bộ nhớ từng tiến trình và đặt lại khi khởi động; chưa phù hợp để giới hạn chi phí bền vững trên nhiều máy chủ. Duyệt, trả lời câu hỏi và hoàn tác không tính lượt. Chế độ luật và guardrail đầy đủ đang phát triển. Upload CSV/XLSX và endpoint cảnh báo đã triển khai. See [ai-interface.md](ai-interface.md).
 
+A customer-message step is approved with `{ messageDraft: { conversationId, text } }`. The server queues exactly that message for the selected conversation of the authenticated shop. A response for this step includes `deliveryStatus`. An approval check without a body can retrieve the result or resume an approved send that has not started. Sent messages cannot be undone.
+
 ### Products
 | Method | Path | Description |
 |---|---|---|
@@ -97,13 +100,27 @@ Tệp nhập có dòng đầu là tiêu đề, nhận các cột `Tên sản ph�
 | GET | `/api/orders/:id` | `{ order: OrderDetail }` gồm hàng và giao dịch đã gắn với đơn của cửa hàng |
 | PATCH | `/api/orders/:id/status` | `{ status: "SHIPPING" \| "COMPLETED" \| "CANCELLED" }` → `{ order: Order }`; chỉ PAID → SHIPPING, SHIPPING → COMPLETED, AWAITING_PAYMENT → CANCELLED; không chuyển sang PAID |
 
-### Conversations
+### Messenger
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/conversations` | conversation list |
-| GET | `/api/conversations/:id/messages` | history |
-| POST | `/api/conversations/:id/messages` | shop owner sends a manual message |
-| PATCH | `/api/conversations/:id` | `{ ai_paused: true }`: turn the AI off for this conversation |
+| GET | `/api/shop/messenger` | Connection metadata for the authenticated shop. |
+| PUT | `/api/shop/messenger` | `{ pageId, accessToken, password }` verifies the owner password and the Page represented by the token, then stores the encrypted token. |
+| POST | `/api/shop/messenger/disconnect` | `{ password }` removes the Page and its stored token. |
+| GET | `/api/messenger/conversations` | Up to 20 recent conversations with `id`, `customerName`, `aiPaused`, `lastMessage`, `updatedAt` and `pendingDrafts`. |
+| GET | `/api/messenger/conversations/:id/messages` | Up to 20 transcript items and drafts, ordered chronologically. Pending drafts are included first when selecting the items. |
+| POST | `/api/messenger/conversations/:id/messages` | `{ content, requestId }` sends an owner-written message. Keep the same UUID across retries for the same submission. Returns `{ draft }`. |
+| PATCH | `/api/messenger/conversations/:id` | `{ aiPaused: true }` pauses the bot for this conversation |
+| POST | `/api/messenger/drafts/:id/approve` | Optional `{ content }` to edit the text before approving. Returns `{ draft }`. |
+| POST | `/api/messenger/drafts/:id/reject` | Dismisses a pending draft. Returns `{ draft }`. |
+| POST | `/api/messenger/drafts/:id/retry` | An explicit retry of a `FAILED` attempt. Each failed attempt can create one successor. Returns `{ draft }`. |
+
+Draft actions are scoped to the authenticated shop. A missing or foreign draft returns `404`. Edited text must contain 1–2,000 characters after trimming. The recipient comes from the draft's conversation. The response includes `id`, `conversationId`, `content`, `source`, `status`, `approvedBy`, `approvedAt`, `metaMessageId`, `failureReason`, `sentAt`, `createdAt`, and `updatedAt`.
+
+Connection endpoints return `{ messenger: { connected, hasToken, tokenMask, pageIdMask, lastMessageAt, canConfigure, encryptionConfigured } }` without credentials. Duplicate Page IDs return `409`, demo mutations return `403`, and saving requires `APP_ENCRYPTION_KEY`. `lastMessageAt` reflects the most recent incoming event of the connected Page.
+
+Transcript items provide `id`, `role`, `content`, `createdAt`, `source`, `status`, `failureReason`, and `canRetry`. The dashboard uses these APIs when `VITE_REAL_API` includes `conversations`. A demo shop can view its sample transcript.
+
+Approval commits before the server claims the send. Concurrent requests can return `SENDING`. Repeating approval for a delivered, rejected or failed draft returns its persisted state. `SENT` requires a Meta message ID and records the delivered text in the transcript. An explicit Meta rejection is `FAILED`. An ambiguous response or a send stuck for more than two minutes appears as `UNKNOWN`. These sends are never replayed automatically. A draft becomes `EXPIRED` when the most recent verified inbound for its Page is at least 24 hours old or unavailable. Legacy records without a verified Page and simulated messages cannot extend the window.
 
 ### Payments
 | Method | Path | Description |

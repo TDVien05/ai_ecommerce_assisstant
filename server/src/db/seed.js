@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt'
 import { pathToFileURL } from 'node:url'
 import { env } from '../config/env.js'
 import { pool, withTransaction } from './pool.js'
+import { createAlert } from '../services/alerts/alerts.service.js'
 
 /**
  * Deterministic demo dataset: one template shop ("Lan Closet") with products, customers,
@@ -9,7 +10,7 @@ import { pool, withTransaction } from './pool.js'
  * SePay transactions, one fraud case and a few todos.
  *
  * `npm run seed` is idempotent: the template is marked by its fb_page_id; subsequent runs
- * only fill missing classifications, without adding rows. Each judge session gets a copy
+ * repair the generated rows and insert missing refunds and alerts by stable keys. Each judge session gets a copy
  * (see repositories/shop/shop.repository.js + services/demo/demo.service.js).
  */
 
@@ -61,12 +62,81 @@ const STATUS_FLOW = [
 const PAID_STATES = new Set(['PAID', 'SHIPPING', 'COMPLETED', 'REFUNDED'])
 
 const dayMs = 24 * 60 * 60 * 1000
+const hourMs = 60 * 60 * 1000
+const seedOrderCode = (index) => `DH${(100000 + index * 7).toString(36).toUpperCase()}`
+const seedOrderCodes = STATUS_FLOW.map((_, index) => seedOrderCode(index))
+
+async function repairTemplate(shopId, client) {
+  // Keep the original IDs and relative order of older generated records.
+  await client.query(
+    `WITH ranked AS (
+       SELECT id, created_at, row_number() OVER (ORDER BY created_at, id) - 1 AS rank,
+              count(*) OVER () - 1 AS last_rank,
+              greatest(max(created_at) OVER () - min(created_at) OVER (), interval '0') AS span,
+              least(max(created_at) OVER (), now() - interval '1 hour') AS anchor
+       FROM orders WHERE shop_id = $1 AND payment_code = ANY($2::text[])
+     ), shifted AS (
+       SELECT id, anchor - interval '90 days' * (1 - rank::float / last_rank) - created_at AS offset_by
+       FROM ranked WHERE last_rank > 0 AND span < interval '90 days'
+     ), changed AS (
+       UPDATE orders o SET created_at = o.created_at + s.offset_by,
+         paid_at = o.paid_at + s.offset_by, expires_at = o.expires_at + s.offset_by
+       FROM shifted s WHERE o.id = s.id AND o.shop_id = $1 RETURNING o.id, o.paid_at
+     ), ledger AS (
+       UPDATE ledger_entries l SET occurred_at = o.paid_at FROM changed o
+       WHERE l.shop_id = $1 AND l.order_id = o.id AND l.dedupe_key LIKE 'seed:order:%'
+     )
+     UPDATE payment_transactions p SET transaction_date = o.paid_at FROM changed o
+     WHERE p.shop_id = $1 AND p.order_id = o.id AND p.match_status = 'MATCHED'
+       AND p.sepay_id BETWEEN 900000 AND 900059`,
+    [shopId, seedOrderCodes],
+  )
+
+  await classifyTemplateEntries(shopId, client)
+  await client.query(
+    `UPDATE ledger_entries l SET kind = 'TRANSFER'
+     FROM orders o WHERE l.shop_id = $1 AND o.shop_id = $1 AND o.id = l.order_id
+       AND o.status = 'REFUNDED' AND l.dedupe_key = 'seed:order:' || o.payment_code
+       AND l.kind IS DISTINCT FROM 'TRANSFER'`,
+    [shopId],
+  )
+  // Returned receipts are cash movements. The pair contributes to neither sales nor operating profit.
+  await client.query(
+    `INSERT INTO ledger_entries
+       (shop_id, type, category, amount, order_id, note, occurred_at, source, dedupe_key, kind, channel, manual)
+     SELECT $1, 'EXPENSE', 'OTHER', l.amount, o.id, 'Hoàn tiền đơn ' || o.payment_code,
+       least(l.occurred_at + interval '30 minutes', now()), 'order', 'seed:refund:' || o.payment_code,
+       'TRANSFER', 'BANK', false
+     FROM orders o JOIN ledger_entries l ON l.shop_id = o.shop_id AND l.order_id = o.id
+     WHERE o.shop_id = $1 AND o.status = 'REFUNDED' AND l.dedupe_key = 'seed:order:' || o.payment_code
+     ON CONFLICT (shop_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+    [shopId],
+  )
+
+  await client.query(
+    `UPDATE payment_transactions p SET code = o.payment_code, content = o.payment_code || ' chuyen tien'
+       FROM orders o WHERE p.shop_id = $1 AND o.shop_id = $1 AND p.order_id = o.id AND p.sepay_id = 950001`,
+    [shopId],
+  )
+  await client.query(
+    `UPDATE todos t SET order_id = o.id, detail = 'Kiểm tra số tiền còn thiếu của đơn ' || o.payment_code || '.'
+       FROM payment_transactions p JOIN orders o ON o.id = p.order_id AND o.shop_id = p.shop_id
+      WHERE t.shop_id = $1 AND p.shop_id = $1 AND p.sepay_id = 950001
+        AND t.title = 'Đối soát giao dịch thiếu tiền' AND t.detail LIKE '%DHUNDER01%'`,
+    [shopId],
+  )
+  await createAlert(shopId, {
+    eventKey: 'seed:wrong-receiving-account', level: 'high',
+    title: 'Giao dịch vào tài khoản nhận khác',
+    reasons: ['Số tài khoản nhận trên giao dịch khác số tài khoản của cửa hàng.'],
+  }, { client })
+}
 
 export async function seed() {
   const existing = await pool.query('SELECT id FROM shops WHERE fb_page_id = $1', [TEMPLATE_PAGE_ID])
   if (existing.rows.length) {
-    await withTransaction((client) => classifyTemplateEntries(existing.rows[0].id, client))
-    console.log('Seed skipped: template shop already exists; missing classifications updated')
+    await withTransaction((client) => repairTemplate(existing.rows[0].id, client))
+    console.log('Seed updated: existing template data checked and repaired')
     await seedDemoAccount()
     return { skipped: true, shopId: existing.rows[0].id }
   }
@@ -128,13 +198,14 @@ export async function seed() {
       }
     }
 
-    // Orders: 60 rows spread over the last 30 days, every status represented.
+    // Keep a full 90-day spread and leave time for payment and refund events.
     for (const [index, status] of STATUS_FLOW.entries()) {
-      const created = new Date(now - Math.floor(random() * 30) * dayMs - Math.floor(random() * 12) * 3600000)
+      const daysAgo = index * 90 / (STATUS_FLOW.length - 1)
+      const created = new Date(now - hourMs - daysAgo * dayMs)
       const paid = PAID_STATES.has(status)
       const paidAt = paid ? new Date(created.getTime() + Math.floor(1 + random() * 20) * 60000) : null
       const customer = customers[Math.floor(random() * customers.length)]
-      const paymentCode = `DH${(100000 + index * 7).toString(36).toUpperCase()}`
+      const paymentCode = seedOrderCode(index)
       const lineCount = 1 + Math.floor(random() * 3)
       const items = []
       let subtotal = 0
@@ -185,7 +256,7 @@ export async function seed() {
     }
 
     // Fixed costs so some days run negative: inventory, ads, shipping, rent.
-    for (let day = 0; day < 30; day += 1) {
+    for (let day = 0; day <= 90; day += 1) {
       const occurredAt = new Date(now - day * dayMs)
       if (day % 7 === 0) {
         await client.query(
@@ -228,8 +299,7 @@ export async function seed() {
     }
     await client.query(
       `INSERT INTO todos (shop_id, title, detail, due_at)
-       VALUES ($1, 'Đối soát giao dịch thiếu tiền', 'Khách chuyển thiếu 50.000đ cho đơn DHUNDER01.', $2),
-              ($1, 'Xác nhận đơn chuyển khoản lạ', 'Có giao dịch không kèm mã đơn, cần gán tay.', $2)`,
+       VALUES ($1, 'Xác nhận đơn chuyển khoản lạ', 'Có giao dịch không kèm mã đơn, cần gán tay.', $2)`,
       [shopId, new Date(now + dayMs)],
     )
     await client.query(
@@ -249,8 +319,13 @@ export async function seed() {
         `INSERT INTO payment_transactions (shop_id, sepay_id, gateway, account_number, code, content,
                                            reference_code, transfer_type, transfer_amount, transaction_date,
                                            order_id, match_status, raw)
-         VALUES ($1, 950001, 'MB', '1017588888', 'DHUNDER01', 'DHUNDER01 chuyen tien', 'FT950001', 'in', $2, now(), $3, 'UNDERPAID', '{}'::jsonb)`,
-        [shopId, Math.max(10000, target.total - 50000), target.id],
+         VALUES ($1, 950001, 'MB', '1017588888', $4, $4 || ' chuyen tien', 'FT950001', 'in', $2, now(), $3, 'UNDERPAID', '{}'::jsonb)`,
+        [shopId, Math.max(10000, target.total - 50000), target.id, target.payment_code],
+      )
+      await client.query(
+        `INSERT INTO todos (shop_id, title, detail, due_at, order_id)
+         VALUES ($1, 'Đối soát giao dịch thiếu tiền', $2, $3, $4)`,
+        [shopId, `Kiểm tra số tiền còn thiếu của đơn ${target.payment_code}.`, new Date(now + dayMs), target.id],
       )
     }
     await client.query(
@@ -276,7 +351,7 @@ export async function seed() {
       [shopId],
     )
 
-    await classifyTemplateEntries(shopId,client)
+    await repairTemplate(shopId, client)
     return shopId
   })
 

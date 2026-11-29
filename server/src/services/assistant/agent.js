@@ -15,6 +15,7 @@ import { classifyByRules, RULE_MODE_HELP } from './fallback.js'
 import { formatTime } from './view.js'
 import { appError } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
+import { businessReportBlocks } from './businessOverview.js'
 
 const channel = 'owner'
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -33,7 +34,11 @@ function classificationNotice(count) {
 }
 
 function resultBlocks(results) {
-  return results.flatMap(({ name, data }) => {
+  const reports = results.filter(({ name }) => name === 'get_report')
+  const report = reports.find(({ data }) => data.previous) ?? reports[0]
+  return results.flatMap((result) => {
+    const { name, data } = result
+    if (report && (name === 'get_summary' || name === 'get_activity' || (name === 'get_report' && result !== report))) return []
     if(name==='statement') {
       if(data.action==='history') {
         const columns=[{key:'name',label:'Tệp',kind:'text'},{key:'fileId',label:'Mã tệp',kind:'text'},{key:'stepId',label:'Mã lần nhập',kind:'text'},{key:'state',label:'Trạng thái',kind:'text'},{key:'created',label:'Thời điểm',kind:'date'}]
@@ -46,21 +51,7 @@ function resultBlocks(results) {
       return [...data.warnings.map((warning)=>({type:'text',text:warning})),{type:'dataTable',columns:data.columns,rows:data.rows,source:data.source,updatedAt:formatTime(new Date()),how:data.how}]
     }
     if (name === 'open_page') return [{type:'pageLink',page:data.page,label:data.label,filters:data.filters}]
-    if (name === 'get_report') {
-      const blocks=[]
-      for(const [label,report] of [['Kỳ đã chọn',data.current],['Kỳ so sánh',data.previous]]) {
-        if(!report)continue
-        if(!report.totalCount) {blocks.push({type:'text',text:`${label}: chưa có dữ liệu thu chi.`});continue}
-        if(!report.classifiedCount) blocks.push({type:'text',text:`${label}: chưa có khoản doanh thu hoặc chi phí kinh doanh được phân loại.`})
-        const showDate=(value)=>new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value))
-        const updatedAt=formatTime(new Date(report.updatedAt)),source=`${label} (${showDate(report.from)} đến trước ${showDate(report.to)}) · sổ thu chi và đơn hàng`
-        blocks.push({type:'resultCard',metrics:[{label:'Doanh thu đã phân loại',value:report.revenue},{label:'Chi phí đã phân loại',value:report.expenses},...(report.netProfit===null?[]:[{label:'Lãi tạm tính',value:report.netProfit}])],source,updatedAt,how:[{label:'Doanh thu đã phân loại',value:report.revenue},...(report.cost===null?[]:[{label:'Trừ giá vốn',value:report.cost}]),{label:'Trừ chi phí đã phân loại',value:report.expenses},...(report.netProfit===null?[]:[{label:'Lãi tạm tính',value:report.netProfit,total:true}])]})
-        blocks.push({type:'resultCard',metrics:[{label:'Tiền vào',value:report.cashIn},{label:'Tiền ra',value:report.cashOut}],source:`${label} · sổ thu chi, gồm cả khoản cá nhân`,updatedAt,how:[{label:'Tổng khoản thu',value:report.cashIn},{label:'Tổng khoản chi',value:report.cashOut}]})
-        if(report.unknownCount || report.missingCostCount) blocks.push({type:'text',text:`${label}: báo cáo từng phần; ${report.unknownCount} khoản chưa phân loại hoặc phân loại không hợp lệ, ${report.missingCostCount} khoản doanh thu thiếu giá vốn hoặc cần xác minh giá vốn bằng 0. Chưa đủ dữ liệu để tính lãi.${report.unknownCount?' Khi AI hoạt động, bạn có thể yêu cầu mình chuẩn bị đề xuất phân loại; thay đổi chỉ thực hiện sau khi bạn duyệt.':''}`})
-      }
-      if(data.difference && data.current.totalCount && data.previous.totalCount) blocks.push({type:'resultCard',metrics:[{label:'Chênh lệch doanh thu',value:data.difference.revenue},{label:'Chênh lệch chi phí',value:data.difference.expenses},...(data.difference.netProfit===null?[]:[{label:'Chênh lệch lãi',value:data.difference.netProfit}])],source:'Kỳ đã chọn trừ kỳ so sánh · sổ thu chi và đơn hàng',updatedAt:formatTime(new Date()),how:[{label:'Doanh thu kỳ đã chọn',value:data.current.revenue},{label:'Trừ doanh thu kỳ so sánh',value:data.previous.revenue},{label:'Chênh lệch doanh thu',value:data.difference.revenue,total:true},{label:'Chi phí kỳ đã chọn',value:data.current.expenses},{label:'Trừ chi phí kỳ so sánh',value:data.previous.expenses},{label:'Chênh lệch chi phí',value:data.difference.expenses,total:true},...(data.difference.netProfit===null?[]:[{label:'Lãi kỳ đã chọn',value:data.current.netProfit},{label:'Trừ lãi kỳ so sánh',value:data.previous.netProfit},{label:'Chênh lệch lãi',value:data.difference.netProfit,total:true}])]})
-      return blocks
-    }
+    if (name === 'get_report') return businessReportBlocks(data)
     if (name === 'ledger_book') {
       if(data.action==='preview')return [{type:'ledgerExport',code:data.code,name:data.name,from:data.from,to:data.to,warnings:data.warnings}]
       if(data.action==='list'||data.action==='suggest')return [{type:'text',text:`${data.action==='suggest'?'Bạn có thể xem trước S1a-HKD và tham khảo các mẫu dưới đây; hãy đối chiếu với cơ quan thuế.':'Các mẫu sổ:'}\n${data.items.map((item)=>`${item.code} · ${item.name}`).join('\n')}`},{type:'pageLink',page:'ledger',label:'Mở trang Mẫu sổ',filters:{tab:'templates'}}]
@@ -80,7 +71,7 @@ function resultBlocks(results) {
       if (!data.totalCount) return [{ type: 'text', text: emptyMessage(data) }]
       if (!data.classifiedCount) return [{ type: 'text', text: data.unknownCount ? `${emptyMessage(data,true,false)} ${classificationNotice(data.unknownCount).text}` : emptyMessage(data, true) }]
       const source = data.unknownCount ? 'Sổ thu chi; có khoản chưa phân loại, chưa tính vào doanh thu và chi phí' : 'Sổ thu chi; chỉ tính khoản đã phân loại'
-      return [{ type: 'resultCard', metrics: [{ label: 'Doanh thu kinh doanh', value: data.revenue }, { label: 'Chi phí đã phân loại', value: data.expenses }, { label: 'Thu trừ chi đã phân loại', value: data.difference }], source, updatedAt: formatTime(new Date()), how: [{ label: 'Doanh thu kinh doanh; không tính khoản chưa phân loại', value: data.revenue }, { label: 'Trừ chi phí đã phân loại', value: data.expenses }, { label: 'Chênh lệch; chưa đủ căn cứ kết luận lợi nhuận', value: data.difference, total: true }] }, ...(data.unknownCount ? [classificationNotice(data.unknownCount)] : [])]
+      return [{ type: 'resultCard', metrics: [{ label: 'Doanh thu kinh doanh', value: data.revenue }, { label: 'Chi phí đã phân loại', value: data.expenses }, { label: 'Còn lại sau khi trừ chi (chưa tính giá vốn, chưa phải lãi)', value: data.difference }], source, updatedAt: formatTime(new Date()), how: [{ label: 'Doanh thu kinh doanh, chưa tính khoản chưa phân loại', value: data.revenue }, { label: 'Trừ chi phí đã phân loại', value: data.expenses }, { label: 'Còn lại sau khi trừ chi (chưa tính giá vốn, chưa phải lãi)', value: data.difference, total: true }] }, ...(data.unknownCount ? [classificationNotice(data.unknownCount)] : [])]
     }
     if (name === 'list_orders' || name === 'get_order') {
       const items = name === 'get_order' ? [data] : data.items
@@ -172,7 +163,8 @@ export async function runAgent({ text, history, ctx, signal }) {
     // Numeric answers must come from server-generated blocks, not model prose.
     const unsafeNumbers = /\d|(?:không|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười|trăm|nghìn|ngàn|triệu|tỷ)\s+(?:đồng|nghìn|ngàn|triệu|tỷ)/i
     const hasCard = summary.some((block) => block.type === 'resultCard')
-    const prose = actions.length ? 'Mình đã chuẩn bị đề xuất; bạn kiểm tra trước khi duyệt.' : hasCard ? 'Đây là kết quả từ dữ liệu cửa hàng.' : summary.length ? '' : (response.text && !unsafeNumbers.test(response.text) ? response.text : 'Mình có thể tra thu chi, xem đơn và chuẩn bị mẫu sổ. Bạn thử hỏi: “Hôm nay có bao nhiêu giao dịch?”, “Chi hôm nay gồm những gì?” hoặc “Xuất mẫu sổ tháng này”.')
+    const hasReport = results.some(({ name }) => name === 'get_report')
+    const prose = actions.length ? 'Mình đã chuẩn bị đề xuất; bạn kiểm tra trước khi duyệt.' : hasReport ? '' : hasCard ? 'Đây là kết quả từ dữ liệu cửa hàng.' : summary.length ? '' : (response.text && !unsafeNumbers.test(response.text) ? response.text : 'Mình có thể tra thu chi, xem đơn và chuẩn bị mẫu sổ. Bạn thử hỏi: “Hôm nay có bao nhiêu giao dịch?”, “Chi hôm nay gồm những gì?” hoặc “Xuất mẫu sổ tháng này”.')
     const output = await checkOutput({ text: prose, channel, ctx })
     return [...(output.text ? [{ type: 'text', text: output.text }] : []), ...summary]
   } catch (error) {

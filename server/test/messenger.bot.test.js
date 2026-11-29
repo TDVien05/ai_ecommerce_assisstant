@@ -3,12 +3,13 @@
 process.env.NODE_ENV = 'test'
 process.env.LOG_LEVEL = 'fatal'
 process.env.JWT_SECRET = 'test-secret-only'
-process.env.FB_PAGE_ACCESS_TOKEN = 'env-page-token'
+process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.AI_MOCK = 'true'
 process.env.AI_DAILY_RUN_LIMIT = '50'
 
 import { test, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 
 const { createShop, dropShops, dbAvailable, pool } = await import('../test-support/db.js')
 const bot = await import('../src/services/messenger/bot.service.js')
@@ -18,6 +19,7 @@ const customerRepo = await import('../src/repositories/messenger/customer.reposi
 const conversationRepo = await import('../src/repositories/messenger/conversation.repository.js')
 const messageRepo = await import('../src/repositories/messenger/message.repository.js')
 const { setMockReplies } = await import('../src/services/ai/mock.js')
+const { encryptSecret } = await import('../src/lib/secrets.js')
 
 after(async () => { await pool.end() })
 
@@ -35,15 +37,20 @@ function mockSend() {
 beforeEach(() => setMockReplies([]))
 
 async function makeShop() {
-  return createShop(`bot-${Date.now()}-${Math.random()}`)
+  return createShop(`bot-${Date.now()}-${Math.random()}`, {
+    fb_page_id: randomUUID(), fb_page_token: encryptSecret(randomUUID()),
+  })
 }
 
 /** A customer + conversation + one stored inbound message, as the webhook would leave things. */
-async function seedConversation(shopId, psid, text = 'Áo này còn size M không?') {
+async function seedConversation(shop, psid, text = 'Áo này còn size M không?') {
+  const shopId = shop.id
   const customer = await customerRepo.upsertByPsid(shopId, { psid })
   const conversation = await conversationRepo.ensureForCustomer(shopId, customer.id)
   const mid = `m-in-${Date.now()}-${Math.random()}`
-  await messageRepo.create(shopId, { conversationId: conversation.id, mid, role: 'user', content: text })
+  await messageRepo.createAt(shopId, {
+    conversationId: conversation.id, mid, role: 'user', content: text, messengerPageId: shop.fb_page_id,
+  })
   return { conversation, mid }
 }
 
@@ -57,25 +64,25 @@ async function messagesOf(shopId) {
   return rows
 }
 
-test('bot trả lời: gửi đúng 1 tin và lưu role assistant', async (t) => {
+test('bot chỉ lưu một bản nháp và chưa ghi vào hội thoại', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   const psid = `psid-${Date.now()}`
   const send = mockSend()
   try {
-    const { conversation, mid } = await seedConversation(shop.id, psid)
+    const { conversation, mid } = await seedConversation(shop, psid)
 
     const result = await bot.answerCustomer({
       shopId: shop.id, psid, conversationId: conversation.id, inboundMid: mid,
     })
 
-    assert.equal(result.replied, true)
-    assert.equal(send.calls.length, 1, 'chỉ một tin gửi đi')
-    assert.match(send.calls[0].body.message.text, /AI giả lập/)
+    assert.equal(result.drafted, true)
+    assert.equal(result.draft.status, 'DRAFT')
+    assert.match(result.draft.content, /AI giả lập/)
+    assert.equal(send.calls.length, 0)
 
     const list = await messagesOf(shop.id)
-    assert.deepEqual(list.map((row) => row.role), ['user', 'assistant'])
-    assert.match(list[1].content, /AI giả lập/)
+    assert.deepEqual(list.map((row) => row.role), ['user'])
   } finally {
     send.restore()
     await dropShops(shop.id)
@@ -114,13 +121,13 @@ test('lịch sử: bỏ dòng rỗng và dòng role tool', () => {
   assert.match(messages[1].content, /Còn hàng không/)
 })
 
-test('AI lỗi: gửi câu xin lỗi thay vì im lặng, và hoàn lượt', async (t) => {
+test('AI lỗi: tạo nháp dự phòng và hoàn lượt', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   const psid = `psid-${Date.now()}`
   const send = mockSend()
   try {
-    const { conversation, mid } = await seedConversation(shop.id, psid)
+    const { conversation, mid } = await seedConversation(shop, psid)
     const reservation = await gate.checkBotReply(shop.id, psid)
     assert.equal(reservation.reply, true)
 
@@ -131,9 +138,9 @@ test('AI lỗi: gửi câu xin lỗi thay vì im lặng, và hoàn lượt', asy
       runAi: async () => { throw new Error('provider down') },
     })
 
-    assert.equal(result.replied, true, 'khách vẫn phải nhận được phản hồi')
-    assert.equal(result.text, bot.FALLBACK_REPLY)
-    assert.equal(send.calls.length, 1, 'câu xin lỗi vẫn được gửi đi')
+    assert.equal(result.drafted, true)
+    assert.equal(result.draft.content, bot.FALLBACK_REPLY)
+    assert.equal(send.calls.length, 0)
 
     // The reservation was refunded, so the quota did not shrink.
     const again = await gate.checkBotReply(shop.id, psid)
@@ -145,21 +152,21 @@ test('AI lỗi: gửi câu xin lỗi thay vì im lặng, và hoàn lượt', asy
   }
 })
 
-test('chống trùng: cùng mid gọi hai lần thì chỉ gửi một tin', async (t) => {
+test('chống trùng: cùng mid gọi hai lần thì chỉ có một nháp', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   const psid = `psid-${Date.now()}`
   const send = mockSend()
   try {
-    const { conversation, mid } = await seedConversation(shop.id, psid)
+    const { conversation, mid } = await seedConversation(shop, psid)
 
     const first = await bot.answerCustomer({ shopId: shop.id, psid, conversationId: conversation.id, inboundMid: mid })
     const second = await bot.answerCustomer({ shopId: shop.id, psid, conversationId: conversation.id, inboundMid: mid })
 
-    assert.equal(first.replied, true)
-    assert.equal(second.replied, false)
+    assert.equal(first.drafted, true)
+    assert.equal(second.drafted, false)
     assert.equal(second.reason, 'duplicate')
-    assert.equal(send.calls.length, 1, 'không gửi tin thứ hai')
+    assert.equal(send.calls.length, 0)
   } finally {
     send.restore()
     await dropShops(shop.id)
@@ -172,7 +179,7 @@ test('thiếu token gửi: bỏ qua TRƯỚC khi gọi AI, không tốn lượt'
   const psid = `psid-${Date.now()}`
   const apiCalls = []
   try {
-    const { conversation, mid } = await seedConversation(shop.id, psid)
+    const { conversation, mid } = await seedConversation(shop, psid)
 
     const result = await bot.answerCustomer({
       shopId: shop.id, psid, conversationId: conversation.id, inboundMid: mid,
@@ -185,7 +192,7 @@ test('thiếu token gửi: bỏ qua TRƯỚC khi gọi AI, không tốn lượt'
       runAi: async () => { apiCalls.push('ai'); return { text: 'không được gọi' } },
     })
 
-    assert.equal(result.replied, false)
+    assert.equal(result.drafted, false)
     assert.equal(result.reason, 'cannot_send')
     assert.deepEqual(apiCalls, [], 'không được gọi AI khi không gửi được')
   } finally {
@@ -193,7 +200,7 @@ test('thiếu token gửi: bỏ qua TRƯỚC khi gọi AI, không tốn lượt'
   }
 })
 
-test('qua handler: khách nhắn thì bot trả lời và cả hai tin đều trong DB', async (t) => {
+test('qua handler: khách nhắn thì bot lưu nháp để chủ shop duyệt', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   const psid = `psid-${Date.now()}`
@@ -203,20 +210,21 @@ test('qua handler: khách nhắn thì bot trả lời và cả hai tin đều tr
     const payload = {
       object: 'page',
       entry: [{
-        id: 'page-x',
+        id: shop.fb_page_id,
         time: Date.now(),
-        messaging: [{ sender: { id: psid }, recipient: { id: 'page-x' }, timestamp: Date.now(), message: { mid, text: 'Shop ơi còn hàng không' } }],
+        messaging: [{ sender: { id: psid }, recipient: { id: shop.fb_page_id }, timestamp: Date.now(), message: { mid, text: 'Shop ơi còn hàng không' } }],
       }],
     }
 
-    const result = await messenger.handleMessengerEvent({ eventId: 1, shopId: shop.id, externalId: mid, payload })
+    const result = await messenger.handleMessengerEvent({ eventId: 1, shopId: shop.id, externalId: mid, provider: 'messenger', payload })
 
     assert.equal(result.gate.reply, true)
-    assert.equal(result.reply.replied, true)
-    assert.equal(send.calls.length, 1)
+    assert.equal(result.reply.drafted, true)
+    assert.equal(result.reply.draft.status, 'DRAFT')
+    assert.equal(send.calls.length, 0)
 
     const list = await messagesOf(shop.id)
-    assert.deepEqual(list.map((row) => row.role), ['user', 'assistant'])
+    assert.deepEqual(list.map((row) => row.role), ['user'])
   } finally {
     send.restore()
     await dropShops(shop.id)
@@ -236,12 +244,12 @@ test('qua handler: bot bị tắt thì KHÔNG gọi AI, KHÔNG gửi tin', async
     const payload = {
       object: 'page',
       entry: [{
-        id: 'page-x', time: Date.now(),
-        messaging: [{ sender: { id: psid }, recipient: { id: 'page-x' }, timestamp: Date.now(), message: { mid, text: 'Alo shop' } }],
+        id: shop.fb_page_id, time: Date.now(),
+        messaging: [{ sender: { id: psid }, recipient: { id: shop.fb_page_id }, timestamp: Date.now(), message: { mid, text: 'Alo shop' } }],
       }],
     }
 
-    const result = await messenger.handleMessengerEvent({ eventId: 2, shopId: shop.id, externalId: mid, payload })
+    const result = await messenger.handleMessengerEvent({ eventId: 2, shopId: shop.id, externalId: mid, provider: 'messenger', payload })
 
     assert.equal(result.gate.reply, false)
     assert.equal(result.gate.reason, 'ai_paused')
@@ -250,6 +258,8 @@ test('qua handler: bot bị tắt thì KHÔNG gọi AI, KHÔNG gửi tin', async
 
     const list = await messagesOf(shop.id)
     assert.deepEqual(list.map((row) => row.role), ['user'], 'chỉ có tin của khách')
+    const { rowCount } = await pool.query('SELECT id FROM messenger_outbox WHERE shop_id = $1', [shop.id])
+    assert.equal(rowCount, 0)
   } finally {
     send.restore()
     await dropShops(shop.id)
@@ -262,12 +272,12 @@ test('AI trả lời rỗng: không gửi bong bóng trống', async (t) => {
   const psid = `psid-${Date.now()}`
   const send = mockSend()
   try {
-    const { conversation, mid } = await seedConversation(shop.id, psid)
+    const { conversation, mid } = await seedConversation(shop, psid)
     setMockReplies([{ content: '   ' }])
 
     const result = await bot.answerCustomer({ shopId: shop.id, psid, conversationId: conversation.id, inboundMid: mid })
 
-    assert.equal(result.replied, false)
+    assert.equal(result.drafted, false)
     assert.equal(result.reason, 'empty_reply')
     assert.equal(send.calls.length, 0)
   } finally {

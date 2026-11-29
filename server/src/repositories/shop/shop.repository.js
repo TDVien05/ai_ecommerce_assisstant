@@ -61,11 +61,40 @@ export async function countWithWebhookSecret(db) {
   return rows[0].n
 }
 
-/** Raw row including fb_page_token; only for services that need to call the Send API. */
+/** Stored Messenger credentials. Keep this row on the server. */
 export async function findByIdWithToken(shopId, db) {
   requireShopId(shopId)
-  const { rows } = await query('SELECT * FROM shops WHERE id = $1', [shopId], db)
+  const { rows } = await query('SELECT id, fb_page_id, fb_page_token, is_demo FROM shops WHERE id = $1', [shopId], db)
   return rows[0] ?? null
+}
+
+export async function saveMessengerConnection(shopId, { pageId, encryptedToken, previous }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE shops SET fb_page_id = $2, fb_page_token = $3
+      WHERE id = $1 AND NOT is_demo AND fb_page_id IS DISTINCT FROM $4
+        AND fb_page_id IS NOT DISTINCT FROM $5 AND fb_page_token IS NOT DISTINCT FROM $6
+      RETURNING id, fb_page_id, fb_page_token, is_demo`,
+    [shopId, pageId, encryptedToken, TEMPLATE_PAGE_ID, previous.fb_page_id, previous.fb_page_token], db,
+  )
+  return rows[0] ?? null
+}
+
+/** On startup, upgrade plaintext legacy tokens without overwriting concurrent settings changes. */
+export async function listLegacyPageTokens(db) {
+  const { rows } = await query(
+    "SELECT id, fb_page_token FROM shops WHERE fb_page_token IS NOT NULL AND fb_page_token !~ '^v[0-9]+:'",
+    [], db,
+  )
+  return rows
+}
+
+export async function replaceLegacyPageToken(shopId, previous, encrypted, db) {
+  requireShopId(shopId)
+  await query(
+    'UPDATE shops SET fb_page_token = $3 WHERE id = $1 AND fb_page_token = $2',
+    [shopId, previous, encrypted], db,
+  )
 }
 
 /** Messenger webhooks only carry the Page id; demo shops share the template's Page id. */
@@ -94,7 +123,7 @@ export async function findByBankAccount(accountNumber, db) {
 
 export async function updateSettings(shopId, patch, db) {
   requireShopId(shopId)
-  const allowed = ['name', 'fb_page_id', 'fb_page_token', 'bank_code', 'bank_account_number', 'bank_account_name']
+  const allowed = ['name', 'bank_code', 'bank_account_number', 'bank_account_name']
   const entries = Object.entries(patch).filter(([key, value]) => allowed.includes(key) && value !== undefined)
   if (!entries.length) return findById(shopId, db)
   const sets = entries.map(([key], i) => `${key} = $${i + 2}`)

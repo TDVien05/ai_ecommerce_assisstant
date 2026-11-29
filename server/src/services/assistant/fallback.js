@@ -44,6 +44,12 @@ export function parsePeriod(text, now = new Date()) {
   if (has(text, 'thang truoc|thang roi')) return range(utcDay(y, m - 1, 1), utcDay(y, m, 1))
   if (has(text, 'nam nay')) return range(utcDay(y, 1, 1), utcDay(y + 1, 1, 1))
   if (has(text, 'nam truoc|nam ngoai|nam roi')) return range(utcDay(y - 1, 1, 1), utcDay(y, 1, 1))
+  const month = /(?:^| )thang (0?[1-9]|1[0-2])(?: (?:nam )?(\d{4}))?(?= |$)/.exec(text)
+  if (month) {
+    const selectedYear = month[2] ? Number(month[2]) : y
+    const selectedMonth = Number(month[1])
+    return range(utcDay(selectedYear, selectedMonth, 1), utcDay(selectedYear, selectedMonth + 1, 1))
+  }
   return range(utcDay(y, m, 1), utcDay(y, m + 1, 1))
 }
 
@@ -92,10 +98,22 @@ export function classifyByRules(text, now = new Date()) {
   }
 
   const period = parsePeriod(value, now)
+  const cashflow = has(value, 'dong tien|tien vao tien ra')
+  const comparison = /(?:^| )so sanh (.+?) (?:so voi|voi) (.+)$/.exec(value)
+  const overview = mentionsProfit(raw, value) || has(value, 'loi nhuan|tinh hinh kinh doanh|kinh doanh the nao|tong quan kinh doanh|bao cao kinh doanh|tong ket')
+  if (cashflow || overview || (comparison && has(value, 'doanh thu|chi phi'))) {
+    const selected = comparison ? parsePeriod(comparison[1], now) : period
+    const previous = comparison ? parsePeriod(comparison[2], now) : null
+    return { tool: 'get_report', input: {
+      ...selected,
+      ...(previous ? { compareFrom: previous.from, compareTo: previous.to } : {}),
+      ...(cashflow ? { view: 'cashflow' } : {}),
+    } }
+  }
   if (has(value, 'khoan chi|tien chi|chi tieu|cac khoan chi|da chi')) return { tool: 'list_ledger', input: { ...period, type: 'EXPENSE' } }
   if (has(value, 'khoan thu|tien thu|cac khoan thu|da thu')) return { tool: 'list_ledger', input: { ...period, type: 'INCOME' } }
   if (has(value, 'so thu chi|so sach|xem so|liet ke|danh sach|chi tiet|giao dich')) return { tool: 'list_ledger', input: period }
-  if (mentionsProfit(raw, value) || has(value, 'loi nhuan|doanh thu|doanh so|tong ket|bao cao|thu chi|chi phi|tong thu|tong chi|kinh doanh|ban duoc')) return { tool: 'get_summary', input: period }
+  if (has(value, 'doanh thu|doanh so|bao cao|thu chi|chi phi|tong thu|tong chi|kinh doanh|ban duoc')) return { tool: 'get_summary', input: period }
   return null
 }
 

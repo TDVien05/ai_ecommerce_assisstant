@@ -3,6 +3,7 @@ import * as customerRepo from '../../repositories/messenger/customer.repository.
 import * as conversationRepo from '../../repositories/messenger/conversation.repository.js'
 import * as messageRepo from '../../repositories/messenger/message.repository.js'
 import * as graph from './graph.client.js'
+import { connectedPage } from './connection.service.js'
 import { appError } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
 
@@ -50,7 +51,8 @@ export async function backfillShop(shopId, options = {}) {
   const pageId = options.pageId ?? shop.fb_page_id
   if (!pageId) throw appError('BAD_REQUEST', 'Cửa hàng chưa gắn Page Facebook (fb_page_id).')
 
-  const token = options.token ?? shop.fb_page_token ?? undefined
+  const connection = connectedPage(shop)
+  const token = options.token ?? (connection?.pageId === pageId ? connection.token : undefined)
   if (!token && !graph.hasToken()) {
     throw appError('NOT_CONFIGURED', 'Thiếu Page access token để đọc lịch sử Messenger.')
   }
@@ -97,12 +99,16 @@ export async function backfillShop(shopId, options = {}) {
           continue
         }
 
+        const createdAt = parseMetaDate(message.created_time)
+        const messengerPageId = createdAt && String(message.from?.id) === String(participant.id)
+          && String(pageId) === String(shop.fb_page_id) ? String(pageId) : null
         const saved = await messageRepo.createAt(shopId, {
           conversationId: dbConversation.id,
           mid: message.id,
           role: roleOf(message.from?.id, pageId),
           content: text,
-          createdAt: parseMetaDate(message.created_time),
+          createdAt,
+          messengerPageId,
         })
         if (saved) stats.saved += 1
         else stats.skipped += 1
@@ -111,7 +117,7 @@ export async function backfillShop(shopId, options = {}) {
         if (/deleted|does not exist/i.test(error?.message ?? '')) stats.expired += 1
         else {
           stats.failed += 1
-          logger.warn({ err: error, messageId: entry.id }, 'could not backfill a message')
+          logger.warn({ code: error.code, messageId: entry.id }, 'could not backfill a message')
         }
       }
     }
