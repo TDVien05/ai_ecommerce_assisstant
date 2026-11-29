@@ -33,7 +33,7 @@ export function ExpenseDialog({ onClose, onChanged }: { onClose: () => void; onC
     } catch (err) { setError(err instanceof Error ? err.message : 'Không ghi được. Bạn thử lại nhé.'); setSaving(false) }
   }
   const inputClass = 'h-9 w-full rounded-sm border border-input bg-background px-3 text-foreground focus-visible:ring-2 focus-visible:ring-ring'
-  return <Dialog open onOpenChange={(open) => !open && onClose()}><DialogContent showCloseButton={false} className="max-h-[85dvh] overflow-y-auto rounded-none shadow-overlay sm:max-w-md"><DialogHeader><DialogTitle>Ghi khoản thu chi</DialogTitle></DialogHeader>
+  return <Dialog open onOpenChange={(open) => !open && onClose()}><DialogContent showCloseButton={false} className="app-surface max-h-[85dvh] overflow-y-auto rounded-card shadow-overlay sm:max-w-md"><DialogHeader><DialogTitle>Ghi khoản thu chi</DialogTitle></DialogHeader>
     <form onSubmit={submit} className="flex flex-col gap-4">
       <label className="flex flex-col gap-2">Loại<select className={inputClass} value={type} onChange={(event) => { const next = event.target.value as LedgerType; setType(next); setKind(next === 'INCOME' ? 'BUSINESS_REVENUE' : 'EXPENSE'); setCategory(categories[next][0]) }}><option value="INCOME">Thu</option><option value="EXPENSE">Chi</option></select></label>
       <label className="flex flex-col gap-2">Phân loại<select className={inputClass} value={kind} onChange={(event) => setKind(event.target.value as LedgerKind)}>{type === 'INCOME' ? <option value="BUSINESS_REVENUE">Doanh thu kinh doanh</option> : <option value="EXPENSE">Chi phí kinh doanh</option>}<option value="PERSONAL">Tiền cá nhân</option></select></label>

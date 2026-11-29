@@ -9,10 +9,14 @@
 3. Dựng từ component trong `@/components/flowy` trước, rồi component shadcn trong `@/components/ui`. Chỉ tự viết component mới khi hai nơi đó không có, và viết bằng token của hệ thống.
 4. Trước khi báo xong: chạy `npm run build` và `npm run lint` trong `client/`, rồi mở màn hình ở cả theme sáng và tối.
 
+## Giao diện ứng dụng (từ 29/11/2026)
+
+Theo yêu cầu và ảnh mẫu của người dùng, khung ứng dụng (`AppShell`), trang chức năng, Cài đặt và hộp thoại của chúng dùng thẻ bo góc, bóng nhẹ, nền nhuộm xanh và nút chính màu xanh. Đọc README mục "Giao diện ứng dụng" trước. Ở phạm vi đó, các quy tắc dưới đây về trắng đen, bo góc 2px và không bóng được thay bằng mục này. Tin nhắn và khối AI trong chat giữ quy tắc cũ; ô chat theo kiểu mới. Chỉ màn chat có ô chat. Đổi kiểu không được thêm hay bớt tính năng của trang. Gradient và mascot vẫn bị cấm.
+
 ## Bắt buộc
 
-- Màu chỉ lấy từ token Tailwind của theme (`bg-background`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`, `text-risk-low|mid|high`, `bg-risk-*-soft`, ...). Giao diện là trắng đen.
-- Màu chỉ được dùng cho: mức rủi ro (Thấp, Trung bình, Cao), trạng thái đơn, tiền tăng giảm, và cảnh báo. Không có màu thương hiệu, không dùng màu hồng của MoMo.
+- Màu chỉ lấy từ token Tailwind của theme (`bg-background`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`, `text-risk-low|mid|high`, `bg-risk-*-soft`, ...). Giao diện là trắng đen (ngoại lệ: trang công khai (`/`, `/login`, `/register`, `/terms`) dùng token `brand-*`, xem README mục "Màu").
+- Màu chỉ được dùng cho: mức rủi ro (Thấp, Trung bình, Cao), trạng thái đơn, tiền tăng giảm, và cảnh báo. Ngoài trang công khai không có màu thương hiệu; không dùng màu hồng của MoMo.
 - Bo góc: khung, thẻ, khối AI, bảng, dialog dùng `rounded-none`; nút, ô nhập, chip, huy hiệu dùng `rounded-sm` (2px). Không dùng `rounded-xl`, `rounded-full` (trừ vòng xoay đang chạy).
 - Tách khối bằng viền `border`, không bằng bóng. `shadow-overlay` chỉ cho dropdown, popover, dialog, toast.
 - Chữ Geist. Số tiền dùng `<Money />` (tabular-nums, `Intl.NumberFormat('vi-VN')`, số âm dùng "−"). Tiền là số nguyên VND.
@@ -22,7 +26,7 @@
 - Mức rủi ro luôn có chữ (`RiskBadge`), không chỉ là màu hay chấm.
 - Icon lucide-react 16px, nét 1.75. Không emoji trang trí, không mascot.
 - Văn bản giao diện tiếng Việt, AI xưng "mình", gọi người dùng "bạn", câu ngắn, không dấu chấm than, không "Thành công!". Nút là động từ cụ thể, không "OK" hay "Xác nhận" trơn.
-- Hỗ trợ `prefers-reduced-motion` (đã có sẵn trong theme và component); đừng thêm animation mới ngoài trạng thái "AI đang làm".
+- Hỗ trợ `prefers-reduced-motion` (đã có sẵn trong theme và component); đừng thêm animation mới ngoài trạng thái "AI đang làm". Ngoại lệ duy nhất cho trang công khai: `useSmoothScroll`, `RevealText` và `RevealBlock` (xem [README.md](./README.md), mục "Trạng thái và chuyển động").
 - Focus bàn phím phải thấy rõ; không bỏ outline.
 
 ## Cấm

@@ -36,6 +36,7 @@ Read `AGENTS.md`, `README.md` and relevant `docs/` before writing code. When the
 - Prefer existing shadcn components (`npx shadcn@latest add <name>`) over writing your own.
 - Call the API through a single client, `src/lib/api.ts`.
 - Money formatting: `new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })`.
+- UI/UX style changes (Claude): don't take screenshots or run browser captures or audits unless the user asks. Run the build and tests; when both pass, just reply "I'm done". If either fails, say what failed. This replaces the visual and light/dark checks in `AGENTS.md` and `docs/design-system/AGENTS.md` for these changes.
 
 ## Git
 - Conventional commits: `feat:`, `fix:`, `chore:`, `docs:`…

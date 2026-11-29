@@ -6,7 +6,8 @@ import DesignSystemPage from '@/pages/DesignSystemPage'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import LoginPage from '@/features/auth/LoginPage'
-import { LandingPage, RegisterPage, TermsPage } from '@/features/auth/PublicPages'
+import { LandingPage } from '@/features/auth/LandingPage'
+import { RegisterPage, TermsPage } from '@/features/auth/PublicPages'
 
 export default function App() {
   return (

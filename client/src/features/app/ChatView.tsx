@@ -51,6 +51,7 @@ export function ChatView({ conversationId, messages, notices, typing, connected,
 
   return (
     <>
+      <h1 className="sr-only">{hub ? 'Chat trung tâm' : 'Luồng việc'}</h1>
       <ChatFeed>
         {!connected && <p role="status" className="m-0 border border-border p-3 text-muted-foreground">Mất kết nối chat. Mình đang thử kết nối lại.</p>}
         {scope ? <ThreadScope>{scope}</ThreadScope> : <DayDivider>{todayLabel}</DayDivider>}

@@ -46,14 +46,14 @@ export function Composer({
               type="button"
               onClick={() => s === 'Nhập sao kê' ? fileRef.current?.click() : void send(s)}
               disabled={disabled || sending}
-              className="h-7 rounded-sm border bg-background px-2.5 text-[13px] hover:bg-accent"
+              className="h-9 cursor-pointer rounded-control border bg-app-surface px-3 text-[13px] shadow-card hover:border-brand"
             >
               {s}
             </button>
           ))}
         </div>
       )}
-      <div className="flex items-end gap-1.5 rounded-sm border border-input bg-background py-2 pr-2 pl-1 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
+      <div className="flex items-end gap-1.5 rounded-card border border-input bg-app-surface py-2.5 pr-2.5 pl-2 shadow-card focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
         <input
           ref={fileRef}
           type="file"
@@ -65,11 +65,12 @@ export function Composer({
           type="button"
           aria-label="Đính kèm sao kê CSV hoặc XLSX"
           onClick={() => fileRef.current?.click()}
-          className="grid size-8 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="grid size-10 cursor-pointer place-items-center rounded-control text-muted-foreground hover:bg-brand-soft hover:text-brand"
         >
           <Paperclip className="size-4" />
         </button>
         <textarea
+          aria-label={placeholder}
           rows={1}
           value={text}
           placeholder={files.length ? `${files.length} file đính kèm. Thêm lời nhắn...` : placeholder}
@@ -87,11 +88,12 @@ export function Composer({
           aria-label="Gửi"
           onClick={() => void send()}
           disabled={disabled || sending || (!text.trim() && files.length === 0)}
-          className="grid size-8 shrink-0 place-items-center rounded-sm bg-primary text-primary-foreground disabled:opacity-35"
+          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-brand text-brand-foreground disabled:cursor-default disabled:opacity-35"
         >
           <ArrowUp className="size-4" />
         </button>
       </div>
+      <p className="text-center text-xs text-muted-foreground">AI có thể đưa ra thông tin chưa chính xác. Bạn hãy kiểm tra lại thông tin quan trọng.</p>
     </div>
   )
 }
