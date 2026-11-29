@@ -88,7 +88,8 @@ Every call to `POST /api/auth/demo` copies the template into a fresh demo shop
 ### Demo accounts (3 users, 3 shops)
 
 `server/scripts/seed-accounts.js` seeds three accounts, each with its own shop and 20 products,
-password `123456`, and no Facebook Page: `thuha@flowy.demo`, `minhanh@flowy.demo`,
+no Facebook Page, and the shared password set in `SEED_ACCOUNTS_PASSWORD` (any length up to 72
+bytes; never commit it, and remember that a short password is easy to guess): `thuha@flowy.demo`, `minhanh@flowy.demo`,
 `hoaian@flowy.demo`.
 
 ```bash
@@ -98,7 +99,9 @@ npm run seed:accounts -- --if-missing # create missing accounts, never delete an
 ```
 
 When the server starts it runs the `--if-missing` mode automatically, so a fresh production
-deployment seeds itself. Set `SEED_ACCOUNTS_ON_START=false` to turn that off. The reset mode only
+deployment seeds itself once `SEED_ACCOUNTS_PASSWORD` is set; without it nothing is created and the
+reset command stops before deleting anything. Startup never changes accounts that already exist,
+including their password. Set `SEED_ACCOUNTS_ON_START=false` to turn startup seeding off. The reset mode only
 touches shops owned by these emails and aborts if such a shop is shared with another user.
 
 ## 5. Facebook Page configuration

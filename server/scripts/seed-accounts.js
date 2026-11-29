@@ -5,15 +5,22 @@
 //
 // Re-running is safe: only the shops belonging to these email addresses are wiped, then
 // recreated. Every other shop/user/data already in the database is left untouched.
-// All accounts share the password below (hashed with bcrypt before insert).
+// All accounts share SEED_ACCOUNTS_PASSWORD from the environment (hashed with bcrypt before insert).
+// The repo is public, so the password is never written in code or printed.
 import 'dotenv/config'
 import bcrypt from 'bcrypt'
 import { pathToFileURL } from 'node:url'
+import { env } from '../src/config/env.js'
 import { pool, withTransaction } from '../src/db/pool.js'
 import { PRODUCT_CATALOG } from '../src/lib/productCatalog.js'
 import { TEMPLATE_PAGE_ID } from '../src/repositories/shop/shop.repository.js'
 
-export const SEED_PASSWORD = '123456'
+/** Why the configured password cannot be used, or null when it is fine. Never includes the value. */
+export function seedPasswordProblem(password) {
+  if (!password) return 'Chưa đặt SEED_ACCOUNTS_PASSWORD.'
+  if (Buffer.byteLength(password, 'utf8') > 72) return 'SEED_ACCOUNTS_PASSWORD dài quá 72 byte.'
+  return null
+}
 
 // Edit this list to add or rename demo accounts. Emails must be unique (users.email is UNIQUE).
 export const SEED_ACCOUNTS = [
@@ -112,8 +119,11 @@ async function insertProducts(client, shopId) {
  *   onlyMissing=true is the safe startup mode: create accounts whose email does not exist yet and
  *   never delete anything. The default (false) is the explicit reset used by `npm run seed:accounts`.
  */
-export async function seedAccounts({ onlyMissing = false } = {}) {
-  const passwordHash = await bcrypt.hash(SEED_PASSWORD, 10)
+export async function seedAccounts({ onlyMissing = false, password = env.SEED_ACCOUNTS_PASSWORD } = {}) {
+  // Checked before any query, so a reset without a usable password deletes nothing.
+  const problem = seedPasswordProblem(password)
+  if (problem) throw new Error(problem)
+  const passwordHash = await bcrypt.hash(password, 10)
   return withTransaction(async (client) => {
     if (onlyMissing) {
       const created = []
@@ -153,7 +163,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         console.log(`Seed tài khoản xong: xoá ${result.deletedShops} shop cũ`)
       }
       for (const account of result.created) {
-        console.log(`  ${account.email} · ${account.products} sản phẩm · shop ${account.shopId} · mật khẩu ${SEED_PASSWORD}`)
+        console.log(`  ${account.email} · ${account.products} sản phẩm · shop ${account.shopId}`)
       }
     })
     .catch((error) => { console.error('Seed tài khoản lỗi:', error.message); process.exitCode = 1 })

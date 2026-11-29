@@ -21,6 +21,8 @@ const schema = z.object({
   JWT_SECRET: z.string().min(8),
   DEMO_EMAIL: optional,
   DEMO_PASSWORD: optional,
+  // Password of the demo accounts in scripts/seed-accounts.js; checked there, so a bad value never stops the server.
+  SEED_ACCOUNTS_PASSWORD: optional,
   // How long a demo shop copy lives before the hourly cleanup removes it.
   DEMO_SHOP_TTL_HOURS: z.coerce.number().int().positive().default(24),
   // Encrypts Page tokens at rest (optional until the deploy milestone).
