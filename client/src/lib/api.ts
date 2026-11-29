@@ -89,6 +89,12 @@ export const api = {
     await checkResponse(res, fullPath)
     return await res.json() as T
   },
+  download: async (path: string): Promise<Blob> => {
+    const fullPath = `/api${path}`
+    const res = await fetch(API_BASE_URL + fullPath, { headers: headersFor('application/octet-stream') })
+    await checkResponse(res, fullPath)
+    return res.blob()
+  },
   stream: async (path: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
     const fullPath = `/api${path}`
     const res = await fetch(API_BASE_URL + fullPath, { headers: headersFor('text/event-stream'), signal, cache: 'no-store' })
