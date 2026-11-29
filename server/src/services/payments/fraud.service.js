@@ -2,6 +2,7 @@ import * as shopsRepo from '../../repositories/shop/shop.repository.js'
 import * as blocklistRepo from '../../repositories/payments/blocklist.repository.js'
 import * as paymentsRepo from '../../repositories/payments/paymentTransaction.repository.js'
 import * as fraudRepo from '../../repositories/payments/fraudCheck.repository.js'
+import { extractPaymentCode } from '../../lib/payment.js'
 import { logger } from '../../lib/logger.js'
 
 /**
@@ -91,12 +92,6 @@ export async function check({ shopId, provider, externalId, type, payload }) {
     findings,
     rows,
   }
-}
-
-/** `content` may be "DH8F3K2A chuyen tien" → DH8F3K2A. */
-export function extractPaymentCode(content) {
-  const match = /\b(DH[A-Z0-9]{4,10})\b/i.exec(String(content ?? ''))
-  return match ? match[1].toUpperCase() : null
 }
 
 /**

@@ -1,7 +1,8 @@
-import { randomUUID, randomBytes } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { appError } from '../../../errors/index.js'
+import { generatePaymentCode, paymentDeadline } from '../../../lib/payment.js'
 import * as orderRepo from '../../../repositories/assistant/changeOrder.js'
 import * as resourceRepo from '../../../repositories/assistant/changeResources.js'
 import { seal, open } from './change-resources.js'
@@ -53,7 +54,7 @@ export const orderChange={
       if(await orderRepo.find(ctx.shopId,input.id,client,true))throw conflict()
       const pricedNow=await priced(ctx.shopId,input.data,client,true)
       if(!isDeepStrictEqual(pricedNow,expected))throw conflict()
-      await orderRepo.create(ctx.shopId,{...input.data,id:input.id,code:`DH${randomBytes(8).toString('hex').toUpperCase()}`,...pricedNow},pricedNow.products,client)
+      await orderRepo.create(ctx.shopId,{...input.data,id:input.id,code:generatePaymentCode(),expiresAt:paymentDeadline(),...pricedNow},pricedNow.products,client)
       const row=await orderRepo.find(ctx.shopId,input.id,client,true)
       return {before:null,after:seal(clone(row))}
     }
