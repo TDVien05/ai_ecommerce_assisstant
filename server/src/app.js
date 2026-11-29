@@ -117,10 +117,16 @@ export async function startServer() {
   // deletes data. Set SEED_ACCOUNTS_ON_START=false to disable it (e.g. a shared database).
   if (process.env.SEED_ACCOUNTS_ON_START !== 'false') {
     try {
-      const { seedAccounts } = await import('../scripts/seed-accounts.js')
-      const seeded = await seedAccounts({ onlyMissing: true })
-      if (seeded.created.length) {
-        logger.info({ accounts: seeded.created.map((account) => account.email) }, 'seed accounts created')
+      const { seedAccounts, seedPasswordProblem } = await import('../scripts/seed-accounts.js')
+      const problem = seedPasswordProblem(env.SEED_ACCOUNTS_PASSWORD)
+      if (problem) {
+        logger.info({ reason: problem }, 'seed accounts not created: password not usable')
+      } else {
+        const seeded = await seedAccounts({ onlyMissing: true })
+        logger.info(
+          { created: seeded.created.map((account) => account.email), existing: seeded.skipped },
+          seeded.created.length ? 'seed accounts created' : 'seed accounts already exist',
+        )
       }
     } catch (err) {
       logger.warn({ err }, 'seed accounts skipped')
