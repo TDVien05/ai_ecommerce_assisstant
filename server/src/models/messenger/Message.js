@@ -8,5 +8,6 @@ export const Message = defineModel('Message', 'messages', {
   mid:              unique(opt(text())),
   role:             text(),
   content:          opt(text()),
+  messenger_page_id: opt(text()),
   created_at:       createdAt(),
 })

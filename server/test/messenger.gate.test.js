@@ -4,6 +4,8 @@ process.env.NODE_ENV = 'test'
 process.env.LOG_LEVEL = 'fatal'
 process.env.JWT_SECRET = 'test-secret-only'
 process.env.FB_PAGE_ACCESS_TOKEN = 'env-page-token'
+process.env.AI_MOCK = 'true'
+process.env.AI_MOCK_SCRIPT = ''
 // Small limit so the quota test does not have to make 50 calls.
 process.env.AI_DAILY_RUN_LIMIT = '3'
 
@@ -20,7 +22,7 @@ const webhook = await import('../src/services/webhook/webhook.service.js')
 after(async () => { await pool.end() })
 
 async function makeShop() {
-  return createShop(`gate-${Date.now()}-${Math.random()}`)
+  return createShop(`gate-${Date.now()}-${Math.random()}`, { fb_page_id: psidFor() })
 }
 
 const psidFor = () => `psid-${Date.now()}-${Math.random()}`
@@ -32,9 +34,9 @@ function eventFor(shop, psid, text = 'Còn hàng không?') {
     payload: {
       object: 'page',
       entry: [{
-        id: shop.fb_page_id ?? 'page-x',
+        id: shop.fb_page_id,
         time: Date.now(),
-        messaging: [{ sender: { id: psid }, recipient: { id: 'page-x' }, timestamp: Date.now(), message: { mid, text } }],
+        messaging: [{ sender: { id: psid }, recipient: { id: shop.fb_page_id }, timestamp: Date.now(), message: { mid, text } }],
       }],
     },
   }
@@ -154,7 +156,7 @@ test('nối vào handler: tin vẫn được lưu dù bot bị tắt', async (t)
 
     const { mid, payload } = eventFor(shop, psid, 'Shop ơi, tư vấn giúp mình')
     const result = await messenger.handleMessengerEvent({
-      eventId: 1, shopId: shop.id, externalId: mid, payload,
+      eventId: 1, shopId: shop.id, externalId: mid, provider: 'messenger', payload,
     })
 
     assert.equal(result.saved !== null, true, 'tin của khách vẫn phải được lưu')
@@ -173,18 +175,23 @@ test('nối vào handler: tin vẫn được lưu dù bot bị tắt', async (t)
   }
 })
 
-test('nối vào handler: bot bật thì gate cho phép, nhưng bước 2 chưa gửi tin nào', async (t) => {
+test('nối vào handler: bot bật thì tạo nháp và chưa gửi tin', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   const psid = psidFor()
+  const send = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Unexpected provider call')
+  })
   try {
     const { mid, payload } = eventFor(shop, psid)
     const result = await messenger.handleMessengerEvent({
-      eventId: 2, shopId: shop.id, externalId: mid, payload,
+      eventId: 2, shopId: shop.id, externalId: mid, provider: 'messenger', payload,
     })
 
     assert.equal(result.gate.reply, true)
     assert.equal(result.gate.reason, 'ok')
+    assert.equal(result.reply.draft.status, 'DRAFT')
+    assert.equal(send.mock.callCount(), 0)
 
     const { rows } = await pool.query(
       `SELECT m.role FROM messages m
@@ -192,7 +199,7 @@ test('nối vào handler: bot bật thì gate cho phép, nhưng bước 2 chưa 
         WHERE c.shop_id = $1`,
       [shop.id],
     )
-    // Only the customer's message: step 3 (bot loop) is what will add an assistant row.
+    // The transcript contains only the customer's message until approval and delivery.
     assert.deepEqual(rows.map((row) => row.role), ['user'])
   } finally {
     await dropShops(shop.id)

@@ -1,5 +1,4 @@
-// Bước 4: năm công cụ của bot Messenger.
-// Điểm quan trọng nhất: model KHÔNG được truyền tiền. Giá và tổng tiền luôn đọc từ DB.
+// Công cụ Messenger cho phép đọc và chuyển hội thoại cho chủ shop.
 process.env.NODE_ENV = 'test'
 process.env.LOG_LEVEL = 'fatal'
 process.env.JWT_SECRET = 'test-secret-only'
@@ -11,10 +10,11 @@ const { createShop, dropShops, dbAvailable, pool } = await import('../test-suppo
 const tools = await import('../src/services/messenger/tools/bot.tools.js')
 const customerRepo = await import('../src/repositories/messenger/customer.repository.js')
 const conversationRepo = await import('../src/repositories/messenger/conversation.repository.js')
+const { createOrder } = await import('../src/services/orders/order.service.js')
 
 after(async () => { await pool.end() })
 
-const { searchProducts, getCustomerProfile, createOrder, checkPaymentStatus, handoverToHuman } = tools
+const { searchProducts, getCustomerProfile, checkPaymentStatus, handoverToHuman } = tools
 
 async function makeShop(extra = {}) {
   return createShop(`tool-${Date.now()}-${Math.random()}`, {
@@ -107,137 +107,31 @@ test('get_customer_profile: đọc đúng khách theo psid, không lẫn khách 
   }
 })
 
-// ---------------------------------------------------------------- create_order
-
-test('create_order: giá và tổng tính từ DB, model không truyền tiền được', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const psid = `psid-${Date.now()}`
-  try {
-    const product = await makeProduct(shop.id, { name: 'Áo thun trắng', price: 150000, cost: 80000, stock: 10 })
-    await makeCustomer(shop.id, psid)
-
-    const result = await createOrder.run(
-      { items: [{ productId: product.id, quantity: 2 }], name: 'Nguyễn Thu Hà', phone: '0901234567', address: '1 Lê Lợi, Quận 1' },
-      ctxFor(shop.id, psid),
-    )
-
-    // 2 × 150.000 + 30.000 ship, all server-side.
-    assert.equal(result.subtotal, 300000)
-    assert.equal(result.shippingFee, tools.SHIPPING_FEE)
-    assert.equal(result.total, 330000)
-    assert.match(result.totalText, /330\.000/)
-    assert.match(result.paymentCode, /^DH[2-9A-HJ-NP-Z]{8}$/)
-    assert.ok(result.expiresAt, 'đơn phải có hạn thanh toán')
-    assert.match(result.qrUrl, /img\.vietqr\.io/)
-    assert.equal(result.transferNote, result.paymentCode)
-  } finally {
-    await dropShops(shop.id)
-  }
-})
-
-test('create_order: schema KHÔNG có trường tiền nào', () => {
-  // If the model could pass an amount, a prompt injection could sell a 500.000₫ item for 1.000₫.
-  const shape = tools.createOrder.schema.safeParse({
-    items: [{ productId: '00000000-0000-4000-8000-000000000000', quantity: 1, price: 1000 }],
-    name: 'A', phone: '0901234567', address: '1 Lê Lợi',
-  })
-  assert.equal(shape.success, false, 'trường lạ (price) phải bị từ chối')
-
-  const ok = tools.createOrder.schema.safeParse({
-    items: [{ productId: '00000000-0000-4000-8000-000000000000', quantity: 1 }],
-    name: 'A', phone: '0901234567', address: '1 Lê Lợi',
-  })
-  assert.equal(ok.success, true)
-})
-
-test('create_order: vượt tồn kho thì báo lỗi, không tạo đơn', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const psid = `psid-${Date.now()}`
-  try {
-    const product = await makeProduct(shop.id, { name: 'Áo hiếm', stock: 2 })
-    await makeCustomer(shop.id, psid)
-
-    await assert.rejects(
-      () => createOrder.run(
-        { items: [{ productId: product.id, quantity: 5 }], name: 'A', phone: '0901234567', address: '1 Lê Lợi' },
-        ctxFor(shop.id, psid),
-      ),
-      /chỉ còn 2/,
-    )
-
-    const { rows } = await pool.query('SELECT count(*)::int AS n FROM orders WHERE shop_id = $1', [shop.id])
-    assert.equal(rows[0].n, 0, 'không có đơn nào được tạo')
-  } finally {
-    await dropShops(shop.id)
-  }
-})
-
-test('create_order: sản phẩm của shop khác bị từ chối', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const other = await makeShop()
-  const psid = `psid-${Date.now()}`
-  try {
-    const foreign = await makeProduct(other.id, { name: 'Hàng shop khác' })
-    await makeCustomer(shop.id, psid)
-
-    await assert.rejects(
-      () => createOrder.run(
-        { items: [{ productId: foreign.id, quantity: 1 }], name: 'A', phone: '0901234567', address: '1 Lê Lợi' },
-        ctxFor(shop.id, psid),
-      ),
-      /không còn bán/,
-    )
-  } finally {
-    await dropShops(shop.id, other.id)
-  }
-})
-
-test('create_order: lưu hồ sơ khách sau khi đặt hàng', async (t) => {
-  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop()
-  const psid = `psid-${Date.now()}`
-  try {
-    const product = await makeProduct(shop.id)
-    await makeCustomer(shop.id, psid)
-
-    await createOrder.run(
-      { items: [{ productId: product.id, quantity: 1 }], name: 'Lê Hoài An', phone: '0912345678', address: '2 Nguyễn Trãi' },
-      ctxFor(shop.id, psid),
-    )
-
-    const saved = await customerRepo.findByPsid(shop.id, psid)
-    assert.equal(saved.name, 'Lê Hoài An')
-    assert.equal(saved.phone, '0912345678')
-    assert.equal(saved.address, '2 Nguyễn Trãi')
-  } finally {
-    await dropShops(shop.id)
-  }
-})
-
 // ---------------------------------------------------------------- check_payment_status
+
+async function makeOrder(shopId, psid) {
+  const product = await makeProduct(shopId)
+  const customer = await makeCustomer(shopId, psid)
+  return createOrder(shopId, {
+    customerId: customer.id, subtotal: 150000, shippingFee: 0, total: 150000,
+    shippingName: 'Khách thử', shippingPhone: '0901234567', shippingAddress: 'Địa chỉ thử',
+  }, [{ productId: product.id, nameSnapshot: product.name, quantity: 1, unitCost: 80000, unitPrice: 150000 }])
+}
 
 test('check_payment_status: trả trạng thái thật, nhắc chưa được xác nhận', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   const psid = `psid-${Date.now()}`
   try {
-    const product = await makeProduct(shop.id)
-    await makeCustomer(shop.id, psid)
-    const created = await createOrder.run(
-      { items: [{ productId: product.id, quantity: 1 }], name: 'A', phone: '0901234567', address: '1 Lê Lợi' },
-      ctxFor(shop.id, psid),
-    )
+    const created = await makeOrder(shop.id, psid)
 
-    const result = await checkPaymentStatus.run({ paymentCode: created.paymentCode }, ctxFor(shop.id, psid))
+    const result = await checkPaymentStatus.run({ paymentCode: created.payment_code }, ctxFor(shop.id, psid))
     assert.equal(result.status, 'AWAITING_PAYMENT')
     assert.match(result.note, /chờ ngân hàng xác nhận/)
 
     // Mark it paid the way the webhook would, then the tool must report PAID.
-    await pool.query("UPDATE orders SET status = 'PAID', paid_at = now() WHERE id = $1", [created.orderId])
-    const paid = await checkPaymentStatus.run({ paymentCode: created.paymentCode }, ctxFor(shop.id, psid))
+    await pool.query("UPDATE orders SET status = 'PAID', paid_at = now() WHERE id = $1", [created.id])
+    const paid = await checkPaymentStatus.run({ paymentCode: created.payment_code }, ctxFor(shop.id, psid))
     assert.equal(paid.status, 'PAID')
     assert.match(paid.note, /ngân hàng xác nhận thanh toán/)
   } finally {
@@ -263,17 +157,27 @@ test('check_payment_status: mã của shop khác không đọc được', async 
   const other = await makeShop()
   const psid = `psid-${Date.now()}`
   try {
-    const product = await makeProduct(other.id)
-    await makeCustomer(other.id, psid)
-    const foreign = await createOrder.run(
-      { items: [{ productId: product.id, quantity: 1 }], name: 'A', phone: '0901234567', address: '1 Lê Lợi' },
-      ctxFor(other.id, psid),
-    )
+    const foreign = await makeOrder(other.id, psid)
 
-    const result = await checkPaymentStatus.run({ paymentCode: foreign.paymentCode }, ctxFor(shop.id, 'psid-x'))
+    const result = await checkPaymentStatus.run({ paymentCode: foreign.payment_code }, ctxFor(shop.id, 'psid-x'))
     assert.equal(result.status, null, 'không được thấy đơn của shop khác')
   } finally {
     await dropShops(shop.id, other.id)
+  }
+})
+
+test('check_payment_status: chặn mã của khách khác trong cùng shop', async (t) => {
+  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop()
+  try {
+    const order = await makeOrder(shop.id, 'psid-order-owner')
+    await makeCustomer(shop.id, 'psid-other')
+    const result = await checkPaymentStatus.run(
+      { paymentCode: order.payment_code }, ctxFor(shop.id, 'psid-other'),
+    )
+    assert.equal(result.status, null)
+  } finally {
+    await dropShops(shop.id)
   }
 })
 
@@ -304,11 +208,11 @@ test('handover_to_human: reason quá ngắn bị schema từ chối', () => {
 
 // ---------------------------------------------------------------- tool set
 
-test('bộ tool: đủ 5 công cụ, tên không trùng, đều có schema', () => {
-  assert.equal(tools.botTools.length, 5)
+test('bộ công cụ bot chỉ đọc và chuyển hội thoại', () => {
+  assert.equal(tools.botTools.length, 4)
   const names = tools.botTools.map((tool) => tool.name)
   assert.deepEqual(names.sort(), [
-    'check_payment_status', 'create_order', 'get_customer_profile', 'handover_to_human', 'search_products',
+    'check_payment_status', 'get_customer_profile', 'handover_to_human', 'search_products',
   ])
   assert.ok(tools.botTools.every((tool) => tool.schema && typeof tool.run === 'function'))
 })

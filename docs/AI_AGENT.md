@@ -8,30 +8,18 @@ The tools the owner's chat assistant can call today are listed in [tools-context
 - Provider-agnostic: `ai.service` reads `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` from env and uses the chat-completions format with `tools`.
 - History sent to the LLM: roughly the last 20 messages + a summary of the customer's known details (name, phone, address).
 
-## Messenger system prompt (draft; đang phát triển)
+## Messenger drafts
 
-```
-You are a sales assistant for the shop "{shop_name}" on Facebook Messenger.
-- Reply in Vietnamese, briefly and warmly. Refer to yourself as "shop" and address the customer as "bạn".
-- Only recommend products returned by the search_products tool. Never invent prices, promotions or stock.
-- To create an order you need: product + variant + quantity, full name, phone number, address.
-  Ask for whatever is missing. Before calling create_order, summarize the order and ask the customer to confirm.
-- After creating the order, remind the customer to transfer the EXACT amount with the order code as the EXACT transfer note.
-- If the customer says they have paid or sends a receipt photo: call check_payment_status.
-  If it is not PAID yet, say the system is waiting for the bank's confirmation. NEVER confirm receipt of money yourself.
-- Complaints, refund requests, or out-of-scope questions: call handover_to_human.
-```
+The bot uses the [Messenger prompt](../server/src/services/ai/prompts/bot.md) to draft customer replies. The owner can edit, approve or dismiss each draft. Only approved text goes to Meta. The bot keeps the last 20 messages as context and encloses customer text in a data marker.
 
-## Messenger tools (dự kiến)
+| Tool | Input | Behavior |
+|---|---|---|
+| `search_products` | `{ query, limit? }` | Reads active products, prices, and stock for the shop. |
+| `get_customer_profile` | `{}` | Reads the current customer's name, phone, and address. |
+| `check_payment_status` | `{ paymentCode? }` | Looks up a specific order for the current customer and shop. |
+| `handover_to_human` | `{ reason }` | Pauses the bot so the shop owner can take over. |
 
-| Tool | Input | Output | Notes |
-|---|---|---|---|
-| `search_products` | `{ query, size?, color? }` | `[{ id, name, price, stock, variants, image_url }]` | Returns active products only |
-| `get_customer_profile` | `{}` | `{ name, phone, address }` | Uses the current PSID; the LLM never passes a PSID |
-| `create_order` | `{ items: [{ productId, variant, quantity }], name, phone, address }` | `{ orderId, paymentCode, total, qrImageUrl }` | The server computes the total, checks stock, validates the phone number |
-| `check_payment_status` | `{ paymentCode? }` | `{ status, paidAmount, total }` | Defaults to the customer's latest order |
-| `cancel_order` | `{ paymentCode }` | `{ status }` | Only allowed while `AWAITING_PAYMENT` |
-| `handover_to_human` | `{ reason }` | `{ ok }` | Sets `ai_paused=true` + notifies the shop owner |
+Order proposals and QR messages are in development.
 
 ### Trợ lý dành cho chủ cửa hàng
 
@@ -45,7 +33,7 @@ Giới hạn mặc định là 50 yêu cầu được chấp nhận mỗi cửa 
 - Validate tool input against a schema (e.g. zod) before running it. Invalid input → return the error to the LLM so it can ask the customer again.
 - Cap the number of tool-call rounds per message (e.g. at most 5).
 - `ai_paused = true` → don't call the LLM, only store the message.
-- Log every tool call and its result for debugging and quality evaluation.
+- Log operational metadata only. Keep customer message bodies and access tokens out of logs.
 
 ## Minimum conversation test set
 1. Ask about an in-stock product → correct price.

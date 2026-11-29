@@ -11,15 +11,16 @@ If `hub.verify_token === FB_VERIFY_TOKEN` → return `200` with the value of `hu
 ### `POST /webhooks/messenger` — receive events
 - Header `X-Hub-Signature-256: sha256=<hex>`: HMAC-SHA256 of the **raw body**, keyed with `FB_APP_SECRET`. It must be verified on the raw bytes (use `express.raw()` or `express.json({ verify })` to keep the raw body); invalid signature → `403`.
 - Return `200` immediately and process asynchronously.
-- Payload: `{ object: "page", entry: [{ id: PAGE_ID, messaging: [{ sender: { id: PSID }, message: { mid, text, attachments? } }] }] }`
+- Payload: `{ object: "page", entry: [{ id: PAGE_ID, messaging: [{ sender: { id: PSID }, recipient: { id: PAGE_ID }, timestamp, message: { mid, text, attachments? } }] }] }`
 - Ignore: `message.is_echo === true`, `delivery`/`read` events, already-processed `mid`s.
+- The bot stores a draft for owner review. A new draft replaces the previous pending draft in the same conversation.
 
 ### Sending messages (outbound, Send API)
 ```
-POST https://graph.facebook.com/{GRAPH_API_VERSION}/me/messages?access_token={PAGE_ACCESS_TOKEN}
+POST https://graph.facebook.com/{GRAPH_API_VERSION}/{PAGE_ID}/messages
+Authorization: Bearer {PAGE_ACCESS_TOKEN}
 { "recipient": { "id": "<PSID>" }, "messaging_type": "RESPONSE", "message": { "text": "..." } }
 ```
-Sending a QR image: `message.attachment = { type: "image", payload: { url, is_reusable: true } }`.
 
 ## 2. SePay webhook
 
@@ -90,13 +91,16 @@ Login, registration and demo are public; `/me` requires `Authorization: Bearer <
 | GET | `/api/orders/:id` | `{ order: OrderDetail }` gồm hàng và giao dịch đã gắn với đơn của cửa hàng |
 | PATCH | `/api/orders/:id/status` | `{ status: "SHIPPING" \| "COMPLETED" \| "CANCELLED" }` → `{ order: Order }`; chỉ PAID → SHIPPING, SHIPPING → COMPLETED, AWAITING_PAYMENT → CANCELLED; không chuyển sang PAID |
 
-### Conversations
+### Messenger
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/conversations` | conversation list |
-| GET | `/api/conversations/:id/messages` | history |
-| POST | `/api/conversations/:id/messages` | shop owner sends a manual message |
-| PATCH | `/api/conversations/:id` | `{ ai_paused: true }`: turn the AI off for this conversation |
+| PATCH | `/api/messenger/conversations/:id` | `{ aiPaused: true }` pauses the bot for this conversation |
+| POST | `/api/messenger/drafts/:id/approve` | Optional `{ content }` to edit the text before approving. Returns `{ draft }`. |
+| POST | `/api/messenger/drafts/:id/reject` | Dismisses a pending draft. Returns `{ draft }`. |
+
+Draft actions are scoped to the authenticated shop. A missing or foreign draft returns `404`. Edited text must contain 1–2,000 characters after trimming. The recipient comes from the draft's conversation. The response includes `id`, `conversationId`, `content`, `source`, `status`, `approvedBy`, `approvedAt`, `metaMessageId`, `failureReason`, `sentAt`, `createdAt`, and `updatedAt`.
+
+Approval commits before the server claims the send. Concurrent requests can return `SENDING`. Repeating approval for a delivered, rejected or failed draft returns its persisted state. `SENT` requires a Meta message ID and records the delivered text in the transcript. An explicit Meta rejection is `FAILED`. An ambiguous response is `UNKNOWN`. An approval check also marks a send that has been stuck for more than two minutes as `UNKNOWN`. These sends are never replayed automatically. A draft becomes `EXPIRED` when the most recent verified inbound for its Page is at least 24 hours old or unavailable. Legacy records without a verified Page and simulated messages cannot extend the window. Conversation history and dashboard review controls are in development.
 
 ### Payments
 | Method | Path | Description |

@@ -75,7 +75,7 @@ Every layer keeps its role, and inside each layer the files are grouped into **o
 | `finance` | `finance.js` | `finance.controller.js` | `finance.service.js`, `ledger.service.js` | `ledgerEntry`, `label` |
 | `guardrail` (planned, NV-00) | | | `guardrail.service.js` | |
 | `health` | `health.js` | `health.controller.js` | `health.service.js` | |
-| `messenger` | `messenger.js` | `messenger.controller.js` | `messenger.service.js` (webhook → DB), `bot.service.js` (AI reply), `tools/bot.tools.js` (5 tools), `send.service.js` (Send API), `gate.service.js` (ai_paused + quota), `history.service.js` (backfill), `graph.client.js` | `customer`, `conversation`, `message` |
+| `messenger` | `messenger.js` | `messenger.controller.js` | `messenger.service.js` (webhook intake), `bot.service.js` and `draft.service.js` (drafts), `tools/bot.tools.js` (4 tools), `send.service.js` (owner approval and delivery), `gate.service.js` (pause and quota), `history.service.js` (backfill), `graph.client.js` | `customer`, `conversation`, `message`, `messengerOutbox` |
 | `orders` | `orders.js` | `orders.controller.js` | `order.service.js`, `expiry.service.js` | `order`, `orderItem` |
 | `payments` | | | `payment.service.js`, `reconcile.service.js`, `fraud.service.js` | `paymentTransaction`, `fraudCheck`, `blocklist` |
 | `products` | | | | `product` |

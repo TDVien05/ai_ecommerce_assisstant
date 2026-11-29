@@ -2,7 +2,7 @@ import { Router } from 'express'
 import * as controller from '../../controllers/messenger/messenger.controller.js'
 import * as validator from '../../validators/messenger/messenger.validator.js'
 
-// Bot control per conversation. Mounted under /api/messenger after requireAuth.
+// Messenger owner actions, mounted under /api/messenger after requireAuth.
 export const messengerRouter = Router()
 
 messengerRouter.patch(
@@ -11,3 +11,6 @@ messengerRouter.patch(
   validator.pauseBody,
   controller.setPaused,
 )
+
+messengerRouter.post('/drafts/:id/approve', validator.draftId, validator.approveBody, controller.approveDraft)
+messengerRouter.post('/drafts/:id/reject', validator.draftId, validator.rejectBody, controller.rejectDraft)

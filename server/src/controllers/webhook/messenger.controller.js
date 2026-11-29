@@ -31,7 +31,7 @@ export const receive = (req, res) => {
       const payload = { object: body.object, entry: [{ id: entry.id, time: entry.time, messaging: [event] }] }
 
       ingest({ provider: 'messenger', externalId, type, payload, defer: true }).catch((err) => {
-        logger.error({ err, externalId, type }, 'could not store messenger event')
+        logger.error({ code: err.code, type }, 'could not store messenger event')
       })
     }
   }
