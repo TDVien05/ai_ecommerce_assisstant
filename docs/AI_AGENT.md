@@ -1,6 +1,6 @@
 # AI Agent
 
-The tools the owner's chat assistant can call today are listed in [tools.md](tools.md).
+The tools the owner's chat assistant can call today are listed in [tools-context.md](tools-context.md).
 
 ## Principles
 - The LLM **only decides what to say and which tool to call**. Prices, stock, totals and payment status always come from the DB through tools; the LLM never calculates or makes them up.
