@@ -292,7 +292,7 @@ test('đơn đã PAID nhận thêm tiền: không đổi trạng thái, tạo Vi
   }
 })
 
-test('job hết hạn: đơn quá hạn → EXPIRED và nhả tồn kho', async (t) => {
+test('job hết hạn: đơn quá hạn → EXPIRED, tồn kho giữ nguyên', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   try {
@@ -303,7 +303,7 @@ test('job hết hạn: đơn quá hạn → EXPIRED và nhả tồn kho', async 
 
     assert.ok(result.expired >= 1)
     assert.equal(await statusOf(order.id), 'EXPIRED')
-    assert.equal(await stockOf(productId), before + 3, 'nhả lại 3 tồn kho')
+    assert.equal(await stockOf(productId), before, 'đơn chưa trả tiền chưa trừ kho nên không cộng lại')
   } finally {
     await dropShops(shop.id)
   }

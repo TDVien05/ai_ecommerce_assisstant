@@ -119,7 +119,7 @@ Máy chủ quét theo cửa hàng khi mở chat, sau khi duyệt hoặc hoàn t�
 
 Khoản sổ tự động chỉ cho phép đề xuất thay đổi phân loại hoặc kênh tiền, không sửa số tiền, ngày hay xóa khoản; người dùng cần duyệt và có thể hoàn tác nếu không có xung đột. Khi dữ liệu thiếu phân loại, kết quả đọc nêu số khoản và cách đề nghị phân loại; AI rơi về chế độ cơ bản ghi lý do và mã nhà cung cấp, không ghi nội dung hay khóa.
 
-Sản phẩm, khách hàng, việc cần làm và chế độ AI hội thoại cũng có thể được đề xuất thay đổi. Xóa sản phẩm được chuyển thành ngừng bán. Đơn mới chỉ ở trạng thái chờ thanh toán, giá lấy từ sản phẩm của cửa hàng, không trừ tồn kho; nếu giá thay đổi trước khi duyệt, đề xuất bị từ chối. Nhật ký hoàn tác các dữ liệu này được mã hóa; khóa lấy từ `APP_ENCRYPTION_KEY`, hoặc `JWT_SECRET` nếu chưa đặt. Cần giữ khóa ổn định để các thay đổi trước đó còn hoàn tác được.
+Sản phẩm, khách hàng, việc cần làm và chế độ AI hội thoại cũng có thể được đề xuất thay đổi. Xóa sản phẩm được chuyển thành ngừng bán. Đơn mới chỉ ở trạng thái chờ thanh toán, giá lấy từ sản phẩm của cửa hàng, có mã thanh toán và hạn trả 30 phút, không trừ tồn kho; nếu giá thay đổi trước khi duyệt, đề xuất bị từ chối. Nhật ký hoàn tác các dữ liệu này được mã hóa; khóa lấy từ `APP_ENCRYPTION_KEY`, hoặc `JWT_SECRET` nếu chưa đặt. Cần giữ khóa ổn định để các thay đổi trước đó còn hoàn tác được.
 
 `query_data` lọc đơn theo `orders.customerName` hoặc `orders.code`. Tên khách trong kết quả chỉ hiển thị cho cửa hàng trong phiên. Dùng `order_items.orderCode` để lọc dòng hàng theo mã đơn và `order_items.lineTotal` để lấy thành tiền do máy chủ tính. Hoàn tác tạo khách hàng hoặc sản phẩm trả `STEP_CONFLICT` khi đã có đơn, dòng hàng hoặc hội thoại tham chiếu bản ghi đó.
 

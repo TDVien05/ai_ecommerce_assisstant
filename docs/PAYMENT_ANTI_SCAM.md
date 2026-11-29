@@ -12,7 +12,7 @@
 
 An order gets a payment code and a **30-minute** deadline (`lib/payment.js`). Every minute a sweep
 (`services/orders/expiry.service.js`) flips `AWAITING_PAYMENT` orders past `expires_at` to `EXPIRED`
-and releases their stock. The flip is a compare-and-set on `AWAITING_PAYMENT`, so it can never
+without changing stock: stock is only taken when an order becomes `PAID`. The flip is a compare-and-set on `AWAITING_PAYMENT`, so it can never
 overwrite a payment that landed in the same second.
 
 **Expiry never hides money.** A transfer that arrives after the deadline is still recorded and
@@ -48,7 +48,7 @@ Implemented in `services/payments/reconcile.service.js`; the handler is register
 
 ## Extra assurance (optional)
 - Call SePay's transactions API to cross-check `referenceCode` before confirming high-value orders.
-- Orders past `expires_at` (e.g. 30 minutes) without payment → `EXPIRED`, release reserved stock.
+- Orders past `expires_at` (e.g. 30 minutes) without payment → `EXPIRED`; stock stays unchanged because none was taken.
 - Alert the shop owner when a single PSID creates many orders without paying.
 
 ## Testing with SePay Test mode

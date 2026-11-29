@@ -11,6 +11,7 @@ test('resource changes preserve dependent records and reject stale order prices'
   process.env.PROACTIVE_ENABLED = 'false'
   const { pool, withTransaction } = await import('../src/db/pool.js')
   const { makeStep } = await import('../src/services/assistant/steps.js')
+  const { extractPaymentCode } = await import('../src/lib/payment.js')
   const { proposeChange } = await import('../src/services/assistant/tools/change.js')
   const { resourceChange } = await import('../src/services/assistant/tools/change-resources.js')
   const { insertMessage, createStep } = await import('../src/services/assistant/store.js')
@@ -72,6 +73,11 @@ test('resource changes preserve dependent records and reject stale order prices'
     await approve(auth, order.stepId)
     const getOrder = () => pick('SELECT total,status FROM orders WHERE id = $1 AND shop_id = $2', order.id)
     assert.deepEqual(await getOrder(), { total: 310, status: 'AWAITING_PAYMENT' })
+    // Mã phải đọc được từ nội dung chuyển khoản, và đơn phải có hạn trả 30 phút.
+    const payable = await pick('SELECT payment_code, extract(epoch FROM expires_at - created_at)::float AS seconds FROM orders WHERE id = $1 AND shop_id = $2', order.id)
+    assert.match(payable.payment_code, /^DH[2-9A-HJ-NP-Z]{8}$/)
+    assert.equal(extractPaymentCode(`${payable.payment_code} chuyen tien`), payable.payment_code)
+    assert.ok(Math.abs(payable.seconds - 1800) < 60, 'hạn trả khoảng 30 phút')
     assert.equal((await getProduct(product.id)).stock, 8)
     await pool.query('UPDATE products SET price = 120 WHERE id = $1 AND shop_id = $2', [product.id, auth.shopId])
     await assert.rejects(undo(auth, customer.stepId), { code: 'STEP_CONFLICT' })

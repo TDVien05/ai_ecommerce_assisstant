@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { extractPaymentCode } from '../../lib/payment.js'
 import * as webhookEventsRepo from '../../repositories/webhook/webhookEvent.repository.js'
 import * as shopsRepo from '../../repositories/shop/shop.repository.js'
 import * as ordersRepo from '../../repositories/orders/order.repository.js'
@@ -64,7 +65,7 @@ export async function resolveShopId(provider, payload) {
 
   // Payment code first: it is globally unique and points at the exact order, which also makes
   // "paid into the wrong account" attributable (and flaggable) instead of just "unknown shop".
-  const code = payload?.code ?? fraud.extractPaymentCode(payload?.content)
+  const code = payload?.code ?? extractPaymentCode(payload?.content)
   const order = await ordersRepo.findShopByPaymentCode(code)
   if (order) return order.shop_id
 

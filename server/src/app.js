@@ -134,7 +134,7 @@ export async function startServer() {
   setInterval(sweepDemoShops, 60 * 60 * 1000).unref()
   const stopProactive = startProactiveScheduler()
 
-  // Unpaid orders past their 30-minute deadline become EXPIRED and release their stock.
+  // Unpaid orders past their 30-minute deadline become EXPIRED.
   // Every minute, so the window the customer sees matches the one the sweep enforces.
   const sweepExpiredOrders = () =>
     expireOverdueOrders().catch((err) => logger.error({ err }, 'expired order sweep failed'))

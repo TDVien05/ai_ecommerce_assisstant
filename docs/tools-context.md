@@ -111,7 +111,7 @@ Proposes 1 to 20 changes for the owner to approve (`tools/change.js` and the `ch
 | Entity | Actions | Rules |
 |---|---|---|
 | `ledger` | create, update, delete | Delete only manual entries. Automatic entries allow classification and money channel changes only |
-| `orders` | create, update | Status: paid → shipping → completed, or awaiting payment → cancelled. New orders await payment, take prices from the database and do not reduce stock. Other updates change shipping details only |
+| `orders` | create, update | Status: paid → shipping → completed, or awaiting payment → cancelled. New orders await payment, take prices from the database, get a payment code and a 30-minute payment deadline, and do not reduce stock. Other updates change shipping details only |
 | `alerts` | update | Open → held or dismissed. The order is not changed |
 | `shop` | update | Shop name |
 | `products` | create, update, delete | Delete means stop selling |
