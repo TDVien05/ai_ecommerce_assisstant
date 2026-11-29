@@ -11,7 +11,7 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 | Máy chủ | `APP_ENCRYPTION_KEY` | Giữ nguyên khóa dùng để mã hóa token của từng cửa hàng và giải mã khi gửi tin hoặc nhập lịch sử. |
 | Máy chủ | `GRAPH_API_VERSION` | Phiên bản Graph API được ứng dụng Meta hỗ trợ |
 | Máy chủ | `AI_DAILY_RUN_LIMIT`, `PROACTIVE_ENABLED` | Giới hạn lượt soạn của bot và bật nhắc nháp trong chat trung tâm |
-| Frontend | `VITE_REAL_API` gồm `conversations` | Bật hộp thư Messenger dùng API thật sau khi build lại |
+| Frontend | `VITE_MOCK_API` không gồm `conversations` | Hộp thư Messenger mặc định dùng API thật |
 | Cài đặt cửa hàng | Page ID và Page access token | Kết nối của cửa hàng đã đăng ký |
 
 1. Thêm Messenger vào ứng dụng Meta, kết nối một Trang thử và lấy Page access token của Trang đó. Token cần đủ quyền `pages_messaging`, `pages_manage_metadata` và `pages_read_engagement` (thêm `pages_show_list` nếu lấy token qua danh sách Trang; nếu xin quyền qua Facebook Login for Business, Meta liệt kê thêm `pages_show_list` và `business_management`); người tạo token phải có quyền nhắn tin và kiểm duyệt trên Trang. Thiếu `pages_read_engagement`, bước **Lưu kết nối** bị Meta từ chối với mã 100. Sau khi cấp thêm quyền, tạo token mới vì token cũ không tự có quyền mới. [Tổng quan Messenger Platform](https://developers.facebook.com/documentation/business-messaging/messenger-platform/overview). Trang cần được đăng ký với ứng dụng ở các trường `messages` và `messaging_postbacks`. [Hướng dẫn webhook cho Trang của Meta](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages)
@@ -59,7 +59,7 @@ Bộ test kiểm tra webhook đúng và sai chữ ký, nháp chờ duyệt, tạ
 
 ## Thử trên bản online
 
-1. Trên Railway, kiểm tra `FB_APP_SECRET`, `FB_VERIFY_TOKEN` và `APP_ENCRYPTION_KEY`. Xác nhận Meta đã đăng ký callback `https://flowy.api.vientruong.site/webhooks/messenger` cho Trang thử. Trên frontend, thêm `conversations` vào `VITE_REAL_API` rồi build lại.
+1. Trên Railway, kiểm tra `FB_APP_SECRET`, `FB_VERIFY_TOKEN` và `APP_ENCRYPTION_KEY`. Xác nhận Meta đã đăng ký callback `https://flowy.api.vientruong.site/webhooks/messenger` cho Trang thử. Trên frontend, bảo đảm `VITE_MOCK_API` để trống.
 2. Trong Flowy, kết nối Trang bằng tài khoản chủ cửa hàng đã đăng ký. Với ứng dụng Meta ở chế độ phát triển, dùng tài khoản được cấp vai trò thử để nhắn vào Trang. [Messenger Quick Start](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start)
 3. Kiểm tra **Nguồn dữ liệu** đã ghi nhận thời điểm nhận tin. Trong **Bot Messenger**, xác nhận có tin đến và bản nháp chờ duyệt. Tài khoản thử chưa nhận phản hồi ở bước này.
 4. Dùng **Từ chối** cho một bản nháp. Nhắn lại để tạo bản mới, chỉnh một câu rồi bấm **Duyệt và gửi**. Đối chiếu nội dung nhận được ở Facebook với nội dung đã duyệt và trạng thái **Đã gửi** trong Flowy.

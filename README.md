@@ -17,7 +17,7 @@ Flowy hướng tới việc tập trung các thông tin này trong một giao di
 | Tính năng | Trạng thái |
 |---|---|
 | **Chat trung tâm và luồng việc** | Đọc sổ, đơn hàng; đề xuất thay đổi cần duyệt và hỗ trợ hoàn tác. Nhập sao kê CSV có bộ đọc và phân loại tạm, cần kiểm tra định dạng trước khi dùng. |
-| **Quản lý thu chi và đơn hàng** | Có API máy chủ và giao diện kết nối khi cấu hình `VITE_REAL_API`. Báo cáo yêu cầu dữ liệu phân loại và giá vốn đầy đủ; đối soát giao dịch đang phát triển. |
+| **Quản lý thu chi và đơn hàng** | Có API máy chủ và giao diện mặc định dùng API thật. Báo cáo yêu cầu dữ liệu phân loại và giá vốn đầy đủ; đối soát giao dịch đang phát triển. |
 | **Mẫu sổ theo Thông tư 152/2025/TT-BTC** | Có xem trước và xuất PDF/Excel bằng dữ liệu giả lập; mẫu cần đối chiếu bản gốc trước khi sử dụng. |
 | **Cảnh báo rủi ro** | Hiển thị và xử lý cảnh báo từ máy chủ; nguồn phát hiện gian lận tự động đang phát triển. |
 | **Bot Messenger** | Giao diện giả lập; kết nối Messenger đầu cuối đang phát triển. |
