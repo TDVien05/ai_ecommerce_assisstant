@@ -226,8 +226,11 @@ export async function exists(shopId,id,client) { const {rowCount}=await query('S
 /** Demo copy: how far to shift template dates so its newest order lands "now" (Postgres interval text). */
 export async function demoShift(templateId, db) {
   const { rows } = await query(
-    `SELECT (now() - COALESCE(max(created_at), now()))::text AS shift
-       FROM orders WHERE shop_id = $1`,
+    `SELECT (now() - COALESCE(greatest(
+       (SELECT max(greatest(created_at, paid_at)) FROM orders WHERE shop_id = $1),
+       (SELECT max(occurred_at) FROM ledger_entries WHERE shop_id = $1),
+       (SELECT max(transaction_date) FROM payment_transactions WHERE shop_id = $1)
+    ), now()))::text AS shift`,
     [templateId], db,
   )
   return rows[0].shift

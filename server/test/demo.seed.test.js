@@ -38,6 +38,41 @@ test('seed: chạy hai lần không nhân đôi dữ liệu', async (t) => {
   assert.ok(first.orders >= 55, 'khoảng 60 đơn')
 })
 
+test('seed: đủ 90 ngày, khoản hoàn đúng đơn, đối soát dùng mã thật và cảnh báo mở', async (t) => {
+  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
+  const { id } = await demo.findTemplate()
+  const { rows: [timeline] } = await pool.query(
+    `SELECT (SELECT max(created_at) - min(created_at) >= interval '90 days'
+       FROM orders WHERE shop_id = $1) AS long_enough,
+       (SELECT count(*)::int FROM orders WHERE shop_id = $1 AND greatest(created_at, paid_at) > now()) +
+       (SELECT count(*)::int FROM ledger_entries WHERE shop_id = $1 AND occurred_at > now()) AS future`, [id],
+  )
+  assert.deepEqual(timeline, { long_enough: true, future: 0 })
+  const { rows: refunds } = await pool.query(
+    `SELECT o.total, l.amount AS refunded, l.kind AS refund_kind, receipt.kind AS receipt_kind
+       FROM orders o LEFT JOIN ledger_entries l ON l.shop_id = o.shop_id AND l.order_id = o.id AND l.type = 'EXPENSE'
+       LEFT JOIN ledger_entries receipt ON receipt.shop_id = o.shop_id AND receipt.order_id = o.id AND receipt.type = 'INCOME'
+      WHERE o.shop_id = $1 AND o.status = 'REFUNDED'`, [id],
+  )
+  assert.equal(refunds.length, 3)
+  assert.ok(refunds.every((row) => row.refunded === row.total && row.refund_kind === 'TRANSFER' && row.receipt_kind === 'TRANSFER'))
+  const { rows: [todo] } = await pool.query(
+    `SELECT t.detail, o.payment_code, p.code FROM todos t
+      JOIN orders o ON o.id = t.order_id AND o.shop_id = t.shop_id
+      JOIN payment_transactions p ON p.shop_id = t.shop_id AND p.order_id = t.order_id
+      WHERE t.shop_id = $1 AND p.match_status = 'UNDERPAID'`, [id],
+  )
+  assert.equal(todo.code, todo.payment_code)
+  assert.ok(todo.detail.includes(todo.payment_code))
+  const readAlerts = async () => (await pool.query(
+    'SELECT count(*)::int AS n FROM assistant_alerts WHERE shop_id = $1 AND status = $2', [id, 'OPEN'],
+  )).rows[0].n
+  const alerts = await readAlerts()
+  assert.ok(alerts > 0)
+  await seed()
+  assert.equal(await readAlerts(), alerts)
+})
+
 test('createDemoShop: hai phiên ra hai shop riêng, sửa shop này không ảnh hưởng shop kia', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
 
@@ -54,6 +89,13 @@ test('createDemoShop: hai phiên ra hai shop riêng, sửa shop này không ản
     const templateCounts = await counts(template.id)
     const demoCounts = await counts(a.shopId)
     assert.deepEqual(demoCounts, templateCounts, 'bản sao phải đủ dữ liệu như shop mẫu')
+    const { rows: [copy] } = await pool.query(
+      `SELECT (SELECT count(*)::int FROM orders WHERE shop_id = $1 AND greatest(created_at, paid_at) > now()) +
+       (SELECT count(*)::int FROM ledger_entries WHERE shop_id = $1 AND occurred_at > now()) AS future,
+       EXISTS (SELECT 1 FROM todos t JOIN orders o ON o.id = t.order_id AND o.shop_id = t.shop_id
+        WHERE t.shop_id = $1 AND t.detail LIKE '%' || o.payment_code || '%') AS linked`, [a.shopId],
+    )
+    assert.deepEqual(copy, { future: 0, linked: true })
 
     const [productA] = await products.list(a.shopId)
     await products.update(a.shopId, productA.id, { name: 'CHỈNH RIÊNG SHOP A' })
