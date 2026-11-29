@@ -7,6 +7,7 @@ export const shopRouter = Router()
 
 shopRouter.get('/', controller.getShop)
 shopRouter.put('/', validator.updateShop, controller.updateShop)
+shopRouter.post('/verify-password', validator.verifyPassword, controller.verifyPassword)
 
 shopRouter.get('/payment', controller.getPaymentConfig)
 shopRouter.put('/payment', validator.setPaymentSecret, controller.setPaymentSecret)

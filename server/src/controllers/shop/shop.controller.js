@@ -37,3 +37,9 @@ export const getShop = async (req, res) => {
 export const updateShop = async (req, res) => {
   res.json({ shop: await shopService.updateOwnSettings(req.auth, req.body) })
 }
+
+/** 204 when the password is right; the settings form enables save only after this succeeds. */
+export const verifyPassword = async (req, res) => {
+  await shopService.verifyOwnerPasswordForSettings(req.auth, req.body.password)
+  res.sendStatus(204)
+}

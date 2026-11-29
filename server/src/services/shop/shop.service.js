@@ -67,3 +67,10 @@ export async function updateOwnSettings(auth, { password, ...patch }) {
   }
   return (await updateShopSettings(auth.shopId, patch)).after
 }
+
+/** Check the owner's password so the form can enable "save" before touching the bank account. */
+export async function verifyOwnerPasswordForSettings(auth, password) {
+  const shop = await findById(auth.shopId)
+  if (shop?.is_demo) throw appError('FORBIDDEN', 'Cửa hàng dùng thử không đổi được tài khoản nhận tiền.')
+  await verifyOwnerPassword(auth, password)
+}

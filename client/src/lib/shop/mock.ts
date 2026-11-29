@@ -9,4 +9,7 @@ export const mockShop: ShopApi = {
     shop = { ...shop, ...body }
     return { shop: structuredClone(shop) }
   },
+  async verifyPassword(password) {
+    if (!password.trim()) throw new ApiError(400, 'BAD_REQUEST', 'Nhập mật khẩu.')
+  },
 }
