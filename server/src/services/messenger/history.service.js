@@ -38,23 +38,23 @@ function roleOf(fromId, pageId) {
  * Backfill one shop.
  *
  * @param {string} shopId
- * @param {{ pageId?: string, token?: string, maxConversations?: number, maxPerConversation?: number, dryRun?: boolean, shop?: object }} options
+ * @param {{ expectedPageId?: string, maxConversations?: number, maxPerConversation?: number, dryRun?: boolean }} options
  * @returns {Promise<{conversations:number, saved:number, skipped:number, failed:number, expired:number}>}
  */
 export async function backfillShop(shopId, options = {}) {
-  const shop = options.shop ?? (await shopRepo.findByIdWithToken(shopId))
+  const shop = await shopRepo.findByIdWithToken(shopId)
   if (!shop) throw appError('SHOP_NOT_FOUND', 'Không tìm thấy cửa hàng.')
 
   // A demo copy shares the template's Page, and its rows are disposable.
   if (shop.is_demo) throw appError('BAD_REQUEST', 'Shop thử không nhập lịch sử; dùng shop thật.')
 
-  const pageId = options.pageId ?? shop.fb_page_id
-  if (!pageId) throw appError('BAD_REQUEST', 'Cửa hàng chưa gắn Page Facebook (fb_page_id).')
-
   const connection = connectedPage(shop)
-  const token = options.token ?? (connection?.pageId === pageId ? connection.token : undefined)
-  if (!token && !graph.hasToken()) {
-    throw appError('NOT_CONFIGURED', 'Thiếu Page access token để đọc lịch sử Messenger.')
+  if (!connection) {
+    throw appError('NOT_CONFIGURED', 'Cửa hàng chưa kết nối Trang Facebook hoặc không đọc được mã truy cập. Kiểm tra kết nối trong Cài đặt cửa hàng và khóa APP_ENCRYPTION_KEY.')
+  }
+  const { pageId, token } = connection
+  if (options.expectedPageId && options.expectedPageId !== pageId) {
+    throw appError('BAD_REQUEST', 'Page ID không khớp với Trang Facebook đã kết nối của cửa hàng.')
   }
 
   const maxConversations = options.maxConversations ?? PAGE_LIMIT
@@ -100,8 +100,7 @@ export async function backfillShop(shopId, options = {}) {
         }
 
         const createdAt = parseMetaDate(message.created_time)
-        const messengerPageId = createdAt && String(message.from?.id) === String(participant.id)
-          && String(pageId) === String(shop.fb_page_id) ? String(pageId) : null
+        const messengerPageId = createdAt && String(message.from?.id) === String(participant.id) ? pageId : null
         const saved = await messageRepo.createAt(shopId, {
           conversationId: dbConversation.id,
           mid: message.id,
