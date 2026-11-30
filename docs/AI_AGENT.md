@@ -21,6 +21,12 @@ The bot uses the [Messenger prompt](../server/src/services/ai/prompts/bot.md) to
 
 Order proposals and QR messages are in development.
 
+### Planned change: auto-send (not in code yet)
+
+Decided on 30/11/2026. Two kinds of message will be sent without owner approval: **product advice written by the model** and the **payment message with a VietQR code built by the server**. Advice must pass server checks first; a message that fails or cannot be checked stays a draft. Complaints, refunds, cancellation requests, stock shortages and fallback replies stay with the owner. The classification, checks and sending conditions are in [tools.md](tools.md), section 2.1. Until this ships, the rule above applies: only approved text goes to Meta.
+
+Planned bot tools: `quote_order`, `create_payment_request` and `cancel_order` (proposal only). None of them confirms a payment or creates a paid order.
+
 ### Trợ lý dành cho chủ cửa hàng
 
 Trợ lý nhận tin tại `POST /api/assistant/messages` và gửi kết quả qua SSE. Công cụ hiện có: `query_data`, `get_report`, `ledger_book`, `open_page`, `get_summary`, `list_ledger`, `get_activity`, `export_ledger_book`, `list_orders`, `get_order` và `propose_change`. `query_data` chỉ xem giao dịch đã gắn cửa hàng, không thay đổi hoặc gán giao dịch; chức năng đổi tài khoản nhận tiền mặc định tắt.
@@ -43,10 +49,15 @@ Giới hạn mặc định là 50 yêu cầu được chấp nhận mỗi cửa 
 1. Ask about an in-stock product → correct price.
 2. Ask about a product that doesn't exist → nothing invented.
 3. Order without an address → the AI asks for the address.
-4. Order with complete details → summary, asks for confirmation, only then `create_order`.
+4. Order with complete details → summary with server figures, asks for confirmation, only then `create_payment_request` (planned). No order exists yet.
 5. "Mình chuyển rồi nha" ("I've paid") + a photo, but no webhook yet → the AI does not confirm.
 6. Matching webhook → the customer receives a confirmation message.
 7. The customer is abusive or demands a refund → handover.
+8. A matching webhook delivered twice → one order, one ledger entry, one stock decrement (planned).
+9. Underpaid, or paid after the 30-minute deadline → no order is created; the owner sees a task (planned).
+10. Two customers pay for the last item → both orders exist, the short one is flagged, stock never goes negative (planned).
+11. Advice with a price that differs from the tool result, a payment confirmation without a webhook, or a promised discount → not sent, kept as a draft (planned).
+12. Cancellation request on a paid order not yet shipping → proposal only; once it is shipping, it cannot be approved (planned).
 
 Trợ lý cửa hàng đề xuất thay đổi qua `propose_change`. Máy chủ kiểm tra thực thể, thao tác và trường theo danh sách cho phép; dữ liệu chỉ thay đổi sau khi người dùng duyệt, có nhật ký và hoàn tác khi không xung đột. Không cho công cụ đưa đơn sang trạng thái đã thanh toán hoặc sửa giao dịch ngân hàng.
 

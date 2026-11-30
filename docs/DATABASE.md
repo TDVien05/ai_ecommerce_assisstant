@@ -181,6 +181,16 @@ stateDiagram-v2
 - Decrement stock when moving to `PAID` (or, optionally, reserve it at order creation and release it on `EXPIRED`).
 - Write the `INCOME/SALES` `ledger_entries` row in the **same DB transaction** that moves the order to `PAID`.
 
+### Planned changes (no migration yet)
+
+From [tools.md](tools.md). Table and column names are to be decided in the migration; update the matching models in the same PR.
+
+- **Payment requests** stored before an order exists: shop, customer, unique payment code, item and price snapshot, shipping fee, total, delivery details, 30-minute deadline.
+- **Stock per variant** (size, color) instead of one number per product.
+- **Dispatch province** of the shop, and on each payment request the shipping zone, item count, fee and formula version (`mock-v1`). See [tools.md](tools.md), section 3.2.
+- **Stock shortage** mark on a paid order, plus the quantity actually decremented per order line. A short order cannot move to `SHIPPING` until resolved.
+- **Cancelling a paid order** (not yet shipping): the owner approves `PAID` → `CANCELLED`, restoring only the quantity actually taken and creating a refund task. After refunding by hand, the owner confirms `CANCELLED` → `REFUNDED` and the refund is written to the ledger. Each step is one transaction. An order cancelled before payment cannot become `REFUNDED`.
+
 ## Recommended indexes
 - `orders(shop_id, status, created_at)`
 - `ledger_entries(shop_id, occurred_at)`

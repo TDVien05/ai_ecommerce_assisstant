@@ -264,6 +264,8 @@ Note: return `200` to Meta first and run the AI **asynchronously** (avoids timeo
 
 ## Flow 2 — Order creation + payment + anti-scam
 
+> **Planned change (not in code yet):** the order will be created by the server only after a verified payment matches a stored payment request, instead of before payment. The diagram below shows the earlier design. See [tools.md](tools.md), section 2.1.
+
 ```mermaid
 sequenceDiagram
   participant C as Customer
