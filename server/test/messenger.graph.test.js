@@ -76,7 +76,8 @@ test('debug_token dùng mã ứng dụng và chỉ gọi /me khi không có prof
     assert.ok(url.pathname.endsWith('/debug_token'))
     const appToken = `${process.env.FB_APP_ID}|${process.env.FB_APP_SECRET}`
     assert.equal(url.searchParams.get('input_token'), token)
-    assert.equal(init.headers.Authorization, `Bearer ${appToken}`)
+    assert.equal(url.searchParams.get('access_token'), appToken)
+    assert.equal(new Headers(init.headers).has('authorization'), false)
     assert.equal(url.searchParams.get('appsecret_proof'), graph.appSecretProof(appToken))
     return Response.json({ data: { ...validToken, profile_id: undefined } })
   })
@@ -109,6 +110,33 @@ test('debug_token phân biệt lỗi tạm thời', async (t) => {
   await assert.rejects(graph.verifyPageToken(pageId, token), { code: 'MESSENGER_API_FAILED', message: /thử lại sau.*mã 613/ })
 })
 
+test('debug_token chấp nhận mã hợp lệ khi Meta không trả hạn', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: { ...validToken, expires_at: undefined } }))
+  assert.deepEqual(await graph.verifyPageToken(pageId, token), { tokenState: 'valid', expiresAt: null })
+  assert.equal(fetch.mock.callCount(), 1)
+})
+
+for (const code of [190, 101, 102]) {
+  test(`phân biệt lỗi cấu hình app token cấp gốc ${code}`, async (t) => {
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { code, message: token } }, { status: 400 }))
+    const assertConfigError = (error) => {
+      assert.equal(error.code, 'NOT_CONFIGURED')
+      assert.match(error.message, new RegExp(`sai FB_APP_ID hoặc FB_APP_SECRET.*Meta mã ${code}`))
+      assert.equal(error.message.includes(token), false)
+      return true
+    }
+    await assert.rejects(graph.verifyPageToken(pageId, token), assertConfigError)
+    await assert.rejects(graph.removePageWebhook(pageId), assertConfigError)
+  })
+}
+
+test('lỗi mạng debug_token không đưa URL có mã truy cập vào lỗi trả về', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => { throw new Error(String(url)) })
+  await assert.rejects(graph.verifyPageToken(pageId, token), {
+    code: 'MESSENGER_API_FAILED', message: 'Chưa kết nối được với Meta. Bạn thử lại sau.',
+  })
+})
+
 test('đăng ký webhook xác nhận đúng ứng dụng và đủ trường trước khi báo đã đăng ký', async (t) => {
   const methods = []
   const fields = ['messages', 'messaging_postbacks']
@@ -118,10 +146,15 @@ test('đăng ký webhook xác nhận đúng ứng dụng và đủ trường tr�
     assert.match(url.pathname, new RegExp(`/${pageId}/subscribed_apps$`))
     methods.push(init.method)
     if (init.method === 'DELETE') {
-      assert.equal(init.headers.Authorization, `Bearer ${process.env.FB_APP_ID}|${process.env.FB_APP_SECRET}`)
+      const appToken = `${process.env.FB_APP_ID}|${process.env.FB_APP_SECRET}`
+      assert.equal(url.searchParams.get('access_token'), appToken)
+      assert.equal(url.searchParams.get('appsecret_proof'), graph.appSecretProof(appToken))
+      assert.equal(new Headers(init.headers).has('authorization'), false)
+      assert.equal(init.redirect, 'error')
       return Response.json({ success: true })
     }
     assert.equal(init.headers.Authorization, `Bearer ${token}`)
+    assert.equal(url.searchParams.has('access_token'), false)
     if (init.method === 'POST') {
       assert.deepEqual(url.searchParams.get('subscribed_fields').split(','), fields)
       return Response.json({ success: true })

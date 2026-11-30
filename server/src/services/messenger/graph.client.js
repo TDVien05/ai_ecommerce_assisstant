@@ -106,15 +106,23 @@ function appAccessToken() {
   return `${env.FB_APP_ID}|${env.FB_APP_SECRET}`
 }
 
-async function requestGraph(path, token, { params, method = 'GET' } = {}) {
-  const headers = pageAuthorization(token)
+async function requestGraph(path, token, { params, method = 'GET', appAuth = false } = {}) {
+  const headers = appAuth ? undefined : pageAuthorization(token)
   try {
-    const response = await fetch(graphUrl(path, token, params), {
+    const url = graphUrl(path, token, params)
+    if (appAuth) url.searchParams.set('access_token', token)
+    const response = await fetch(url, {
       method, headers, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error',
     })
     return { response, payload: await response.json().catch(() => null) }
   } catch {
     throw appError('MESSENGER_API_FAILED', 'Chưa kết nối được với Meta. Bạn thử lại sau.')
+  }
+}
+
+function assertAppTokenAccepted(error) {
+  if (error?.is_transient !== true && [190, 101, 102].includes(error?.code)) {
+    throw appError('NOT_CONFIGURED', withMetaCode('Máy chủ cấu hình sai FB_APP_ID hoặc FB_APP_SECRET.', error))
   }
 }
 
@@ -138,20 +146,24 @@ export async function verifyPageToken(pageId, token) {
     return { tokenState: 'unverified', expiresAt: null }
   }
 
-  const { response, payload } = await requestGraph('debug_token', appAccessToken(), { params: { input_token: token } })
+  const { response, payload } = await requestGraph('debug_token', appAccessToken(), { params: { input_token: token }, appAuth: true })
   const data = payload?.data
   const error = payload?.error ?? data?.error
   const temporary = withMetaCode('Meta chưa xác minh được mã truy cập. Bạn thử lại sau.', error)
   if (response.status >= 500 || response.status === 429 || error?.is_transient || [4, 17, 613, 80006].includes(error?.code)) {
     throw appError('MESSENGER_API_FAILED', temporary)
   }
+  assertAppTokenAccepted(payload?.error)
   if (error?.code === 100 && typeof error.message === 'string' && /(?:does not belong|different app|other app|another app|same app)/i.test(error.message)) {
     throw appError('BAD_REQUEST', withMetaCode('Mã truy cập thuộc ứng dụng Meta khác.', error))
   }
   if (data?.is_valid === false || (response.ok && data?.error?.code === 190)) {
     throw appError('BAD_REQUEST', withMetaCode('Mã truy cập đã hết hạn hoặc bị thu hồi. Hãy tạo mã mới.', error))
   }
-  if (!response.ok || error || data?.is_valid !== true || !Number.isSafeInteger(data.expires_at) || data.expires_at < 0 || !data.app_id) {
+  if (!response.ok || error || data?.is_valid !== true || !data.app_id) {
+    throw appError('MESSENGER_API_FAILED', temporary)
+  }
+  if (data.expires_at != null && (!Number.isSafeInteger(data.expires_at) || data.expires_at < 0)) {
     throw appError('MESSENGER_API_FAILED', temporary)
   }
   const expiresAt = data.expires_at ? new Date(data.expires_at * 1000) : null
@@ -186,7 +198,8 @@ export async function registerPageWebhook(pageId, token) {
 }
 
 export async function removePageWebhook(pageId) {
-  const { response, payload } = await requestGraph(`${encodeURIComponent(pageId)}/subscribed_apps`, appAccessToken(), { method: 'DELETE' })
+  const { response, payload } = await requestGraph(`${encodeURIComponent(pageId)}/subscribed_apps`, appAccessToken(), { method: 'DELETE', appAuth: true })
+  if (response.status < 500) assertAppTokenAccepted(payload?.error)
   if (!response.ok || payload?.error || payload?.success !== true || payload.messaging_success === false) {
     throw appError('MESSENGER_API_FAILED', metaFailure(payload?.error, 'Meta chưa xác nhận gỡ webhook của Trang.'))
   }

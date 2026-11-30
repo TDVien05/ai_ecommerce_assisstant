@@ -11,7 +11,7 @@ globalThis.fetch = async (input, init) => {
   if (url.hostname !== 'graph.facebook.com') return fetchNetwork(input, init)
   const access = new Headers(init?.headers).get('Authorization')
   const pageId = /^Bearer flowy-e2e-page-(\d+)-[a-f0-9-]+$/.exec(access ?? '')?.[1]
-  const appAuthorized = access === `Bearer ${process.env.FB_APP_ID}|${process.env.FB_APP_SECRET}`
+  const appAuthorized = !access && url.searchParams.get('access_token') === `${process.env.FB_APP_ID}|${process.env.FB_APP_SECRET}`
   if (url.pathname.endsWith('/debug_token') && appAuthorized) {
     const target = /^flowy-e2e-page-(\d+)-[a-f0-9-]+$/.exec(url.searchParams.get('input_token') ?? '')?.[1]
     return Response.json({ data: target ? {
