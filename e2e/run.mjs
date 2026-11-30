@@ -253,10 +253,33 @@ try {
   const customerAvatar = page.getByRole('region', { name: 'Nội dung hội thoại' }).locator('img')
   await customerAvatar.waitFor()
   assert.equal(await customerAvatar.getAttribute('referrerpolicy'), 'no-referrer')
-  const draftInput = page.getByLabel('Nội dung nháp')
+  const timeline = page.getByRole('region', { name: 'Tin nhắn', exact: true })
+  const draftInput = timeline.getByRole('textbox')
   await draftInput.waitFor()
   assert.equal(await draftInput.inputValue(), 'Dạ, shop kiểm tra hàng cho bạn.')
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Hộp thư sáng tràn chiều ngang')
+  const composer = page.getByRole('textbox', { name: 'Tin nhắn gửi khách' })
+  const keptComposer = 'Mình đang soạn một tin khác'
+  const keptDraft = 'Nội dung đang sửa cần giữ'
+  await composer.fill(keptComposer)
+  await draftInput.fill(keptDraft)
+  await page.evaluate(() => {
+    const changes = []
+    window.addEventListener('flowy:messenger-update', (event) => changes.push(event.detail.change))
+    window.messengerTestChanges = changes
+  })
+  const moreDetails = 'Shop kiểm tra luôn màu xanh giúp mình nhé.'
+  await deliverMessengerEvent(makeMessengerEvent(moreDetails))
+  await timeline.getByText(moreDetails, { exact: true }).waitFor({ timeout: 4_000 })
+  const recoveredDraft = page.getByLabel('Nội dung nháp đã giữ', { exact: true })
+  await recoveredDraft.waitFor({ timeout: 4_000 })
+  assert.equal(await recoveredDraft.inputValue(), keptDraft)
+  assert.equal(await composer.inputValue(), keptComposer)
+  assert.equal(await draftInput.inputValue(), 'Shop sẽ kiểm tra thêm màu xanh.')
+  assert.deepEqual(await page.evaluate(() => window.messengerTestChanges.filter((change) => ['inbound', 'draft'].includes(change))), ['inbound', 'draft'])
+  await page.getByRole('button', { name: 'Dùng trong nháp mới', exact: true }).click()
+  assert.equal(await draftInput.inputValue(), keptDraft)
+  assert.equal(await recoveredDraft.count(), 0)
   const approvedContent = 'Áo còn hàng, shop giữ giúp bạn nhé.'
   await draftInput.fill(approvedContent)
   await page.getByRole('button', { name: 'Duyệt và gửi', exact: true }).click()
@@ -334,6 +357,21 @@ try {
   await page.setViewportSize({ width: 800, height: 900 })
   await page.getByText(approvedContent, { exact: true }).first().waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Hộp thư tối tràn chiều ngang')
+  await page.getByRole('button', { name: 'Tắt AI cho hội thoại này' }).click()
+  await page.getByRole('button', { name: 'Bật AI cho hội thoại này' }).waitFor()
+  await timeline.evaluate((pane) => { pane.scrollTop = 0 })
+  await page.waitForFunction(() => {
+    const pane = document.querySelector('[aria-label="Tin nhắn"]')
+    return pane && pane.scrollHeight - pane.clientHeight > 32 && pane.scrollTop === 0
+  })
+  const lastUpdate = 'Tin khách tới khi chủ shop đang đọc tin cũ.'
+  await deliverMessengerEvent(makeMessengerEvent(lastUpdate))
+  const showNew = page.getByRole('button', { name: 'Tin mới', exact: true })
+  await showNew.waitFor({ timeout: 4_000 })
+  assert.equal(await timeline.evaluate((pane) => pane.scrollTop), 0)
+  await showNew.click()
+  await timeline.getByText(lastUpdate, { exact: true }).waitFor()
+  assert(await timeline.evaluate((pane) => pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 32))
   await goToSources()
   await messengerSource.getByText('Tin gần nhất', { exact: false }).waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Nguồn dữ liệu tràn chiều ngang')
@@ -348,7 +386,7 @@ try {
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Cài đặt tối tràn chiều ngang')
   await goToSources()
   await messengerSource.getByText('Chưa kết nối', { exact: true }).waitFor()
-  console.log('Messenger: kết nối, duyệt mặc định, tự gửi, công tắc tiền và gỡ đạt trên giao diện sáng và tối')
+  console.log('Messenger: kết nối, duyệt, tự gửi, cập nhật tức thời và giữ nội dung soạn đạt trên giao diện sáng và tối')
   await registration.tracing.stop()
   await registration.close()
   const restartContext = await browser.newContext()

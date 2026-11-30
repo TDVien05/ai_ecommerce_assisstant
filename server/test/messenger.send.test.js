@@ -146,6 +146,27 @@ async function waitFor(check) {
   assert.fail('Messenger webhook did not finish')
 }
 
+async function watchInbox(owner, signal, events) {
+  const response = await localFetch(`${base}/api/assistant/stream`, {
+    signal, headers: { Authorization: `Bearer ${owner.token}` },
+  })
+  assert.equal(response.status, 200)
+  let pending = ''
+  try {
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+      pending += chunk
+      const frames = pending.split('\n\n')
+      pending = frames.pop()
+      for (const frame of frames) {
+        if (frame.startsWith('event: snapshot\n')) events.ready = true
+        if (frame.startsWith('event: messenger\n')) events.items.push(JSON.parse(frame.split('\ndata: ')[1]))
+      }
+    }
+  } catch (error) {
+    if (!signal.aborted) throw error
+  }
+}
+
 test('cửa hàng thiếu token riêng không gửi qua token dùng chung', async (t) => {
   if (!base) return t.skip('PostgreSQL không truy cập được')
   const owner = await makeOwner(t, { fb_page_token: null })
@@ -193,6 +214,38 @@ test('webhook có chữ ký chỉ soạn nháp, chủ shop sửa rồi duyệt m
   assert.equal(sent.content, content.trim())
   assert.equal((await act(owner, draft.id, 'approve', { content: 'Yêu cầu lặp' })).draft.content, content.trim())
   assert.equal(calls.length, 1)
+})
+
+test('SSE Messenger báo sau khi lưu và chỉ báo cho đúng cửa hàng', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const other = await makeOwner(t)
+  const streams = new AbortController()
+  const ownEvents = { ready: false, items: [] }
+  const otherEvents = { ready: false, items: [] }
+  const readers = Promise.all([watchInbox(owner, streams.signal, ownEvents), watchInbox(other, streams.signal, otherEvents)])
+  mockMeta(t)
+  try {
+    // Both streams are open before the webhook. The unrelated stream must receive no update.
+    await waitFor(() => ownEvents.ready && otherEvents.ready)
+    assert.equal((await postWebhook(owner)).status, 200)
+    await waitFor(() => ownEvents.items.some((event) => event.change === 'draft'))
+    const [inbound, draft] = ownEvents.items
+    assert.deepEqual(inbound, { conversationId: draft.conversationId, change: 'inbound' })
+    assert.deepEqual(draft, { conversationId: inbound.conversationId, change: 'draft' })
+    const timeline = await inbox(owner, { path: `/${inbound.conversationId}/messages` })
+    assert(timeline.items.some((item) => item.role === 'user'))
+    const pending = timeline.items.find((item) => item.status === 'DRAFT')
+    assert(pending)
+    await inbox(owner, { path: `/${inbound.conversationId}`, method: 'PATCH', body: { aiPaused: true } })
+    assert.equal((await act(owner, pending.id, 'approve')).draft.status, 'SENT')
+    await waitFor(() => ownEvents.items.filter((event) => event.change === 'delivery').length === 3)
+    assert.deepEqual(ownEvents.items.map(({ change }) => change), ['inbound', 'draft', 'pause', 'delivery', 'delivery', 'delivery'])
+    assert.deepEqual(otherEvents.items, [])
+  } finally {
+    streams.abort()
+    await readers
+  }
 })
 
 test('hai lượt duyệt đồng thời chỉ gửi một lần bằng nội dung duyệt đầu tiên', async (t) => {

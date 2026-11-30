@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AgentStep, Block, BlockBody, BlockHeader, CustomerAvatar } from '@/components/flowy'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { conversationsApi, type ChatLine, type Conversation, type DeliveryStatus } from '@/lib/conversations'
+import { conversationsApi, type ChatLine, type Conversation, type DeliveryStatus, type MessengerUpdate } from '@/lib/conversations'
 
 const statusLabels: Record<DeliveryStatus, string> = {
   DRAFT: 'Chờ duyệt',
@@ -20,34 +20,117 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
 })
 const time = (value: string) => dateTime.format(new Date(value))
+const FALLBACK_REFRESH_MS = 12_000
+type InboxItem = Conversation & { unread?: boolean }
+type Timeline = { id: string; items: ChatLine[] }
+type DraftEdit = { conversationId: string; text: string }
+
+function visibleAnchor(container: HTMLElement, retained: Set<string>) {
+  const top = container.getBoundingClientRect().top
+  for (const child of container.children) {
+    const id = (child as HTMLElement).dataset.messageId
+    if (id && retained.has(id) && child.getBoundingClientRect().bottom > top) {
+      return { id, offset: child.getBoundingClientRect().top - top }
+    }
+  }
+  return null
+}
 
 export function MessengerPage({ demo }: { demo: boolean }) {
   const inbox = conversationsApi
-  const [items, setItems] = useState<Conversation[] | null>(null)
+  const [items, setItems] = useState<InboxItem[] | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const [history, setHistory] = useState<{ id: string; items: ChatLine[] } | null>(null)
-  const [edits, setEdits] = useState<Record<string, string>>({})
-  const [message, setMessage] = useState('')
+  const [history, setHistory] = useState<Timeline | null>(null)
+  const [edits, setEdits] = useState<Record<string, DraftEdit>>({})
+  const [composers, setComposers] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
+  const [listError, setListError] = useState('')
+  const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const [newMessages, setNewMessages] = useState(false)
   const attempts = useRef(new Map<string, string>())
+  const activeId = useRef<string | null>(null)
+  const loadedHistory = useRef<Timeline | null>(null)
+  const timeline = useRef<HTMLDivElement>(null)
+  const pinned = useRef(true)
+  const savedAnchor = useRef<ReturnType<typeof visibleAnchor>>(null)
   const current = items?.find((item) => item.id === selected)
   const lines = history?.id === selected ? history?.items : undefined
+  const reportedError = error || listError || (historyError?.id === selected ? historyError.message : '')
+  const message = selected ? composers[selected] ?? '' : ''
+  const newDraft = lines?.find((line) => line.status === 'DRAFT')
+  const removedDrafts = lines ? Object.entries(edits).filter(([id, edit]) =>
+    edit.conversationId === selected && !lines.some((line) => line.id === id && !['EXPIRED', 'REJECTED'].includes(line.status ?? '')),
+  ) : []
 
   useEffect(() => {
-    function refresh() { setRevision((value) => value + 1) }
-    window.addEventListener('flowy:conversations-changed', refresh)
-    return () => window.removeEventListener('flowy:conversations-changed', refresh)
+    let poll: number | undefined
+    let scheduled: number | undefined
+    let reloadHistory = false
+    function queueReload(conversationId?: string, change?: MessengerUpdate['change']) {
+      if (document.visibilityState === 'hidden') return
+      reloadHistory ||= !conversationId || (activeId.current === conversationId && change !== 'profile' && change !== 'pause')
+      if (scheduled !== undefined) return
+      scheduled = window.setTimeout(() => {
+        setRevision((value) => value + 1)
+        if (reloadHistory) setHistoryRevision((value) => value + 1)
+        reloadHistory = false
+        scheduled = undefined
+      }, 80)
+    }
+    function reload() { queueReload() }
+    function onUpdate(event: Event) {
+      const update = (event as CustomEvent<MessengerUpdate>).detail
+      if (update?.conversationId) queueReload(update.conversationId, update.change)
+    }
+    function observeVisibility() {
+      window.clearInterval(poll)
+      window.clearTimeout(scheduled)
+      scheduled = undefined
+      reloadHistory = false
+      if (document.visibilityState !== 'hidden') {
+        reload()
+        poll = window.setInterval(reload, FALLBACK_REFRESH_MS)
+      }
+    }
+    if (document.visibilityState !== 'hidden') poll = window.setInterval(reload, FALLBACK_REFRESH_MS)
+    document.addEventListener('visibilitychange', observeVisibility)
+    window.addEventListener('flowy:conversations-changed', reload)
+    window.addEventListener('flowy:messenger-update', onUpdate)
+    return () => {
+      window.clearInterval(poll)
+      window.clearTimeout(scheduled)
+      document.removeEventListener('visibilitychange', observeVisibility)
+      window.removeEventListener('flowy:conversations-changed', reload)
+      window.removeEventListener('flowy:messenger-update', onUpdate)
+    }
   }, [])
 
   useEffect(() => {
     const request = new AbortController()
     inbox.list(request.signal, { refreshProfiles: revision === 0 && !demo }).then(({ items: next }) => {
-      if (!request.signal.aborted) setItems(next)
+      if (request.signal.aborted) return
+      setListError('')
+      const selectedId = activeId.current
+      setItems((previous) => {
+        const byId = new Map(previous?.map((item) => [item.id, item]))
+        const updated = next.map((item) => {
+          const prior = byId.get(item.id)
+          return {
+            ...item,
+            unread: item.id !== selectedId && Boolean(prior?.unread || (
+              previous && item.lastInboundId && item.lastInboundId !== prior?.lastInboundId
+            )),
+          }
+        })
+        const active = selectedId ? byId.get(selectedId) : undefined
+        return active && !updated.some((item) => item.id === active.id) ? [...updated, { ...active, unread: false }] : updated
+      })
     }).catch((err: unknown) => {
-      if (!request.signal.aborted) setError(err instanceof Error ? err.message : 'Không tải được hội thoại.')
+      if (!request.signal.aborted) setListError(err instanceof Error ? err.message : 'Không tải được hội thoại.')
     })
     return () => request.abort()
   }, [demo, inbox, revision])
@@ -56,16 +139,46 @@ export function MessengerPage({ demo }: { demo: boolean }) {
     if (!selected) return
     const request = new AbortController()
     inbox.messages(selected, request.signal).then(({ items: next }) => {
-      if (!request.signal.aborted) setHistory({ id: selected, items: next })
+      if (request.signal.aborted || selected !== activeId.current) return
+      setHistoryError(null)
+      const previous = loadedHistory.current
+      const pane = timeline.current
+      if (previous?.id === selected && !pinned.current && pane) {
+        savedAnchor.current = visibleAnchor(pane, new Set(next.map((line) => line.id)))
+        const existing = new Set(previous.items.map((line) => line.id))
+        if (next.some((line) => !existing.has(line.id))) setNewMessages(true)
+      } else {
+        savedAnchor.current = null
+      }
+      const result = { id: selected, items: next }
+      loadedHistory.current = result
+      setHistory(result)
     }).catch((err: unknown) => {
-      if (!request.signal.aborted) setError(err instanceof Error ? err.message : 'Không tải được tin nhắn.')
+      if (!request.signal.aborted && selected === activeId.current) {
+        setHistoryError({ id: selected, message: err instanceof Error ? err.message : 'Không tải được tin nhắn.' })
+      }
     })
     return () => request.abort()
-  }, [inbox, revision, selected])
+  }, [inbox, historyRevision, selected])
+
+  useLayoutEffect(() => {
+    const pane = timeline.current
+    if (!lines || !pane) return
+    if (pinned.current) {
+      pane.scrollTop = pane.scrollHeight
+      return
+    }
+    const anchor = savedAnchor.current
+    const match = anchor && Array.from(pane.children).find((child) => (child as HTMLElement).dataset.messageId === anchor.id)
+    if (match) pane.scrollTop += match.getBoundingClientRect().top - pane.getBoundingClientRect().top - anchor.offset
+  }, [lines])
 
   function refresh() {
     setError('')
+    setListError('')
+    setHistoryError(null)
     setRevision((value) => value + 1)
+    setHistoryRevision((value) => value + 1)
   }
 
   function avatar(item: Conversation) {
@@ -76,11 +189,25 @@ export function MessengerPage({ demo }: { demo: boolean }) {
 
   function select(id: string) {
     if (selected === id) return
+    activeId.current = id
+    pinned.current = true
+    setNewMessages(false)
     setSelected(id)
-    setMessage('')
-    setEdits({})
+    setItems((previous) => previous?.map((item) => item.id === id ? { ...item, unread: false } : item) ?? null)
     setError('')
     setNotice('')
+  }
+
+  function clearEdit(id: string) {
+    setEdits((previous) => {
+      const next = { ...previous }
+      delete next[id]
+      return next
+    })
+  }
+
+  function updateComposer(text: string) {
+    if (selected) setComposers((previous) => ({ ...previous, [selected]: text }))
   }
 
   async function act(action: () => Promise<unknown>) {
@@ -94,6 +221,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       setError(err instanceof Error ? err.message : 'Không thực hiện được thao tác.')
     } finally {
       setRevision((value) => value + 1)
+      setHistoryRevision((value) => value + 1)
       setBusy(false)
     }
   }
@@ -112,16 +240,18 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       attempts.current.set(key, requestId)
       await inbox.send(selected, { content, requestId })
       attempts.current.delete(key)
-      setMessage('')
+      setComposers((previous) => previous[selected] === message ? { ...previous, [selected]: '' } : previous)
     })
   }
 
   return (
     <div className="flex flex-col gap-4">
       {demo && <p className="m-0 text-sm text-muted-foreground">Dữ liệu hội thoại mẫu.</p>}
-      <div><Button variant="outline" disabled={busy} onClick={refresh}>Tải lại hội thoại</Button></div>
-      {error && <p role="alert" className="m-0 text-sm text-risk-high">{error}</p>}
-      {!items && !error && <p role="status">Đang tải hội thoại…</p>}
+      {reportedError && <div className="flex flex-wrap items-center gap-2">
+        <p role="alert" className="m-0 text-sm text-risk-high">{reportedError}</p>
+        <Button variant="outline" disabled={busy} onClick={refresh}>Thử tải lại</Button>
+      </div>}
+      {!items && !listError && <p role="status">Đang tải hội thoại…</p>}
       {items?.length === 0 && <p className="text-muted-foreground">Chưa có hội thoại.</p>}
       {!!items?.length && (
         <div className="grid gap-4 min-[860px]:grid-cols-[220px_minmax(0,1fr)]">
@@ -141,6 +271,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">{item.lastMessage || 'Chưa có tin nhắn'}</span>
                 <time className="text-xs text-muted-foreground" dateTime={item.updatedAt}>{time(item.updatedAt)}</time>
+                {item.unread && <Badge className="ml-2" variant="outline">Tin chưa xem</Badge>}
                 {!!item.pendingDrafts && <Badge className="ml-2" variant="outline">{item.pendingDrafts} nháp chờ duyệt</Badge>}
               </button>
             ))}
@@ -160,62 +291,107 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                     {current.aiPaused ? 'Bật AI cho hội thoại này' : 'Tắt AI cho hội thoại này'}
                   </Button>
                 </div>
-                <div className="my-4 flex min-h-32 flex-col gap-2">
-                  {!lines && <p role="status">Đang tải tin nhắn…</p>}
+                <div
+                  ref={timeline}
+                  role="region"
+                  aria-label="Tin nhắn"
+                  tabIndex={0}
+                  className="my-4 flex max-h-[55vh] min-h-32 flex-col gap-2 overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
+                  onScroll={(event) => {
+                    const pane = event.currentTarget
+                    pinned.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 32
+                    if (pinned.current) setNewMessages(false)
+                  }}
+                >
+                  {!lines && historyError?.id !== selected && <p role="status">Đang tải tin nhắn…</p>}
                   {lines?.length === 0 && <p className="text-muted-foreground">Chưa có tin nhắn.</p>}
-                  {lines?.map((line) => line.status === 'DRAFT' && !demo ? (
-                    <AgentStep
-                      key={line.id}
-                      title="Bản nháp trả lời khách"
-                      state="waiting"
-                      steps={[]}
-                      canUndo={false}
-                      actionsDisabled={busy}
-                      approveLabel="Duyệt và gửi"
-                      skipLabel="Từ chối"
-                      onApprove={() => {
-                        const content = (edits[line.id] ?? line.content).trim()
-                        if (!content) { setError('Nhập nội dung bản nháp trước khi gửi.'); return }
-                        void act(() => inbox.approve(line.id, content))
-                      }}
-                      onSkip={() => void act(() => inbox.reject(line.id))}
-                      extra={
-                        <label className="flex flex-col gap-2 text-sm">
-                          Nội dung nháp
-                          <textarea
-                            className="min-h-24 rounded-sm border border-input bg-background p-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                            maxLength={2000}
-                            value={edits[line.id] ?? line.content}
-                            disabled={busy}
-                            onChange={(event) => setEdits((previous) => ({ ...previous, [line.id]: event.target.value }))}
-                          />
-                        </label>
-                      }
-                    />
-                  ) : (
-                    <Block key={line.id}>
-                      <BlockHeader className="flex-wrap">
-                        <span className="text-sm font-medium">{line.role === 'user' ? 'Khách' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'}</span>
-                        <time className="text-xs text-muted-foreground" dateTime={line.createdAt}>{time(line.createdAt)}</time>
-                        {line.status && <Badge variant="outline">{line.source === 'bot_auto' && line.status === 'SENT' ? 'Đã tự gửi' : statusLabels[line.status]}</Badge>}
-                      </BlockHeader>
-                      <BlockBody>
-                        <p className="m-0 whitespace-pre-wrap break-words">{line.content}</p>
-                        {line.failureMessage && <p className="m-0 text-sm text-muted-foreground">{line.failureMessage}</p>}
-                        {line.status === 'UNKNOWN' && <p className="m-0 text-sm text-muted-foreground">Kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại.</p>}
-                        {line.canRetry && !demo && <Button variant="outline" disabled={busy} onClick={() => void act(() => inbox.retry(line.id))}>Thử gửi lại</Button>}
-                        {line.status === 'APPROVED' && !demo && <Button variant="outline" disabled={busy} onClick={() => void act(() => inbox.approve(line.id))}>Tiếp tục gửi</Button>}
-                      </BlockBody>
-                    </Block>
-                  ))}
+                  {lines?.map((line) => <div key={line.id} data-message-id={line.id}>
+                    {line.status === 'DRAFT' && !demo ? (
+                      <AgentStep
+                        title="Bản nháp trả lời khách"
+                        state="waiting"
+                        steps={[]}
+                        canUndo={false}
+                        actionsDisabled={busy}
+                        approveLabel="Duyệt và gửi"
+                        skipLabel="Từ chối"
+                        onApprove={() => {
+                          const content = (edits[line.id]?.text ?? line.content).trim()
+                          if (!content) { setError('Nhập nội dung bản nháp trước khi gửi.'); return }
+                          void act(async () => {
+                            const { draft } = await inbox.approve(line.id, content)
+                            if (['APPROVED', 'SENDING', 'SENT', 'FAILED', 'UNKNOWN'].includes(draft.status)) clearEdit(line.id)
+                          })
+                        }}
+                        onSkip={() => void act(async () => {
+                          const { draft } = await inbox.reject(line.id)
+                          if (draft.status === 'REJECTED') clearEdit(line.id)
+                        })}
+                        extra={
+                          <label className="flex flex-col gap-2 text-sm">
+                            Nội dung nháp
+                            <textarea
+                              className="min-h-24 rounded-sm border border-input bg-background p-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              maxLength={2000}
+                              value={edits[line.id]?.text ?? line.content}
+                              disabled={busy}
+                              onChange={(event) => {
+                                const text = event.target.value
+                                if (text === line.content) clearEdit(line.id)
+                                else setEdits((previous) => ({ ...previous, [line.id]: { conversationId: current.id, text } }))
+                              }}
+                            />
+                          </label>
+                        }
+                      />
+                    ) : (
+                      <Block>
+                        <BlockHeader className="flex-wrap">
+                          <span className="text-sm font-medium">{line.role === 'user' ? 'Khách' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'}</span>
+                          <time className="text-xs text-muted-foreground" dateTime={line.createdAt}>{time(line.createdAt)}</time>
+                          {line.status && <Badge variant="outline">{line.source === 'bot_auto' && line.status === 'SENT' ? 'Đã tự gửi' : statusLabels[line.status]}</Badge>}
+                        </BlockHeader>
+                        <BlockBody>
+                          <p className="m-0 whitespace-pre-wrap break-words">{line.content}</p>
+                          {line.failureMessage && <p className="m-0 text-sm text-muted-foreground">{line.failureMessage}</p>}
+                          {line.status === 'UNKNOWN' && <p className="m-0 text-sm text-muted-foreground">Kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại.</p>}
+                          {line.canRetry && !demo && <Button variant="outline" disabled={busy} onClick={() => void act(() => inbox.retry(line.id))}>Thử gửi lại</Button>}
+                          {line.status === 'APPROVED' && !demo && <Button variant="outline" disabled={busy} onClick={() => void act(() => inbox.approve(line.id))}>Tiếp tục gửi</Button>}
+                        </BlockBody>
+                      </Block>
+                    )}
+                  </div>)}
                 </div>
+                {newMessages && <Button variant="outline" className="mb-3" onClick={() => {
+                  const pane = timeline.current
+                  pinned.current = true
+                  setNewMessages(false)
+                  if (pane) pane.scrollTop = pane.scrollHeight
+                }}>Tin mới</Button>}
+                {removedDrafts.map(([id, edit]) => <Block key={id} className="mb-3">
+                  <BlockBody>
+                    <p role="status" className="m-0 text-sm">Bản nháp đang sửa đã được thay hoặc không còn chờ duyệt. Nội dung của bạn được giữ bên dưới.</p>
+                    <textarea aria-label="Nội dung nháp đã giữ" className="w-full rounded-sm border border-input bg-background p-3 text-sm" value={edit.text} readOnly />
+                    <div className="flex flex-wrap gap-2">
+                      {newDraft && !edits[newDraft.id] && <Button variant="outline" disabled={busy} onClick={() => {
+                        clearEdit(id)
+                        setEdits((previous) => ({ ...previous, [newDraft.id]: edit }))
+                      }}>Dùng trong nháp mới</Button>}
+                      {!message && <Button variant="outline" disabled={busy} onClick={() => {
+                        updateComposer(edit.text)
+                        clearEdit(id)
+                      }}>Dùng làm tin mới</Button>}
+                      <Button variant="ghost" disabled={busy} onClick={() => clearEdit(id)}>Bỏ nội dung đã giữ</Button>
+                    </div>
+                  </BlockBody>
+                </Block>)}
                 <form className="flex flex-wrap items-center gap-2" onSubmit={send}>
                   <Input
                     className="min-w-0 flex-1"
                     aria-label="Tin nhắn gửi khách"
                     value={message}
                     maxLength={2000}
-                    onChange={(event) => setMessage(event.target.value)}
+                    onChange={(event) => updateComposer(event.target.value)}
                     placeholder="Nhập tin nhắn"
                   />
                   <Button type="submit" disabled={busy || !message.trim()}>Gửi tin</Button>

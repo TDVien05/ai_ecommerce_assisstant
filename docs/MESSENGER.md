@@ -61,6 +61,12 @@ Máy chủ làm mới hồ sơ trong nền sau khi lưu tin đến hợp lệ ho
 
 Hộp thư và thẻ chọn người nhận chỉ trả tên, URL ảnh và phiên bản ảnh theo cửa hàng và Trang hiện tại. Cửa hàng thử hiện chữ cái đầu. Ảnh hồ sơ không vào ngữ cảnh mô hình và tên, URL ảnh, mã truy cập không vào nhật ký làm mới hồ sơ.
 
+## Cập nhật hộp thư
+
+Hộp thư dùng luồng sự kiện có sẵn của trợ lý để nhận tín hiệu về tin mới, nháp, trạng thái gửi, trạng thái AI và tên hoặc ảnh đại diện. Tín hiệu chỉ gồm mã hội thoại và loại thay đổi của cửa hàng đang đăng nhập. Các API hộp thư cung cấp nội dung hiển thị. Khi tab hiển thị, Flowy làm mới nhẹ sau mỗi 12 giây để hỗ trợ mất kết nối hoặc nhiều tiến trình. Dữ liệu được đồng bộ ngay khi quay lại tab hoặc khi SSE kết nối lại. Các lượt tải lại nền không gọi AI hoặc Meta.
+
+Danh sách xếp theo tin mới nhất và gắn nhãn tin chưa xem hoặc nháp chờ duyệt. Khung tin nhắn tự theo tin mới khi đang ở cuối. Khi đọc tin cũ, vị trí được giữ và có nút **Tin mới**. Nội dung đang soạn được giữ trong phiên mở hộp thư. Nếu bản nháp bị thay, chủ cửa hàng có thể lấy lại chữ đang sửa để dùng cho nháp mới hoặc tin mới.
+
 ## Kiểm thử trong Docker
 
 Từ thư mục gốc, chuẩn bị image một lần. Lần đầu có thể cần mạng để lấy image nền và các gói cài đặt.

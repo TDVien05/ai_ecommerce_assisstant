@@ -2,6 +2,7 @@ import * as customerRepo from '../../repositories/messenger/customer.repository.
 import * as conversationRepo from '../../repositories/messenger/conversation.repository.js'
 import { createRunLimiter } from '../assistant/quota.js'
 import { env } from '../../config/env.js'
+import { publishMessengerChange } from './inbox-events.js'
 
 /**
  * Should the bot reply to this incoming Messenger message, or stay quiet?
@@ -55,13 +56,13 @@ export async function checkBotReply(shopId, psid) {
 }
 
 /** Hand the conversation back to the shop owner: the bot stops answering this customer. */
-export async function pauseConversation(shopId, conversationId) {
-  return conversationRepo.setAiPaused(shopId, conversationId, true)
+export function pauseConversation(shopId, conversationId) {
+  return setBotPaused(shopId, conversationId, true)
 }
 
 /** Let the bot answer this customer again. */
-export async function resumeConversation(shopId, conversationId) {
-  return conversationRepo.setAiPaused(shopId, conversationId, false)
+export function resumeConversation(shopId, conversationId) {
+  return setBotPaused(shopId, conversationId, false)
 }
 
 /**
@@ -69,5 +70,7 @@ export async function resumeConversation(shopId, conversationId) {
  * controller can answer 400 without leaking whether the id exists for another tenant.
  */
 export async function setBotPaused(shopId, conversationId, aiPaused) {
-  return conversationRepo.setAiPaused(shopId, conversationId, Boolean(aiPaused))
+  const conversation = await conversationRepo.setAiPaused(shopId, conversationId, Boolean(aiPaused))
+  if (conversation) publishMessengerChange(shopId, conversationId, 'pause')
+  return conversation
 }

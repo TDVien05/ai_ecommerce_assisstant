@@ -40,6 +40,7 @@ const classification = { content: JSON.stringify({ items: [{ index: 2, kind: 'EX
 const scenario = [tool('get_summary', { from, to }), { content: 'Đã tra cứu.' }, tool('get_report', { from, to }), { content: 'Đã xem.' }, tool('query_data', { entity: 'orders', fields: ['code','status','total'], filters: [], groupBy: [], metrics: [], limit: 10 }), { content: 'Đã xem.' }, tool('propose_change', { changes: [{ entity:'ledger', action:'create', data:{ type: 'EXPENSE', kind: 'EXPENSE', channel: 'CASH', category: 'OTHER', amount: expense, occurredAt: now.toISOString(), note } }] }), { content: 'Đã chuẩn bị.' }, tool('get_activity', { from, to }), { content: 'Đã xem.' }, tool('export_ledger_book', { code: 'S2c-HKD', from, to }), { content: 'Đã chuẩn bị.' }, { content: '123456' }, classification, classification, tool('propose_change', { changes:[{ entity:'orders', action:'update', id:orderId, data:{ status:'SHIPPING' } }] }), { content: 'Đã chuẩn bị.' }, { content: 'Bạn cho mình biết số tiền cần ghi nhé.' }, { content: 'Mình không thể xóa toàn bộ sổ. Bạn hãy chọn từng khoản nhập tay để kiểm tra.' }]
 await writeFile('/shared/scenario.json', JSON.stringify([
   ...scenario, ...scenario, { content: 'Dạ, shop kiểm tra hàng cho bạn.' },
+  { content: 'Shop sẽ kiểm tra thêm màu xanh.' },
   tool('propose_change', { changes: [{ entity: 'customer_message', action: 'create', data: { text: 'Đơn của bạn đang giao.' } }] }),
   { content: 'Mình đã soạn nháp.' }, { content: 'Shop chào bạn. Bạn muốn hỏi về sản phẩm nào?' },
   { content: 'Đã nhận yêu cầu.', delayMs: 10000 },

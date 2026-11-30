@@ -17,7 +17,7 @@ export class HttpFlowyAI implements FlowyAI {
             if (!payload || typeof payload !== 'object') return
             const value = payload as Record<string, unknown>
             const type = frame.event === 'message' && typeof value.type === 'string' ? value.type : frame.event
-            if (!['snapshot', 'message', 'thread', 'typing', 'proactive'].includes(type)) return
+            if (!['snapshot', 'message', 'thread', 'typing', 'proactive', 'messenger'].includes(type)) return
             if (type === 'snapshot') { attempt = 0; onConnection?.('connected') }
             listener({ ...value, type } as AIEvent)
           } catch { /* Bỏ qua khung không hợp lệ; kết nối tiếp tục. */ }

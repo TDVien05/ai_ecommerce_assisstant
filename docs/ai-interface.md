@@ -96,11 +96,16 @@ data: {"thread":{"id":"t1","title":"Kiểm tra đơn","status":"waiting","update
 event: typing
 data: {"conversationId":"hub","value":true}
 
+event: messenger
+data: {"conversationId":"<uuid>","change":"inbound"}
+
 : ping
 
 ```
 
 Gửi chú thích `: ping` mỗi 20 giây. `message` thêm tin mới hoặc thay tin cùng ID; `thread` thêm hoặc thay luồng cùng ID. Khi kết nối lại phải gửi snapshot đầu tiên để đồng bộ; không gửi sự kiện của cửa hàng khác. `updatedAt` của `Thread` là chuỗi hiển thị như `21:40` theo kiểu client, không giả định là ISO.
+
+`messenger` báo thay đổi sau khi dữ liệu đã được lưu cho cửa hàng đang đăng nhập. `change` nhận `inbound`, `draft`, `delivery`, `pause` hoặc `profile`. Giao diện đọc lại phần cần cập nhật qua API hộp thư. Sự kiện chỉ mang mã hội thoại và loại thay đổi, không kèm nội dung, PSID, token hay hồ sơ khách.
 
 ### Thông báo chủ động
 
