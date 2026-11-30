@@ -1,6 +1,6 @@
 # Tích hợp Messenger
 
-Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản nháp. Chủ cửa hàng chọn người nhận và duyệt từng tin trong **Bot Messenger** hoặc **Chat trung tâm**. Hộp thư hiển thị kết quả nhận từ Meta. Bot tra cứu sản phẩm, hồ sơ khách và trạng thái đơn của khách hiện tại, đồng thời có thể chuyển hội thoại cho người thật.
+Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản nháp. Bot mặc định chờ chủ cửa hàng duyệt. Chủ cửa hàng có thể bật tự gửi cho những câu trả lời đã qua kiểm tra. Tin soạn từ **Chat trung tâm** luôn cần chủ cửa hàng chọn người nhận và duyệt. Hộp thư hiển thị kết quả từ Meta.
 
 ## Cấu hình
 
@@ -12,6 +12,7 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 | Máy chủ | `APP_ENCRYPTION_KEY` | Giữ nguyên khóa dùng để mã hóa token của từng cửa hàng và giải mã khi gửi tin hoặc nhập lịch sử. |
 | Máy chủ | `GRAPH_API_VERSION` | Phiên bản Graph API được ứng dụng Meta hỗ trợ |
 | Máy chủ | `AI_DAILY_RUN_LIMIT`, `PROACTIVE_ENABLED` | Giới hạn lượt soạn của bot và bật nhắc nháp trong chat trung tâm |
+| Máy chủ | `MESSENGER_AUTO_SEND_ENABLED` | Mặc định `false`. Khi bản chạy có giá trị `false`, mọi tin bot chờ duyệt dù cửa hàng đã bật tự gửi |
 | Frontend | `VITE_MOCK_API` không gồm `conversations` | Hộp thư Messenger mặc định dùng API thật |
 | Cài đặt cửa hàng | Page ID và Page access token | Kết nối của cửa hàng đã đăng ký |
 
@@ -21,13 +22,21 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 4. Xem riêng ba trạng thái **Đã lưu kết nối**, **Mã truy cập hợp lệ** và **Đã đăng ký webhook** ở Cài đặt hoặc **Nguồn dữ liệu → Messenger**. Khi đăng ký webhook lỗi, Flowy giữ kết nối đã lưu và hiện **Thử đăng ký webhook**. Meta yêu cầu `pages_manage_metadata` và `pages_show_list` cho thao tác đăng ký và đọc trạng thái. Flowy xác nhận khi Meta trả đúng ứng dụng và đủ trường `messages`, `messaging_postbacks`. Nguồn dữ liệu còn hiển thị thời điểm nhận tin gần nhất. [Quyền của Page Subscribed Apps](https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/)
 5. Khi gỡ kết nối, Flowy xóa Page ID, token của cửa hàng và yêu cầu Meta gỡ đăng ký của ứng dụng trên Trang. Nếu Meta chưa xác nhận, giao diện báo để bạn kiểm tra lại trong Meta. Đổi và gỡ kết nối đều yêu cầu nhập lại mật khẩu.
 
+## Chế độ trả lời
+
+- **Duyệt trước khi gửi** là mặc định tại **Cài đặt cửa hàng → Cấu hình Facebook**. **Tự gửi** cần xác nhận mật khẩu và có nhật ký người đổi, thời gian, giá trị trước và sau. Chủ cửa hàng có thể tắt mà không nhập lại mật khẩu. Cửa hàng dùng thử giữ chế độ duyệt.
+- **Tự gửi cả tin thanh toán** mặc định tắt và chỉ bật được sau khi lưu chế độ **Tự gửi**. Bật công tắc cần xác nhận lại mật khẩu. Khi tắt chế độ tự gửi, công tắc thanh toán cũng tắt.
+- Máy chủ chỉ tự gửi câu chào theo mẫu, xác nhận còn hàng theo tồn kho hiện tại, và khi bật công tắc tiền có thể gửi giá hoặc tổng tiền của đơn đang chờ thanh toán thuộc đúng khách. Máy chủ đối chiếu nội dung với dữ liệu mới nhất. Yêu cầu chuyển khoản, QR, số tài khoản và nội dung có liên kết vẫn cần chủ cửa hàng xem xét.
+- Khiếu nại, hoàn tiền, hủy đơn, thiếu hàng, tin có dấu hiệu tiêm lệnh, lỗi AI và nội dung chưa kiểm chứng luôn chờ duyệt. Hội thoại đã tạm dừng chỉ lưu tin khách. Nếu chính lượt bot vừa bàn giao cho người thật, lượt đó vẫn có thể để lại một nháp chờ chủ cửa hàng duyệt.
+- Giới hạn tự gửi mỗi ngày theo giờ Việt Nam là 3 lần mỗi hội thoại và 30 lần mỗi cửa hàng. Hệ thống tính các lần đã bắt đầu gửi, kể cả kết quả lỗi hoặc chưa rõ, để tránh vượt hạn mức khi có nhiều yêu cầu đồng thời.
+
 ## Nhận, duyệt và gửi
 
 - Webhook kiểm chữ ký trên nội dung gốc, sau đó tách từng sự kiện và lưu theo `mid` hoặc khóa postback. Sự kiện lặp lại được bỏ qua. Trang xác định cửa hàng và mỗi hội thoại xác định một người nhận. Xem [hợp đồng sự kiện](events.md).
 - Tin của khách được xử lý như dữ liệu bên ngoài. Bot lưu bản nháp mới vào `messenger_outbox`, thay thế bản nháp đang chờ của cùng hội thoại. Trạng thái tạm dừng AI và hạn mức theo cửa hàng được kiểm trước khi gọi mô hình.
 - Chủ cửa hàng chỉnh và duyệt nháp trong hộp thư hoặc ngay trên thẻ chat. Gửi tin tự gõ cũng đi qua outbox. Hộp thư hiển thị tối đa 20 hội thoại và 20 mục lịch sử mỗi lần tải.
 - Khi duyệt, máy chủ xét lần tương tác đến gần nhất đã xác minh thuộc đúng Trang. Flowy dùng cửa sổ trả lời 24 giờ. Tin mô phỏng và tin cũ thiếu dấu nguồn Trang không mở cửa sổ này. [Meta Page Messages](https://developers.facebook.com/docs/graph-api/reference/page/messages/)
-- Máy chủ chỉ gọi Meta sau khi lượt duyệt đã commit và một tiến trình đã nhận quyền gửi. `SENT` cần mã tin của Meta. Lượt gửi bị từ chối có thể được thử lại thủ công từ hộp thư. Với kết quả chưa rõ, kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại. Tin đã gửi không thể hoàn tác.
+- Máy chủ gọi Meta sau khi duyệt hoặc kiểm tra đủ điều kiện tự gửi, và một tiến trình đã nhận quyền gửi trong outbox. `SENT` cần mã tin của Meta. Hộp thư ghi **Đã tự gửi** cho tin bot được Meta xác nhận. Lượt gửi bị từ chối có thể được thử lại thủ công từ hộp thư. Với kết quả chưa rõ, kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại. Tin đã gửi không thể hoàn tác.
 
 | Trạng thái | Ý nghĩa |
 |---|---|

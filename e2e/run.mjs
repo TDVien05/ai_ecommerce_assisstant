@@ -221,17 +221,17 @@ try {
 
   const customerMessage = 'Shop ơi, áo còn hàng không?'
   const psid = randomUUID()
-  const inbound = JSON.stringify({ object: 'page', entry: [{ id: testPageId, messaging: [{
-    sender: { id: psid }, recipient: { id: testPageId }, timestamp: Date.now(),
-    message: { mid: randomUUID(), text: customerMessage },
+  const makeMessengerEvent = (text) => JSON.stringify({ object: 'page', entry: [{ id: testPageId, messaging: [{
+    sender: { id: psid }, recipient: { id: testPageId }, timestamp: Date.now(), message: { mid: randomUUID(), text },
   }] }] })
-  const signature = createHmac('sha256', data.testAppSecret).update(inbound).digest('hex')
-  const accepted = await fetch('http://server:4000/webhooks/messenger', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${signature}` },
-    body: inbound,
-  })
-  assert.equal(accepted.status, 200)
+  async function deliverMessengerEvent(inbound) {
+    const signature = createHmac('sha256', data.testAppSecret).update(inbound).digest('hex')
+    const accepted = await fetch('http://server:4000/webhooks/messenger', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${signature}` }, body: inbound,
+    })
+    assert.equal(accepted.status, 200)
+  }
+  await deliverMessengerEvent(makeMessengerEvent(customerMessage))
   for (let i = 0; i < 80; i++) {
     const { rowCount } = await db.query("SELECT id FROM messenger_outbox WHERE page_id = $1 AND status = 'DRAFT'", [testPageId])
     if (rowCount) break
@@ -277,8 +277,47 @@ try {
     pageId: testPageId, recipient: { id: psid }, messaging_type: 'RESPONSE', message: { text: approvedInChat },
   }])
   await unlink(metaLog)
+  await goToSettings()
+  const replyMode = messengerSettings.getByRole('region', { name: 'Chế độ trả lời' })
+  const approveMode = replyMode.getByRole('button', { name: 'Duyệt trước khi gửi', exact: true })
+  const autoMode = replyMode.getByRole('button', { name: 'Tự gửi', exact: true })
+  const saveMode = replyMode.getByRole('button', { name: 'Lưu chế độ trả lời' })
+  const modePassword = replyMode.getByLabel('Mật khẩu để bật tự gửi')
+  await approveMode.waitFor()
+  assert.equal(await approveMode.getAttribute('aria-pressed'), 'true')
+  await autoMode.click()
+  assert.equal(await saveMode.isDisabled(), true)
+  await modePassword.fill(credentials)
+  async function submitMode() {
+    const [response] = await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/shop/messenger/reply-mode') && r.request().method() === 'PUT'), saveMode.click()])
+    assert.equal(response.status(), 200)
+    return (await response.json()).replyMode
+  }
+  assert.equal((await submitMode()).autoSend, true)
+  const moneyToggle = replyMode.getByLabel('Tự gửi cả tin thanh toán')
+  await moneyToggle.waitFor()
+  assert.equal(await moneyToggle.isChecked(), false)
+  await moneyToggle.check()
+  assert.equal(await saveMode.isDisabled(), true)
+  await modePassword.fill(credentials)
+  assert.equal((await submitMode()).autoSendPayment, true)
+  await moneyToggle.uncheck()
+  assert.equal((await submitMode()).autoSendPayment, false)
+
+  const greetingWebhook = makeMessengerEvent('Chào shop')
+  await Promise.all([deliverMessengerEvent(greetingWebhook), deliverMessengerEvent(greetingWebhook)])
+  for (let i = 0; i < 80; i++) {
+    const { rowCount } = await db.query("SELECT id FROM messenger_outbox WHERE page_id = $1 AND source = 'bot_auto' AND status = 'SENT'", [testPageId])
+    if (rowCount === 1) break
+    if (i === 79) assert.fail('Webhook did not automatically send one Messenger reply')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  }
+  const autoSent = (await readFile(metaLog, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(autoSent, [{ pageId: testPageId, recipient: { id: psid }, messaging_type: 'RESPONSE',
+    message: { text: 'Shop chào bạn. Bạn muốn hỏi về sản phẩm nào?' } }])
   await page.getByRole('button', { name: 'Bot Messenger', exact: true }).click()
-  await page.getByRole('button', { name: /Khách hàng.*Đơn sách của bạn/ }).click()
+  await page.getByRole('button', { name: /Khách hàng.*Shop chào bạn/ }).click()
+  await page.getByText('Đã tự gửi', { exact: true }).waitFor()
   await page.getByText(approvedInChat, { exact: true }).first().waitFor()
 
   await page.getByRole('button', { name: 'Đổi giao diện sáng/tối' }).click()
@@ -291,13 +330,16 @@ try {
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Nguồn dữ liệu tràn chiều ngang')
 
   await goToSettings()
+  await approveMode.click()
+  assert.equal(await modePassword.count(), 0)
+  assert.equal((await submitMode()).autoSend, false)
   await messengerSettings.getByLabel('Nhập lại mật khẩu').fill(credentials)
   await messengerSettings.getByRole('button', { name: 'Gỡ kết nối' }).click()
   await messengerSettings.getByText('Chưa kết nối Messenger', { exact: true }).waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Cài đặt tối tràn chiều ngang')
   await goToSources()
   await messengerSource.getByText('Chưa kết nối', { exact: true }).waitFor()
-  console.log('Messenger: kết nối, trạng thái nguồn, che dữ liệu và gỡ đạt trên giao diện sáng và tối')
+  console.log('Messenger: kết nối, duyệt mặc định, tự gửi, công tắc tiền và gỡ đạt trên giao diện sáng và tối')
   await registration.tracing.stop()
   await registration.close()
   const restartContext = await browser.newContext()

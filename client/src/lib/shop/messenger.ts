@@ -16,12 +16,17 @@ export type MessengerConnection = {
 
 type ConnectionResponse = { messenger: MessengerConnection }
 type ConnectionInput = { pageId: string; accessToken: string; password: string }
+export type MessengerReplyMode = { autoSend: boolean; autoSendPayment: boolean; serverEnabled: boolean; canConfigure: boolean }
+type ReplyModeInput = Pick<MessengerReplyMode, 'autoSend' | 'autoSendPayment'> & { password?: string }
+type ReplyModeResponse = { replyMode: MessengerReplyMode }
 
 export const messengerConfigApi = {
   get: (signal?: AbortSignal) => api.get<ConnectionResponse>('/shop/messenger', undefined, signal),
   set: (body: ConnectionInput) => api.put<ConnectionResponse>('/shop/messenger', body),
   retryWebhook: () => api.post<ConnectionResponse>('/shop/messenger/retry-webhook', {}),
   disconnect: (password: string) => api.post<ConnectionResponse>('/shop/messenger/disconnect', { password }),
+  getReplyMode: (signal?: AbortSignal) => api.get<ReplyModeResponse>('/shop/messenger/reply-mode', undefined, signal),
+  saveReplyMode: (body: ReplyModeInput) => api.put<ReplyModeResponse>('/shop/messenger/reply-mode', body),
 }
 
 export const messengerTokenLabels: Record<MessengerConnection['tokenStatus'], string> = {

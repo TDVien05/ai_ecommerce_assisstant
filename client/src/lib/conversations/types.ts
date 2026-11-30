@@ -13,7 +13,7 @@ export type ChatLine = {
   content: string
   createdAt: string
   status?: DeliveryStatus | null
-  source?: 'bot' | 'owner' | 'assistant' | null
+  source?: 'bot' | 'bot_auto' | 'owner' | 'assistant' | null
   failureReason?: string | null
   failureMessage?: string | null
   canRetry?: boolean

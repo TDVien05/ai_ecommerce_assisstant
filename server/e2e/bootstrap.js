@@ -13,6 +13,7 @@ process.env.DEMO_PASSWORD = randomBytes(18).toString('hex')
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('hex')
 process.env.FB_APP_SECRET = randomBytes(32).toString('hex')
 process.env.FB_APP_ID = '12345'
+process.env.MESSENGER_AUTO_SEND_ENABLED = 'true'
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL })
 const shopId = randomUUID(), userId = randomUUID(), customerId = randomUUID(), orderId = randomUUID()
 const income = 310000 + Math.floor(Math.random() * 100) * 1000
@@ -40,7 +41,8 @@ const scenario = [tool('get_summary', { from, to }), { content: 'Đã tra cứu.
 await writeFile('/shared/scenario.json', JSON.stringify([
   ...scenario, ...scenario, { content: 'Dạ, shop kiểm tra hàng cho bạn.' },
   tool('propose_change', { changes: [{ entity: 'customer_message', action: 'create', data: { text: 'Đơn của bạn đang giao.' } }] }),
-  { content: 'Mình đã soạn nháp.' }, { content: 'Đã nhận yêu cầu.', delayMs: 10000 },
+  { content: 'Mình đã soạn nháp.' }, { content: 'Shop chào bạn. Bạn muốn hỏi về sản phẩm nào?' },
+  { content: 'Đã nhận yêu cầu.', delayMs: 10000 },
 ]))
 await writeFile('/shared/test.json', JSON.stringify({
   shopId, orderId, paymentCode, income, expense, profit, note, testAppSecret: process.env.FB_APP_SECRET,

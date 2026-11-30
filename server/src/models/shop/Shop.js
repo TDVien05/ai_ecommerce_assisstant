@@ -11,6 +11,8 @@ export const Shop = defineModel('Shop', 'shops', {
   fb_page_token_expires_at: opt(ts()),
   fb_page_webhook_state: opt(text()),
   fb_page_webhook_error: opt(text()),
+  messenger_auto_send: bool(),
+  messenger_auto_send_payment: bool(),
   bank_code:            opt(text()),
   bank_account_number:  opt(text()),
   bank_account_name:    opt(text()),

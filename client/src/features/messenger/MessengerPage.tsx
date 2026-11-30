@@ -185,9 +185,9 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                   ) : (
                     <Block key={line.id}>
                       <BlockHeader className="flex-wrap">
-                        <span className="text-sm font-medium">{line.role === 'user' ? 'Khách' : line.source === 'bot' ? 'AI' : 'Cửa hàng'}</span>
+                        <span className="text-sm font-medium">{line.role === 'user' ? 'Khách' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'}</span>
                         <time className="text-xs text-muted-foreground" dateTime={line.createdAt}>{time(line.createdAt)}</time>
-                        {line.status && <Badge variant="outline">{statusLabels[line.status]}</Badge>}
+                        {line.status && <Badge variant="outline">{line.source === 'bot_auto' && line.status === 'SENT' ? 'Đã tự gửi' : statusLabels[line.status]}</Badge>}
                       </BlockHeader>
                       <BlockBody>
                         <p className="m-0 whitespace-pre-wrap break-words">{line.content}</p>

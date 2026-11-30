@@ -62,7 +62,7 @@ export async function findByMid(shopId, mid, db) {
 export async function latestMessengerInbound(shopId, conversationId, pageId, db) {
   requireShopId(shopId)
   const { rows } = await query(
-    `SELECT m.mid, m.created_at > now() - interval '24 hours' AS within_window
+    `SELECT m.mid, m.content, m.created_at > now() - interval '24 hours' AS within_window
        FROM messages m JOIN conversations c ON c.id = m.conversation_id
       WHERE c.shop_id = $1 AND m.conversation_id = $2 AND m.messenger_page_id = $3
         AND m.role = 'user' AND m.created_at <= now()

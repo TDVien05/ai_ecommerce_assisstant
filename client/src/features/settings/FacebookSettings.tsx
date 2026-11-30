@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { messengerConfigApi, messengerTokenLabels, messengerWebhookLabels, type MessengerConnection } from '@/lib/shop/messenger'
+import { messengerConfigApi, messengerTokenLabels, messengerWebhookLabels, type MessengerConnection, type MessengerReplyMode } from '@/lib/shop/messenger'
 
 /** Tab "Cấu hình Facebook": connect or disconnect the shop's Messenger Page. */
 export function FacebookSettings() {
@@ -13,6 +13,17 @@ export function FacebookSettings() {
   const [pageId, setPageId] = useState('')
   const [accessToken, setAccessToken] = useState('')
   const [ownerPassword, setOwnerPassword] = useState('')
+  const [replyMode, setReplyMode] = useState<MessengerReplyMode | null>(null)
+  const [modeDraft, setModeDraft] = useState<Pick<MessengerReplyMode, 'autoSend' | 'autoSendPayment'> | null>(null)
+  const [modePassword, setModePassword] = useState('')
+  const [modeError, setModeError] = useState('')
+  const [modeBusy, setModeBusy] = useState(false)
+  const [modeReload, setModeReload] = useState(0)
+  const mode = modeDraft ?? replyMode
+  const needsModePassword = Boolean(mode && replyMode && (
+    (mode.autoSend && !replyMode.autoSend) || (mode.autoSendPayment && !replyMode.autoSendPayment)
+  ))
+  const hasModeChanges = mode && replyMode && (mode.autoSend !== replyMode.autoSend || mode.autoSendPayment !== replyMode.autoSendPayment)
 
   useEffect(() => {
     const request = new AbortController()
@@ -23,6 +34,36 @@ export function FacebookSettings() {
       })
     return () => request.abort()
   }, [reload])
+
+  useEffect(() => {
+    const request = new AbortController()
+    messengerConfigApi.getReplyMode(request.signal)
+      .then(({ replyMode: saved }) => { if (!request.signal.aborted) setReplyMode(saved) })
+      .catch((err: unknown) => {
+        if (!request.signal.aborted) setModeError(err instanceof Error ? err.message : 'Không tải được chế độ trả lời Messenger.')
+      })
+    return () => request.abort()
+  }, [modeReload])
+
+  async function saveReplyMode() {
+    if (!mode || !hasModeChanges || modeBusy) return
+    setModeBusy(true)
+    setModeError('')
+    try {
+      const { replyMode: saved } = await messengerConfigApi.saveReplyMode({
+        autoSend: mode.autoSend, autoSendPayment: mode.autoSendPayment,
+        ...(needsModePassword && { password: modePassword }),
+      })
+      setReplyMode(saved)
+      setModeDraft(null)
+      toast.success('Đã lưu chế độ trả lời Messenger.')
+    } catch (err) {
+      setModeError(err instanceof Error ? err.message : 'Không lưu được chế độ trả lời Messenger.')
+    } finally {
+      setModePassword('')
+      setModeBusy(false)
+    }
+  }
 
   async function update(action: 'connect' | 'disconnect') {
     setBusy(true); setError('')
@@ -109,5 +150,39 @@ export function FacebookSettings() {
         {!connection && <Button type="button" variant="outline" onClick={() => { setError(''); setReload((value) => value + 1) }}>Thử lại</Button>}
       </div>
     )}
+    <section className="flex flex-col gap-3 border-t border-border pt-4" aria-labelledby="messenger-reply-mode">
+      <h3 id="messenger-reply-mode" className="m-0 text-sm font-semibold">Chế độ trả lời</h3>
+      {!replyMode && !modeError && <p role="status" className="m-0 text-sm text-muted-foreground">Đang tải chế độ trả lời…</p>}
+      {replyMode && !replyMode.canConfigure && <p className="m-0 text-sm text-muted-foreground">Cửa hàng dùng thử luôn duyệt trước khi gửi.</p>}
+      {replyMode?.canConfigure && mode && (
+        <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void saveReplyMode() }}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Chế độ gửi tin">
+            <Button type="button" variant={mode.autoSend ? 'outline' : 'default'} aria-pressed={!mode.autoSend} disabled={modeBusy}
+              onClick={() => { setModeDraft({ autoSend: false, autoSendPayment: false }); setModePassword('') }}>Duyệt trước khi gửi</Button>
+            <Button type="button" variant={mode.autoSend ? 'default' : 'outline'} aria-pressed={mode.autoSend} disabled={modeBusy}
+              onClick={() => setModeDraft({ autoSend: true, autoSendPayment: mode.autoSendPayment })}>Tự gửi</Button>
+          </div>
+          {!replyMode.serverEnabled && <p className="m-0 text-sm text-muted-foreground">Máy chủ đang tắt tự gửi. Tin nhắn vẫn chờ duyệt.</p>}
+          {mode.autoSend && <>
+            <p className="m-0 text-sm text-muted-foreground">Bot có thể gửi tin đủ điều kiện ngay. Tin đã gửi không thu hồi được.</p>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-primary" checked={mode.autoSendPayment} disabled={modeBusy || !replyMode.autoSend}
+                onChange={(event) => setModeDraft({ autoSend: true, autoSendPayment: event.target.checked })} />
+              Tự gửi cả tin thanh toán
+            </label>
+          </>}
+          {needsModePassword && <label className="flex flex-col gap-2 text-sm">
+            Mật khẩu để bật tự gửi
+            <Input required type="password" autoComplete="current-password" value={modePassword} disabled={modeBusy}
+              onChange={(event) => setModePassword(event.target.value)} />
+          </label>}
+          <Button className="self-start" type="submit" disabled={modeBusy || !hasModeChanges || (needsModePassword && !modePassword)}>Lưu chế độ trả lời</Button>
+        </form>
+      )}
+      {modeError && <div className="flex flex-wrap items-center gap-2">
+        <p role="alert" className="m-0 text-sm text-risk-high">{modeError}</p>
+        {!replyMode && <Button type="button" variant="outline" onClick={() => { setModeError(''); setModeReload((value) => value + 1) }}>Tải lại chế độ trả lời</Button>}
+      </div>}
+    </section>
   </section>
 }

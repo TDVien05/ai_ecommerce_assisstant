@@ -6,6 +6,7 @@ process.env.JWT_SECRET = 'test-secret-only'
 process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.AI_MOCK = 'true'
 process.env.AI_DAILY_RUN_LIMIT = '50'
+process.env.MESSENGER_AUTO_SEND_ENABLED = 'false'
 
 import { test, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -231,7 +232,7 @@ test('qua handler: khách nhắn thì bot lưu nháp để chủ shop duyệt', 
   }
 })
 
-test('qua handler: bot bị tắt thì KHÔNG gọi AI, KHÔNG gửi tin', async (t) => {
+test('qua handler: bot đã tắt thì chỉ lưu tin khách, không tạo nháp hoặc gửi tin', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   const psid = `psid-${Date.now()}`
@@ -260,6 +261,26 @@ test('qua handler: bot bị tắt thì KHÔNG gọi AI, KHÔNG gửi tin', async
     assert.deepEqual(list.map((row) => row.role), ['user'], 'chỉ có tin của khách')
     const { rowCount } = await pool.query('SELECT id FROM messenger_outbox WHERE shop_id = $1', [shop.id])
     assert.equal(rowCount, 0)
+  } finally {
+    send.restore()
+    await dropShops(shop.id)
+  }
+})
+
+test('cờ máy chủ tắt thì shop đã bật vẫn chỉ soạn nháp', async (t) => {
+  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop()
+  const send = mockSend()
+  try {
+    await pool.query('UPDATE shops SET messenger_auto_send = true WHERE id = $1', [shop.id])
+    const psid = randomUUID()
+    const { conversation, mid } = await seedConversation(shop, psid, 'Chào shop')
+    const result = await bot.answerCustomer({
+      shopId: shop.id, psid, conversationId: conversation.id, inboundMid: mid,
+      runAi: async () => ({ text: 'Shop chào bạn. Bạn muốn hỏi về sản phẩm nào?', stopReason: 'answer', toolCalls: [] }),
+    })
+    assert.equal(result.draft.status, 'DRAFT')
+    assert.equal(send.calls.length, 0)
   } finally {
     send.restore()
     await dropShops(shop.id)

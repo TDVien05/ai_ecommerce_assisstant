@@ -22,6 +22,12 @@ export const disconnectMessenger = validate(
   z.object({ password: ownerPassword }).strict(), 'body', 'Bạn cần nhập lại mật khẩu để gỡ kết nối.',
 )
 
+export const changeMessengerReplyMode = validate(z.object({
+  autoSend: z.boolean(),
+  autoSendPayment: z.boolean(),
+  password: ownerPassword.optional(),
+}).strict(), 'body', 'Chế độ trả lời Messenger không hợp lệ.')
+
 export const updateShop = validate(z.object({
   name: z.string().trim().min(1).max(120).optional(),
   bankCode: z.string().trim().max(20).nullable().optional(),
