@@ -2,14 +2,23 @@ import * as conversationRepo from '../../repositories/messenger/conversation.rep
 import * as outbox from '../../repositories/messenger/messengerOutbox.repository.js'
 import { notFound } from '../../errors/index.js'
 import { deliveryFailureMessage } from './graph.client.js'
+import { reportProfileImageError, scheduleProfileRefresh } from './profile.service.js'
 
-export async function getConversations(shopId) {
+export async function getConversations(shopId, { refreshProfiles } = {}) {
   const rows = await conversationRepo.listInbox(shopId)
+  if (refreshProfiles) {
+    for (const row of rows.filter((row) => row.profile_due).slice(0, 4)) {
+      scheduleProfileRefresh(shopId, row.id)
+    }
+  }
   return rows.map((row) => ({
     id: row.id, customerName: row.customer_name, aiPaused: row.ai_paused,
+    avatarUrl: row.avatar_url, avatarVersion: row.avatar_version,
     lastMessage: row.last_message, updatedAt: row.updated_at, pendingDrafts: row.pending_drafts,
   }))
 }
+
+export { reportProfileImageError }
 
 export async function getMessages(shopId, conversationId) {
   if (!await conversationRepo.findById(shopId, conversationId)) {

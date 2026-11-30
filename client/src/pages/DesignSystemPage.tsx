@@ -13,6 +13,7 @@ import {
   ChatFeed,
   ChatFooter,
   Composer,
+  CustomerAvatar,
   DayDivider,
   Money,
   OrderStatusBadge,
@@ -83,6 +84,7 @@ function HubChat({ open }: { open: (id: string) => void }) {
     <>
       <ChatFeed>
         <DayDivider>Hôm nay, 26/11</DayDivider>
+        <AssistantMessage><div className="flex items-center gap-2"><CustomerAvatar name="Minh Anh" /><span>Minh Anh</span></div></AssistantMessage>
         <AssistantMessage><DataTable columns={[{ key: 'name', label: 'Chức năng', kind: 'text' }]} rows={FEATURES.map((item) => [item.label])} source="ví dụ" updatedAt="—" how="Danh sách chức năng." /></AssistantMessage>
         <AssistantMessage>
           <ThreadSummary

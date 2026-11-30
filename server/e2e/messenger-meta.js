@@ -36,6 +36,9 @@ globalThis.fetch = async (input, init) => {
     if (registeredPages.has(pageId)) return Response.json({ data: [{ id: process.env.FB_APP_ID, subscribed_fields: fields }] })
   }
   if (url.pathname.endsWith('/me') && url.searchParams.get('fields') === 'id' && pageId) return Response.json({ id: pageId })
+  if (pageId && /\/\d+$/.test(url.pathname) && url.searchParams.get('fields') === 'first_name,last_name,profile_pic') {
+    return Response.json({ first_name: 'Minh', last_name: 'Anh', profile_pic: 'https://test.fbcdn.net/profile.png' })
+  }
   if (pageId && url.pathname.endsWith(`/${pageId}/messages`) && init?.method === 'POST') {
     const sent = { pageId, ...JSON.parse(init.body) }
     await appendFile('/shared/messenger-sent.jsonl', JSON.stringify(sent) + '\n')

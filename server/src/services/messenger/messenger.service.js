@@ -4,6 +4,7 @@ import * as messageRepo from '../../repositories/messenger/message.repository.js
 import { onEvent } from '../webhook/webhook.service.js'
 import { checkBotReply } from './gate.service.js'
 import { answerCustomer } from './bot.service.js'
+import { scheduleProfileRefresh } from './profile.service.js'
 import { logger } from '../../lib/logger.js'
 
 /**
@@ -80,6 +81,7 @@ export async function handleMessengerEvent({ eventId, shopId, externalId, provid
   const saved = await saveInbound({ shopId, psid, mid, text, createdAt, messengerPageId })
   if (!saved) return null
   if (!messengerPageId) return { saved, gate: null, reply: null }
+  scheduleProfileRefresh(shopId, saved.conversation_id, { pageId: messengerPageId })
 
   // Decide here, before any AI work: a paused conversation or an exhausted quota costs nothing.
   const gate = await checkBotReply(shopId, psid)

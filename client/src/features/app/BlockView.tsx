@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AgentStep, AssistantText, Block as FlowyBlock, BlockHeader, BlockBody, BlockFooter, DataTable, ProactiveNotice, ResultCard, RiskAlert, ThreadSummary } from '@/components/flowy'
+import { AgentStep, AssistantText, Block as FlowyBlock, BlockHeader, BlockBody, BlockFooter, CustomerAvatar, DataTable, ProactiveNotice, ResultCard, RiskAlert, ThreadSummary } from '@/components/flowy'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { conversationsApi, type MessageRecipient } from '@/lib/conversations'
 import { realLedgerTemplatesApi } from '@/lib/ledgerTemplates'
 import { exportExcel, exportPdf } from '@/features/ledgerTemplates/exportBook'
 import { ai, type Block } from '@/lib/ai'
@@ -53,16 +54,17 @@ function SensitiveStep({ block }: { block: Extract<Block, { type: 'agentStep' }>
 }
 
 function MessageDraftStep({ block }: { block: Extract<Block, { type: 'agentStep' }> }) {
-  const [recipients,setRecipients] = useState<{id:string;name:string}[]>([])
+  const [recipients,setRecipients] = useState<MessageRecipient[]>([])
   const [selected,setSelected] = useState(block.messageDraft?.conversationId ?? '')
   const [text,setText] = useState(block.messageDraft?.text ?? '')
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
+  const recipient = recipients.find((item) => item.id === selected)
   const pending = block.deliveryStatus === 'APPROVED' || block.deliveryStatus === 'SENDING'
   useEffect(() => {
     if (block.state !== 'waiting') return
     let active=true
-    api.get<{items:{id:string;name:string}[]}>('/assistant/message-recipients').then((value)=>{if(active)setRecipients(value.items)}).catch((err:unknown)=>{if(active)setError(err instanceof Error ? err.message : 'Không tải được hội thoại.')})
+    api.get<{items:MessageRecipient[]}>('/assistant/message-recipients').then((value)=>{if(active)setRecipients(value.items)}).catch((err:unknown)=>{if(active)setError(err instanceof Error ? err.message : 'Không tải được hội thoại.')})
     return ()=>{active=false}
   },[block.state])
   async function send(refresh = false) {
@@ -80,9 +82,14 @@ function MessageDraftStep({ block }: { block: Extract<Block, { type: 'agentStep'
   }
   const extra=block.state==='waiting' ? <div className="mt-3 flex flex-col gap-2 border border-border p-3">
     <label htmlFor={`recipient-${block.stepId}`}>Người nhận</label>
-    <select id={`recipient-${block.stepId}`} className="h-9 rounded-sm border border-input bg-background px-3 text-sm" value={selected} onChange={(event)=>setSelected(event.target.value)}>
-      <option value="">Chọn hội thoại</option>{recipients.map((item)=><option key={item.id} value={item.id}>{item.name} · {item.id.slice(0,8)}</option>)}
-    </select>
+    <div className="flex min-w-0 items-center gap-2">
+      {recipient && <CustomerAvatar name={recipient.name} src={recipient.avatarUrl} version={recipient.avatarVersion} onImageError={() => {
+        if (recipient.avatarVersion) void conversationsApi.reportImageError(recipient.id, recipient.avatarVersion).catch(() => {})
+      }} />}
+      <select id={`recipient-${block.stepId}`} className="h-9 min-w-0 flex-1 rounded-sm border border-input bg-background px-3 text-sm" value={selected} onChange={(event)=>setSelected(event.target.value)}>
+        <option value="">Chọn hội thoại</option>{recipients.map((item)=><option key={item.id} value={item.id}>{item.name} · {item.id.slice(0,8)}</option>)}
+      </select>
+    </div>
     <label htmlFor={`message-${block.stepId}`}>Nội dung tin nhắn</label>
     <textarea id={`message-${block.stepId}`} className="min-h-24 rounded-sm border border-input bg-background p-3 text-sm" maxLength={2000} value={text} onChange={(event)=>setText(event.target.value)} />
     <p>Tin đã gửi không thể hoàn tác. Chỉ gửi khi bạn duyệt.</p>{error && <p role="alert">{error}</p>}

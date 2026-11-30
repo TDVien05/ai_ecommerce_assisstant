@@ -63,6 +63,58 @@ export async function update(shopId, id, patch, db) {
   return rows[0] ?? null
 }
 
+export async function claimMessengerProfile(shopId, { conversationId, pageId, encryptedToken, brokenVersion }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE customers u SET
+       messenger_profile_name = CASE WHEN u.messenger_profile_page_id = $3 THEN u.messenger_profile_name END,
+       messenger_profile_picture = CASE WHEN u.messenger_profile_page_id = $3 THEN u.messenger_profile_picture END,
+       messenger_profile_fetched_at = CASE WHEN u.messenger_profile_page_id = $3 THEN u.messenger_profile_fetched_at END,
+       messenger_profile_image_retry_at = CASE
+         WHEN $5::timestamptz IS NOT NULL THEN now()
+         WHEN u.messenger_profile_page_id = $3 THEN u.messenger_profile_image_retry_at END,
+       messenger_profile_page_id = $3, messenger_profile_attempted_at = date_trunc('milliseconds', clock_timestamp())
+     FROM conversations c JOIN shops s ON s.id = c.shop_id
+     WHERE u.shop_id = $1 AND c.id = $2 AND c.shop_id = u.shop_id AND c.customer_id = u.id
+       AND NOT s.is_demo AND s.fb_page_id = $3 AND s.fb_page_token = $4 AND u.psid ~ '^[0-9]{1,32}$'
+       AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role = 'user' AND m.messenger_page_id = $3)
+       AND (u.messenger_profile_page_id IS DISTINCT FROM $3 OR u.messenger_profile_attempted_at IS NULL
+         OR u.messenger_profile_attempted_at <= now() - interval '24 hours'
+         OR ($5::timestamptz IS NOT NULL AND u.messenger_profile_fetched_at = $5
+           AND u.messenger_profile_attempted_at = $5
+           AND (u.messenger_profile_image_retry_at IS NULL OR u.messenger_profile_image_retry_at <= now() - interval '24 hours')))
+     RETURNING u.id, u.psid, u.messenger_profile_attempted_at AS attempted_at`,
+    [shopId, conversationId, pageId, encryptedToken, brokenVersion ?? null], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function storeMessengerProfile(shopId, { customerId, pageId, encryptedToken, attemptedAt, name, picture }, db) {
+  requireShopId(shopId)
+  const { rowCount } = await query(
+    `UPDATE customers u SET messenger_profile_name = COALESCE($6, u.messenger_profile_name), messenger_profile_picture = $7,
+       messenger_profile_fetched_at = $5
+     FROM shops s WHERE u.shop_id = $1 AND u.id = $2 AND s.id = u.shop_id AND NOT s.is_demo
+       AND s.fb_page_id = $3 AND s.fb_page_token = $4 AND u.messenger_profile_page_id = $3
+       AND u.messenger_profile_attempted_at = $5`,
+    [shopId, customerId, pageId, encryptedToken, attemptedAt, name, picture], db,
+  )
+  return rowCount === 1
+}
+
+export async function clearBrokenMessengerImage(shopId, conversationId, version, db) {
+  requireShopId(shopId)
+  const { rowCount } = await query(
+    `UPDATE customers u SET messenger_profile_picture = NULL
+     FROM conversations c JOIN shops s ON s.id = c.shop_id
+     WHERE u.shop_id = $1 AND c.id = $2 AND c.shop_id = u.shop_id AND c.customer_id = u.id
+       AND NOT s.is_demo AND s.fb_page_id = u.messenger_profile_page_id
+       AND u.messenger_profile_fetched_at = $3 AND u.messenger_profile_picture IS NOT NULL`,
+    [shopId, conversationId, version], db,
+  )
+  return rowCount === 1
+}
+
 /** Demo copy: customers of the template shop, in the caller's transaction. */
 export async function copyFromShop(shopId, templateId, db) {
   await query(

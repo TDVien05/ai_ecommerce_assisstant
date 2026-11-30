@@ -27,7 +27,12 @@ export async function rejectDraft(req, res) {
 }
 
 export async function listConversations(req, res) {
-  res.json({ items: await inbox.getConversations(req.auth.shopId) })
+  res.json({ items: await inbox.getConversations(req.auth.shopId, req.validatedQuery) })
+}
+
+export async function reportProfileImageError(req, res) {
+  await inbox.reportProfileImageError(req.auth.shopId, req.params.id, req.body.version)
+  res.sendStatus(204)
 }
 
 export async function listMessages(req, res) {

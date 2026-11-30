@@ -1,4 +1,7 @@
-export type Conversation = {
+type ProfileImage = { avatarUrl?: string | null; avatarVersion?: string | null }
+export type MessageRecipient = ProfileImage & { id: string; name: string }
+
+export type Conversation = ProfileImage & {
   id: string
   customerName: string
   aiPaused: boolean
@@ -19,7 +22,8 @@ export type ChatLine = {
   canRetry?: boolean
 }
 export interface ConversationsApi {
-  list(signal?: AbortSignal): Promise<{ items: Conversation[] }>
+  list(signal?: AbortSignal, options?: { refreshProfiles?: boolean }): Promise<{ items: Conversation[] }>
+  reportImageError(id: string, version: string): Promise<void>
   messages(id: string, signal?: AbortSignal): Promise<{ items: ChatLine[] }>
   send(id: string, body: { content: string; requestId: string }): Promise<{ draft: { status: DeliveryStatus } }>
   update(id: string, body: { aiPaused: boolean }): Promise<{ conversation: Pick<Conversation, 'id' | 'aiPaused'> }>

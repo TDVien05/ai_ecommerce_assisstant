@@ -220,7 +220,10 @@ try {
   await messengerSource.getByText('Chưa nhận tin', { exact: true }).waitFor()
 
   const customerMessage = 'Shop ơi, áo còn hàng không?'
-  const psid = randomUUID()
+  const psid = String(BigInt(`0x${randomUUID().replaceAll('-', '').slice(0, 14)}`))
+  await page.route('https://test.fbcdn.net/profile.png', (route) => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>',
+  }))
   const makeMessengerEvent = (text) => JSON.stringify({ object: 'page', entry: [{ id: testPageId, messaging: [{
     sender: { id: psid }, recipient: { id: testPageId }, timestamp: Date.now(), message: { mid: randomUUID(), text },
   }] }] })
@@ -233,9 +236,10 @@ try {
   }
   await deliverMessengerEvent(makeMessengerEvent(customerMessage))
   for (let i = 0; i < 80; i++) {
-    const { rowCount } = await db.query("SELECT id FROM messenger_outbox WHERE page_id = $1 AND status = 'DRAFT'", [testPageId])
-    if (rowCount) break
-    if (i === 79) assert.fail('Webhook did not prepare the Messenger draft')
+    const draft = await db.query("SELECT id FROM messenger_outbox WHERE page_id = $1 AND status = 'DRAFT'", [testPageId])
+    const profile = await db.query("SELECT id FROM customers WHERE messenger_profile_page_id = $1 AND messenger_profile_name = 'Minh Anh'", [testPageId])
+    if (draft.rowCount && profile.rowCount) break
+    if (i === 79) assert.fail('Webhook did not prepare the Messenger draft and customer profile')
     await new Promise((resolve) => setTimeout(resolve, 30))
   }
   const metaLog = '/shared/messenger-sent.jsonl'
@@ -245,7 +249,10 @@ try {
   const notice = page.getByRole('region', { name: 'Thông báo chủ động' })
   await notice.getByText('Có 1 tin khách chờ duyệt', { exact: true }).waitFor()
   await notice.getByRole('button', { name: 'Mở Messenger', exact: true }).click()
-  await page.getByRole('button', { name: /Khách hàng.*nháp chờ duyệt/ }).click()
+  await page.getByRole('button', { name: /Minh Anh.*nháp chờ duyệt/ }).click()
+  const customerAvatar = page.getByRole('region', { name: 'Nội dung hội thoại' }).locator('img')
+  await customerAvatar.waitFor()
+  assert.equal(await customerAvatar.getAttribute('referrerpolicy'), 'no-referrer')
   const draftInput = page.getByLabel('Nội dung nháp')
   await draftInput.waitFor()
   assert.equal(await draftInput.inputValue(), 'Dạ, shop kiểm tra hàng cho bạn.')
@@ -267,6 +274,8 @@ try {
   const recipients = page.getByLabel('Người nhận', { exact: true })
   await recipients.locator('option').nth(1).waitFor({ state: 'attached' })
   await recipients.selectOption({ index: 1 })
+  assert.match(await recipients.locator('option:checked').innerText(), /^Minh Anh/)
+  await recipients.locator('..').locator('img').waitFor()
   const approvedInChat = 'Đơn sách của bạn đang được giao.'
   await page.getByLabel('Nội dung tin nhắn', { exact: true }).fill(approvedInChat)
   await assert.rejects(readFile(metaLog), { code: 'ENOENT' })
@@ -316,7 +325,7 @@ try {
   assert.deepEqual(autoSent, [{ pageId: testPageId, recipient: { id: psid }, messaging_type: 'RESPONSE',
     message: { text: 'Shop chào bạn. Bạn muốn hỏi về sản phẩm nào?' } }])
   await page.getByRole('button', { name: 'Bot Messenger', exact: true }).click()
-  await page.getByRole('button', { name: /Khách hàng.*Shop chào bạn/ }).click()
+  await page.getByRole('button', { name: /Minh Anh.*Shop chào bạn/ }).click()
   await page.getByText('Đã tự gửi', { exact: true }).waitFor()
   await page.getByText(approvedInChat, { exact: true }).first().waitFor()
 

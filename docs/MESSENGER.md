@@ -53,6 +53,14 @@ Quyết định ngày 30/11/2026: **tin tư vấn cho khách** và **tin thanh t
 
 Cho đến khi tính năng này được triển khai, mọi mô tả "duyệt rồi mới gửi" trong tài liệu này vẫn đúng.
 
+## Tên và ảnh đại diện khách hàng
+
+Flowy lấy `first_name`, `last_name` và `profile_pic` từ User Profile API bằng mã truy cập của Trang đang nhận tin. Meta yêu cầu Advanced Access của **Business Asset User Profile Access** qua App Review và giới hạn dữ liệu theo trạng thái đồng ý hoặc công khai của khách. Standard Access dùng để phát triển với tài khoản có vai trò trên ứng dụng. Việc nhắn tin được với tài khoản thử không xác nhận quyền lấy hồ sơ của khách ngoài nhóm đó. [User Profile API](https://developers.facebook.com/documentation/business-messaging/messenger-platform/identity/user-profile), [Business Asset User Profile Access](https://developers.facebook.com/documentation/development/features-reference/business-asset-user-profile-access), [Messenger Quick Start](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start).
+
+Máy chủ làm mới hồ sơ trong nền sau khi lưu tin đến hợp lệ hoặc khi mở hộp thư. Flowy dùng chu kỳ 24 giờ để làm mới dữ liệu và thử lại sau lỗi. Meta cho biết URL ảnh hết hạn nhưng không công bố thời hạn cố định. Khi ảnh lỗi, giao diện hiện chữ cái đầu và có thể yêu cầu lấy lại một lần sớm trong chu kỳ nếu lần lấy trước thành công. Tên do chủ cửa hàng lưu và tên từ đơn hàng có ưu tiên cao hơn tên Facebook.
+
+Hộp thư và thẻ chọn người nhận chỉ trả tên, URL ảnh và phiên bản ảnh theo cửa hàng và Trang hiện tại. Cửa hàng thử hiện chữ cái đầu. Ảnh hồ sơ không vào ngữ cảnh mô hình và tên, URL ảnh, mã truy cập không vào nhật ký làm mới hồ sơ.
+
 ## Kiểm thử trong Docker
 
 Từ thư mục gốc, chuẩn bị image một lần. Lần đầu có thể cần mạng để lấy image nền và các gói cài đặt.

@@ -205,6 +205,10 @@ export async function removePageWebhook(pageId) {
   }
 }
 
+export function readUserProfile(psid, token) {
+  return call(encodeURIComponent(psid), { fields: 'first_name,last_name,profile_pic' }, token)
+}
+
 /** Submit an approved text; an ambiguous response must never be retried. */
 export async function sendText({ pageId, psid, text, token }) {
   const headers = { 'Content-Type': 'application/json', ...pageAuthorization(token) }
