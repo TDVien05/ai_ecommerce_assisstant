@@ -135,6 +135,8 @@ Proposes 1 to 20 changes for the owner to approve (`tools/change.js` and the `ch
 - Write or run SQL.
 - Send messages in bulk or without approval.
 
+This list describes the **owner's assistant** and stays true after the planned Messenger auto-send: a `customer_message` the owner asks for still needs approval. The planned auto-send applies only to the Messenger bot's advice and payment messages. It is not in the code yet; see [tools.md](tools.md), section 2.1.
+
 ## When the AI is unavailable
 
 Basic mode (`fallback.js`) matches keywords to one read tool: `get_summary`, `list_ledger`, `list_orders` or `get_order`. It proposes no changes. The server logs the reason and provider status without message content or keys.

@@ -3,6 +3,17 @@
 ## Core principle
 **The only source of truth is SePay's balance-change webhook.** Screenshots, "I've paid" messages or receipts sent by the customer are **never** used to confirm an order, because that is the most common scam (fake or edited receipts).
 
+## Planned change (not in code yet)
+
+The rest of this document describes the current code, where an order exists before payment. Under the plan in [tools.md](tools.md):
+
+- The server first stores a **payment request** (code, items, prices, shipping fee, 30-minute deadline). It is not an order.
+- The paid order is created only when a verified webhook matches the code, receiving account and amount, in **one DB transaction** with the ledger entry and the stock decrement. A repeated webhook must not create a second order.
+- Short, late or wrong-account transfers create no order; they are recorded and the owner gets a task.
+- If stock is short, the paid order is still created, flagged and reported to the owner. Stock never goes negative, and the quantity actually taken is recorded per line.
+
+The core principle above does not change: only the verified webhook proves payment, and the model can neither confirm money nor create a paid order.
+
 ## Payment code generation
 - Each order has a unique `payment_code`: a fixed prefix + a random string, e.g. `DH8F3K2A` (excluding easily confused characters such as `0/O`, `1/I`).
 - Configure the same prefix in SePay (*Cấu trúc mã thanh toán* / payment code structure). With the "only send when a payment code is present" option enabled, SePay only fires the webhook for transactions that contain a code.

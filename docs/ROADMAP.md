@@ -18,10 +18,15 @@
 - [ ] Pass test cases 1–2 in [AI_AGENT.md](AI_AGENT.md)
 
 ## M3 — Order creation
-- [ ] Tools `get_customer_profile`, `create_order`, `cancel_order`
-- [ ] Generate `payment_code` + VietQR image sent via Messenger
-- [ ] Expiry job for `AWAITING_PAYMENT` orders
-- [ ] Pass test cases 3–4
+Flow and rules: [tools.md](tools.md). An order is created by the server only after the money matches.
+- [ ] Stock per size and color
+- [ ] Mock shipping fee by region and item count (project-defined figures, not GHN prices; formula in [tools.md](tools.md), section 3.2) and the shop's dispatch province setting
+- [ ] Tools `quote_order`, `create_payment_request` (replaces `create_order`); `get_customer_profile` is already in the bot
+- [ ] Payment request with `payment_code`, a 30-minute deadline and a VietQR message the bot sends without approval (enable together with the M4 reconciliation change)
+- [ ] On a matching payment, create the paid order, write the ledger and decrement stock in one transaction; flag a stock shortage and notify the owner
+- [ ] Tool `cancel_order` (proposal only) for paid orders not yet shipping; manual refund: `PAID` → `CANCELLED` → `REFUNDED`
+- [ ] Auto-send advice messages only after the server checks, the shop-wide off switch and their tests exist
+- [ ] Pass test cases 3–4 and 8–12 in [AI_AGENT.md](AI_AGENT.md)
 
 ## M4 — Payments & anti-scam
 - [ ] `POST /webhooks/sepay` following the checklist in [PAYMENT_ANTI_SCAM.md](PAYMENT_ANTI_SCAM.md)

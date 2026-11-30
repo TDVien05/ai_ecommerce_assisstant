@@ -36,6 +36,12 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 | `UNKNOWN` | Kết quả chưa xác nhận, ví dụ mất kết nối hoặc thiếu mã tin |
 | `REJECTED`, `EXPIRED` | Đã từ chối, bị thay bởi bản mới hoặc quá cửa sổ trả lời |
 
+### Kế hoạch tự gửi (chưa có trong mã)
+
+Quyết định ngày 30/11/2026: **tin tư vấn cho khách** và **tin thanh toán kèm mã QR** sẽ được gửi mà không chờ chủ cửa hàng duyệt. Tin tư vấn phải qua bước kiểm tra của máy chủ; không đạt hoặc không kiểm được thì vẫn là bản nháp. Khiếu nại, hoàn tiền, yêu cầu huỷ, thiếu hàng và câu trả lời dự phòng vẫn do chủ cửa hàng xử lý. Phạm vi, bước kiểm tra, điều kiện gửi và công tắc tắt nằm ở mục 2.1 của [tools.md](tools.md).
+
+Cho đến khi tính năng này được triển khai, mọi mô tả "duyệt rồi mới gửi" trong tài liệu này vẫn đúng.
+
 ## Kiểm thử trong Docker
 
 Từ thư mục gốc, chuẩn bị image một lần. Lần đầu có thể cần mạng để lấy image nền và các gói cài đặt.
