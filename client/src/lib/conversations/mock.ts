@@ -11,6 +11,7 @@ async function demoSend(): Promise<never> {
 }
 export const mockConversations: ConversationsApi = {
   async list() { return reply({ items: conversations }) },
+  async reportImageError() {},
   async messages(id) { find(id); return reply({ items: lines[id] ?? [] }) },
   send: demoSend,
   approve: demoSend,

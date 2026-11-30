@@ -6,7 +6,8 @@ const conversation = (id: string) => `${base}/conversations/${encodeURIComponent
 const draft = (id: string) => `${base}/drafts/${encodeURIComponent(id)}`
 
 export const httpConversations: ConversationsApi = {
-  list: (signal) => api.get(`${base}/conversations`, undefined, signal),
+  list: (signal, options) => api.get(`${base}/conversations`, options?.refreshProfiles ? { refreshProfiles: '1' } : undefined, signal),
+  reportImageError: (id, version) => api.post(`${conversation(id)}/profile-image-error`, { version }),
   messages: (id, signal) => api.get(`${conversation(id)}/messages`, undefined, signal),
   send: (id, body) => api.post(`${conversation(id)}/messages`, body),
   update: (id, body) => api.patch(conversation(id), body),

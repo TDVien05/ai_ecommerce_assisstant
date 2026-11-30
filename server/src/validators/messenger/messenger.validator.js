@@ -15,6 +15,14 @@ export const pauseBody = validate(
   'Trạng thái trợ lý không hợp lệ.',
 )
 
+export const inboxQuery = validate(
+  z.object({ refreshProfiles: z.literal('1').optional() }).strict(), 'query', 'Yêu cầu tải hộp thư không hợp lệ.',
+)
+
+export const profileImageBody = validate(
+  z.object({ version: z.iso.datetime() }).strict(), 'body', 'Phiên bản ảnh không hợp lệ.',
+)
+
 export const draftId = validate(
   z.object({ id: z.string().uuid() }).strict(), 'params', 'Mã nháp không hợp lệ.',
 )

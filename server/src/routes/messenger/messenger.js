@@ -5,7 +5,8 @@ import * as validator from '../../validators/messenger/messenger.validator.js'
 // Messenger owner actions, mounted under /api/messenger after requireAuth.
 export const messengerRouter = Router()
 
-messengerRouter.get('/conversations', controller.listConversations)
+messengerRouter.get('/conversations', validator.inboxQuery, controller.listConversations)
+messengerRouter.post('/conversations/:id/profile-image-error', validator.conversationId, validator.profileImageBody, controller.reportProfileImageError)
 messengerRouter.get('/conversations/:id/messages', validator.conversationId, controller.listMessages)
 messengerRouter.post('/conversations/:id/messages', validator.conversationId, validator.sendBody, controller.sendOwnerMessage)
 

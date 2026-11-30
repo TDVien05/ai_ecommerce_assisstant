@@ -3,6 +3,14 @@ import { query } from '../../config/database.js'
 import { requireShopId } from '../guard.js'
 
 const columns = 'id, shop_id, customer_id, ai_paused, created_at'
+const currentProfile = 'NOT s.is_demo AND s.fb_page_id = u.messenger_profile_page_id'
+const customerName = `COALESCE(NULLIF(BTRIM(u.name), ''), (
+  SELECT NULLIF(BTRIM(o.shipping_name), '') FROM orders o
+   WHERE o.shop_id = c.shop_id AND o.customer_id = u.id AND NULLIF(BTRIM(o.shipping_name), '') IS NOT NULL
+   ORDER BY o.created_at DESC, o.id DESC LIMIT 1
+), CASE WHEN ${currentProfile} THEN u.messenger_profile_name END, 'Khách hàng')`
+const profilePicture = `CASE WHEN ${currentProfile} THEN u.messenger_profile_picture END`
+const pictureVersion = `CASE WHEN ${currentProfile} AND u.messenger_profile_picture IS NOT NULL THEN u.messenger_profile_fetched_at END`
 
 export async function list(shopId, { limit = 50, offset = 0 } = {}, db) {
   requireShopId(shopId)
@@ -16,12 +24,21 @@ export async function list(shopId, { limit = 50, offset = 0 } = {}, db) {
 export async function listInbox(shopId, db) {
   requireShopId(shopId)
   const { rows } = await query(
-    `SELECT c.id, c.ai_paused, COALESCE(NULLIF(u.name, ''), 'Khách hàng') AS customer_name,
+    `SELECT c.id, c.ai_paused, ${customerName} AS customer_name,
+            ${profilePicture} AS avatar_url, ${pictureVersion} AS avatar_version,
+            NOT s.is_demo AND s.fb_page_id IS NOT NULL AND s.fb_page_token IS NOT NULL
+              AND u.psid ~ '^[0-9]{1,32}$'
+              AND (u.messenger_profile_page_id IS DISTINCT FROM s.fb_page_id
+                OR u.messenger_profile_attempted_at IS NULL
+                OR u.messenger_profile_attempted_at <= now() - interval '24 hours')
+              AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id
+                AND m.role = 'user' AND m.messenger_page_id = s.fb_page_id) AS profile_due,
             recent.content AS last_message, COALESCE(recent.created_at, c.created_at) AS updated_at,
             (SELECT count(*)::int FROM messenger_outbox o
               WHERE o.shop_id = c.shop_id AND o.conversation_id = c.id AND o.status = 'DRAFT') AS pending_drafts
        FROM conversations c
        JOIN customers u ON u.id = c.customer_id AND u.shop_id = c.shop_id
+       JOIN shops s ON s.id = c.shop_id
        LEFT JOIN LATERAL (
          SELECT m.content, m.created_at FROM messages m
           WHERE m.conversation_id = c.id AND m.role IN ('user', 'assistant')
@@ -51,7 +68,13 @@ export async function lockById(shopId, id, db) {
 
 export async function listRecipients(shopId, db) {
   requireShopId(shopId)
-  const {rows}=await query('SELECT c.id, COALESCE(NULLIF(u.name,\'\'),\'Khách hàng\') AS name FROM conversations c JOIN customers u ON u.id=c.customer_id AND u.shop_id=c.shop_id WHERE c.shop_id=$1 ORDER BY c.created_at DESC LIMIT 100',[shopId],db)
+  const { rows } = await query(
+    `SELECT c.id, ${customerName} AS name, ${profilePicture} AS "avatarUrl", ${pictureVersion} AS "avatarVersion"
+       FROM conversations c JOIN customers u ON u.id = c.customer_id AND u.shop_id = c.shop_id
+       JOIN shops s ON s.id = c.shop_id WHERE c.shop_id = $1
+       ORDER BY c.created_at DESC LIMIT 100`,
+    [shopId], db,
+  )
   return rows
 }
 

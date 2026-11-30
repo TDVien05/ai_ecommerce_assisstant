@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { AgentStep, Block, BlockBody, BlockHeader } from '@/components/flowy'
+import { AgentStep, Block, BlockBody, BlockHeader, CustomerAvatar } from '@/components/flowy'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -44,13 +44,13 @@ export function MessengerPage({ demo }: { demo: boolean }) {
 
   useEffect(() => {
     const request = new AbortController()
-    inbox.list(request.signal).then(({ items: next }) => {
+    inbox.list(request.signal, { refreshProfiles: revision === 0 && !demo }).then(({ items: next }) => {
       if (!request.signal.aborted) setItems(next)
     }).catch((err: unknown) => {
       if (!request.signal.aborted) setError(err instanceof Error ? err.message : 'Không tải được hội thoại.')
     })
     return () => request.abort()
-  }, [inbox, revision])
+  }, [demo, inbox, revision])
 
   useEffect(() => {
     if (!selected) return
@@ -66,6 +66,12 @@ export function MessengerPage({ demo }: { demo: boolean }) {
   function refresh() {
     setError('')
     setRevision((value) => value + 1)
+  }
+
+  function avatar(item: Conversation) {
+    return <CustomerAvatar name={item.customerName} src={demo ? null : item.avatarUrl} version={item.avatarVersion} onImageError={() => {
+      if (item.avatarVersion) void inbox.reportImageError(item.id, item.avatarVersion).catch(() => {})
+    }} />
   }
 
   function select(id: string) {
@@ -129,7 +135,10 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                 aria-pressed={selected === item.id}
                 className="rounded-sm border border-border p-3 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-muted"
               >
-                <b className="block break-words">{item.customerName}</b>
+                <span className="flex min-w-0 items-center gap-2">
+                  {avatar(item)}
+                  <b className="min-w-0 break-words">{item.customerName}</b>
+                </span>
                 <span className="block truncate text-xs text-muted-foreground">{item.lastMessage || 'Chưa có tin nhắn'}</span>
                 <time className="text-xs text-muted-foreground" dateTime={item.updatedAt}>{time(item.updatedAt)}</time>
                 {!!item.pendingDrafts && <Badge className="ml-2" variant="outline">{item.pendingDrafts} nháp chờ duyệt</Badge>}
@@ -140,6 +149,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
             {current ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
+                  {avatar(current)}
                   <b className="break-words">{current.customerName}</b>
                   <span className="text-sm text-muted-foreground">{current.aiPaused ? 'AI đang tắt' : 'AI đang bật'}</span>
                   <Button
