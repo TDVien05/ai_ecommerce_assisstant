@@ -28,13 +28,7 @@ export function buildBotMessages({ shopName, history }) {
 }
 
 export const FALLBACK_REPLY = 'Shop đang bận một chút, bạn chờ shop kiểm tra rồi trả lời ngay nhé.'
-export const HANDOVER_DRAFT = 'Shop đã nhận được tin nhắn của bạn. Chủ shop sẽ kiểm tra và phản hồi.'
-
-export async function draftForPausedConversation({ shopId, conversationId, pageId, inboundMid }) {
-  const result = await stageBotDraft({ shopId, conversationId, pageId, inboundMid, content: HANDOVER_DRAFT, allowPaused: true })
-  if (result.drafted) requestProactiveScan(shopId, { force: true })
-  return result
-}
+const HANDOVER_DRAFT = 'Shop đã nhận được tin nhắn của bạn. Chủ shop sẽ kiểm tra và phản hồi.'
 
 /** Prepare a single owner-reviewable draft. Only sent messages appear in the bot history. */
 export async function answerCustomer({
@@ -64,9 +58,11 @@ export async function answerCustomer({
 
   let content
   let model
+  let handover = false
   try {
     const result = await runAi({ role: 'bot', messages, tools: botTools, ctx: { shopId, psid, conversationId } })
     content = String(result.text ?? '').replaceAll('\0', '').trim()
+    handover = Boolean(result.toolCalls?.some((call) => call.name === 'handover_to_human' && call.ok))
     if (typeof result.text === 'string' && content === result.text.trim()) model = result
     reservation?.commit()
   } catch (error) {
@@ -79,15 +75,15 @@ export async function answerCustomer({
     content = FALLBACK_REPLY
   }
 
-  if (!content && model?.toolCalls?.some((call) => call.name === 'handover_to_human' && call.ok)) content = HANDOVER_DRAFT
+  if (!content && handover) content = HANDOVER_DRAFT
   if (!content) return { drafted: false, reason: 'empty_reply' }
   const draft = await stageBotDraft({
     shopId, conversationId, inboundMid, pageId: shop.fb_page_id,
     content: Array.from(content).slice(0, MAX_MESSENGER_TEXT_LENGTH).join(''),
-    allowPaused: true,
+    handover,
   })
   if (!draft.drafted) return draft
-  const delivery = model && await sendAutomaticBotDraft(shopId, { draft: draft.draft, inboundMid, model })
+  const delivery = model && !handover && await sendAutomaticBotDraft(shopId, { draft: draft.draft, inboundMid, model })
   requestProactiveScan(shopId, { force: true })
   return delivery ? { ...draft, draft: { ...draft.draft, status: delivery.status, source: delivery.source }, delivery } : draft
 }

@@ -27,7 +27,7 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 - **Duyệt trước khi gửi** là mặc định tại **Cài đặt cửa hàng → Cấu hình Facebook**. **Tự gửi** cần xác nhận mật khẩu và có nhật ký người đổi, thời gian, giá trị trước và sau. Chủ cửa hàng có thể tắt mà không nhập lại mật khẩu. Cửa hàng dùng thử giữ chế độ duyệt.
 - **Tự gửi cả tin thanh toán** mặc định tắt và chỉ bật được sau khi lưu chế độ **Tự gửi**. Bật công tắc cần xác nhận lại mật khẩu. Khi tắt chế độ tự gửi, công tắc thanh toán cũng tắt.
 - Máy chủ chỉ tự gửi câu chào theo mẫu, xác nhận còn hàng theo tồn kho hiện tại, và khi bật công tắc tiền có thể gửi giá hoặc tổng tiền của đơn đang chờ thanh toán thuộc đúng khách. Máy chủ đối chiếu nội dung với dữ liệu mới nhất. Yêu cầu chuyển khoản, QR, số tài khoản và nội dung có liên kết vẫn cần chủ cửa hàng xem xét.
-- Khiếu nại, hoàn tiền, hủy đơn, thiếu hàng, tin có dấu hiệu tiêm lệnh, lỗi AI và nội dung chưa kiểm chứng luôn chờ duyệt. Khi AI tạm dừng hoặc bàn giao, bot có thể để lại nháp cho chủ cửa hàng mà không gửi.
+- Khiếu nại, hoàn tiền, hủy đơn, thiếu hàng, tin có dấu hiệu tiêm lệnh, lỗi AI và nội dung chưa kiểm chứng luôn chờ duyệt. Hội thoại đã tạm dừng chỉ lưu tin khách. Nếu chính lượt bot vừa bàn giao cho người thật, lượt đó vẫn có thể để lại một nháp chờ chủ cửa hàng duyệt.
 - Giới hạn tự gửi mỗi ngày theo giờ Việt Nam là 3 lần mỗi hội thoại và 30 lần mỗi cửa hàng. Hệ thống tính các lần đã bắt đầu gửi, kể cả kết quả lỗi hoặc chưa rõ, để tránh vượt hạn mức khi có nhiều yêu cầu đồng thời.
 
 ## Nhận, duyệt và gửi

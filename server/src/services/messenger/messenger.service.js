@@ -3,7 +3,7 @@ import * as conversationRepo from '../../repositories/messenger/conversation.rep
 import * as messageRepo from '../../repositories/messenger/message.repository.js'
 import { onEvent } from '../webhook/webhook.service.js'
 import { checkBotReply } from './gate.service.js'
-import { answerCustomer, draftForPausedConversation } from './bot.service.js'
+import { answerCustomer } from './bot.service.js'
 import { logger } from '../../lib/logger.js'
 
 /**
@@ -88,10 +88,7 @@ export async function handleMessengerEvent({ eventId, shopId, externalId, provid
       { eventId, shopId, reason: gate.reason },
       'bot will not draft',
     )
-    const reply = gate.reason === 'ai_paused'
-      ? await draftForPausedConversation({ shopId, conversationId: gate.conversationId, inboundMid: mid, pageId: messengerPageId })
-      : null
-    return { saved, gate, reply }
+    return { saved, gate, reply: null }
   }
 
   let reply = null

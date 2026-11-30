@@ -19,7 +19,7 @@ const { answerCustomer, FALLBACK_REPLY } = await import('../src/services/messeng
 const { botDedupeKey, stageBotDraft } = await import('../src/services/messenger/draft.service.js')
 const { sendAutomaticBotDraft } = await import('../src/services/messenger/send.service.js')
 const { AUTO_REPLY_LIMITS } = await import('../src/services/messenger/auto-reply-policy.js')
-const { registerMessengerHandlers } = await import('../src/services/messenger/messenger.service.js')
+const { handleMessengerEvent, registerMessengerHandlers } = await import('../src/services/messenger/messenger.service.js')
 const { pauseConversation } = await import('../src/services/messenger/gate.service.js')
 const { ingest } = await import('../src/services/webhook/webhook.service.js')
 const { setMockReplies } = await import('../src/services/ai/mock.js')
@@ -134,7 +134,7 @@ test('mặc định, khiếu nại, hoàn tiền, hủy, thiếu hàng, tiêm l�
   assert.equal(calls.callCount(), 0)
 })
 
-test('AI lỗi, chuyển người thật, hội thoại tạm dừng và tin cũ đều giữ nháp', async (t) => {
+test('AI lỗi và bàn giao giữ nháp, hội thoại tạm dừng hoặc tin cũ chặn tự gửi', async (t) => {
   if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop(t, { messenger_auto_send: true })
   const calls = mockMeta(t)
@@ -147,9 +147,24 @@ test('AI lỗi, chuyển người thật, hội thoại tạm dừng và tin cũ
     return { text: greeting, ...model([{ ok: true, name: 'handover_to_human' }]) }
   } })
   assert.equal(result.draft.status, 'DRAFT')
+  const ownerPaused = await say(shop, 'Chào shop')
+  const stopped = await answerCustomer({ shopId: shop.id, ...ownerPaused, runAi: async () => {
+    await pauseConversation(shop.id, ownerPaused.conversationId)
+    return { text: greeting, ...model() }
+  } })
+  assert.deepEqual(stopped, { drafted: false, reason: 'ai_paused' })
   const paused = await prepare(shop, 'Chào shop', greeting)
   await pauseConversation(shop.id, paused.conversationId)
   assert.equal(await sendAutomaticBotDraft(shop.id, paused), null)
+  const newerMid = randomUUID()
+  const newer = await handleMessengerEvent({ shopId: shop.id, externalId: newerMid, provider: 'messenger', payload: { entry: [{
+    id: shop.fb_page_id, messaging: [{ sender: { id: paused.psid }, recipient: { id: shop.fb_page_id }, timestamp: Date.now(),
+      message: { mid: newerMid, text: 'Shop ơi' } }],
+  }] } })
+  assert.ok(newer.saved)
+  assert.equal(newer.reply, null)
+  assert.equal(await outbox.findByDedupeKey(shop.id, botDedupeKey(shop.id, newerMid)), null)
+  assert.equal((await outbox.findByDedupeKey(shop.id, paused.draft.dedupe_key)).status, 'DRAFT')
   const expired = await prepare(shop, 'Chào shop', greeting, { createdAt: new Date(Date.now() - 25 * 3600000) })
   assert.equal(await sendAutomaticBotDraft(shop.id, expired), null)
   assert.equal(calls.callCount(), 0)

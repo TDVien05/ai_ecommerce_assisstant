@@ -103,7 +103,7 @@ Tin có giá, tổng tiền, yêu cầu chuyển khoản, số tài khoản, mã
 | Giới thiệu sản phẩm; trả lời về giá, tồn kho, size, màu theo kết quả công cụ | Khiếu nại, đòi hoàn tiền, lời lẽ xúc phạm, câu hỏi ngoài phạm vi: chuyển người thật bằng `handover_to_human` |
 | Hỏi thông tin còn thiếu để đặt hàng; tóm tắt báo giá bằng số liệu máy chủ | Yêu cầu huỷ đơn: bot chỉ tạo đề xuất cho chủ shop |
 | Trả lời trạng thái đơn của chính khách theo kết quả công cụ | Đơn thiếu hàng và việc đổi hàng, hoàn tiền |
-| Tin thanh toán kèm QR do máy chủ dựng, khi có triển khai | Tin không qua được bước kiểm tra của máy chủ, câu dự phòng khi AI lỗi, hội thoại tạm dừng hoặc bàn giao và nội dung có dấu hiệu tiêm lệnh |
+| Tin thanh toán kèm QR do máy chủ dựng, khi có triển khai | Tin không qua được bước kiểm tra của máy chủ, câu dự phòng khi AI lỗi, nháp của lượt bot vừa bàn giao và nội dung có dấu hiệu tiêm lệnh |
 
 Tin do chủ shop yêu cầu trợ lý soạn (`customer_message`) không thuộc ngoại lệ, vẫn cần duyệt.
 
@@ -122,7 +122,7 @@ Kiểm tra tự động không bắt được mọi câu sai. Rủi ro còn lạ
 ##### Điều kiện gửi, áp dụng cho cả hai loại
 
 - Tin đi qua outbox, đúng Trang của cửa hàng, trong cửa sổ trả lời 24 giờ, và chống gửi trùng.
-- Không gửi khi AI của hội thoại đang tạm dừng. Không gửi câu trả lời cho tin cũ khi khách đã nhắn tin mới hơn.
+- Hội thoại đã tạm dừng chỉ lưu tin khách, không tạo nháp mới. Không gửi câu trả lời cho tin cũ khi khách đã nhắn tin mới hơn.
 - Giữ giới hạn số lượt AI và giới hạn tự gửi mỗi ngày theo hội thoại và cửa hàng.
 - Gửi lỗi hoặc không rõ kết quả thì không tự gửi lại; báo chủ shop kiểm tra.
 - Chủ shop xem được mọi tin đã gửi, phân biệt được tin tự gửi với tin đã duyệt, và tạm dừng AI được cho từng hội thoại.

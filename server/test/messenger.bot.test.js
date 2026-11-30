@@ -232,7 +232,7 @@ test('qua handler: khách nhắn thì bot lưu nháp để chủ shop duyệt', 
   }
 })
 
-test('qua handler: bot bị tắt thì lưu nháp bàn giao, không gọi AI hoặc gửi tin', async (t) => {
+test('qua handler: bot đã tắt thì chỉ lưu tin khách, không tạo nháp hoặc gửi tin', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
   const psid = `psid-${Date.now()}`
@@ -254,14 +254,13 @@ test('qua handler: bot bị tắt thì lưu nháp bàn giao, không gọi AI ho�
 
     assert.equal(result.gate.reply, false)
     assert.equal(result.gate.reason, 'ai_paused')
-    assert.equal(result.reply.draft.status, 'DRAFT')
-    assert.equal(result.reply.draft.content, bot.HANDOVER_DRAFT)
+    assert.equal(result.reply, null)
     assert.equal(send.calls.length, 0, 'không gọi Send API')
 
     const list = await messagesOf(shop.id)
     assert.deepEqual(list.map((row) => row.role), ['user'], 'chỉ có tin của khách')
     const { rowCount } = await pool.query('SELECT id FROM messenger_outbox WHERE shop_id = $1', [shop.id])
-    assert.equal(rowCount, 1)
+    assert.equal(rowCount, 0)
   } finally {
     send.restore()
     await dropShops(shop.id)
