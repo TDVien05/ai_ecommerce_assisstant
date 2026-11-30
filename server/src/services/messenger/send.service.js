@@ -11,6 +11,7 @@ import { requestProactiveScan } from '../assistant/proactive.service.js'
 import { env } from '../../config/env.js'
 import { canSetReplyMode } from './reply-mode.service.js'
 import { AUTO_REPLY_LIMITS, checkAutomaticReply } from './auto-reply-policy.js'
+import { publishMessengerChange } from './inbox-events.js'
 
 export async function sendingPage(shopId, db) {
   const shop = await shopRepo.findByIdWithToken(shopId, db)
@@ -52,7 +53,10 @@ export async function rejectDraft(shopId, id) {
     if (row.status !== 'DRAFT') return view(row)
     return view(await outbox.transition(shopId, id, { from: 'DRAFT', to: 'REJECTED' }, db))
   })
-  if (rejected.status === 'REJECTED') requestProactiveScan(shopId, { force: true })
+  if (rejected.status === 'REJECTED') {
+    publishMessengerChange(shopId, rejected.conversationId, 'delivery')
+    requestProactiveScan(shopId, { force: true })
+  }
   return rejected
 }
 
@@ -158,10 +162,15 @@ export async function sendAutomaticBotDraft(shopId, { draft, inboundMid, model }
     logger.warn({ shopId, code: error.code }, 'automatic Messenger reply left for approval')
     return null
   }
-  return claim ? finishSend(shopId, claim) : null
+  if (!claim) return null
+  publishMessengerChange(shopId, claim.row.conversation_id, 'delivery')
+  return finishSend(shopId, claim)
 }
 
 async function sendApproved(shopId, approved) {
+  if (approved.status === 'APPROVED' || approved.status === 'EXPIRED') {
+    publishMessengerChange(shopId, approved.conversation_id, 'delivery')
+  }
   if (approved.status !== 'APPROVED' && approved.status !== 'SENDING') return view(approved)
   const id = approved.id
 
@@ -172,14 +181,15 @@ async function sendApproved(shopId, approved) {
       const uncertain = await outbox.transition(shopId, id, {
         from: 'SENDING', to: 'UNKNOWN', failureReason: 'SEND_INTERRUPTED',
       }, db)
-      return { row: uncertain }
+      return { row: uncertain, changed: true }
     }
     if (row.status !== 'APPROVED') return { row }
     const expired = await expireIfClosed(shopId, row, db)
-    if (expired) return { row: expired }
+    if (expired) return { row: expired, changed: true }
     const claimed = await outbox.transition(shopId, id, { from: 'APPROVED', to: 'SENDING' }, db)
-    return { row: claimed, recipient: row.psid }
+    return { row: claimed, recipient: row.psid, changed: true }
   })
+  if (claim.changed) publishMessengerChange(shopId, claim.row.conversation_id, 'delivery')
   if (claim.recipient === undefined) return view(claim.row)
   return finishSend(shopId, claim)
 }
@@ -187,8 +197,9 @@ async function sendApproved(shopId, approved) {
 async function finishSend(shopId, claim) {
   const id = claim.row.id
   const { invalidToken, ...result } = await deliver(shopId, claim)
+  let delivery
   try {
-    return await withTransaction(async (db) => {
+    delivery = await withTransaction(async (db) => {
       if (invalidToken) await shopRepo.invalidateMessengerToken(shopId, invalidToken, db)
       const saved = await outbox.transition(shopId, id, { from: 'SENDING', ...result }, db)
       if (!saved) return view(await findDraft(shopId, id, db))
@@ -211,9 +222,10 @@ async function finishSend(shopId, claim) {
     const uncertain = await outbox.transition(shopId, id, {
       from: 'SENDING', to: 'UNKNOWN', failureReason: 'SEND_RESULT_NOT_SAVED',
     })
-    if (uncertain) return view(uncertain)
-    return withTransaction(async (db) => view(await findDraft(shopId, id, db)))
+    delivery = uncertain ? view(uncertain) : await withTransaction(async (db) => view(await findDraft(shopId, id, db)))
   }
+  publishMessengerChange(shopId, delivery.conversationId, 'delivery')
+  return delivery
 }
 
 async function deliver(shopId, { row, recipient }) {

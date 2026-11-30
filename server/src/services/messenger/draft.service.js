@@ -2,6 +2,7 @@ import * as conversations from '../../repositories/messenger/conversation.reposi
 import * as messages from '../../repositories/messenger/message.repository.js'
 import * as outbox from '../../repositories/messenger/messengerOutbox.repository.js'
 import { withTransaction } from '../../repositories/database.js'
+import { publishMessengerChange } from './inbox-events.js'
 
 export const MAX_MESSENGER_TEXT_LENGTH = 2000
 
@@ -11,7 +12,7 @@ export function botDedupeKey(shopId, inboundMid) {
 
 export async function stageBotDraft({ shopId, conversationId, pageId, inboundMid, content, handover = false }) {
   const dedupeKey = botDedupeKey(shopId, inboundMid)
-  return withTransaction(async (db) => {
+  const result = await withTransaction(async (db) => {
     const conversation = await conversations.lockById(shopId, conversationId, db)
     if (!conversation || (conversation.ai_paused && !handover)) return { drafted: false, reason: 'ai_paused' }
     const existing = await outbox.findByDedupeKey(shopId, dedupeKey, db)
@@ -24,4 +25,6 @@ export async function stageBotDraft({ shopId, conversationId, pageId, inboundMid
     const draft = await outbox.createBotDraft(shopId, { conversationId, pageId, content, dedupeKey }, db)
     return { drafted: true, draft }
   })
+  if (result.drafted) publishMessengerChange(shopId, conversationId, 'draft')
+  return result
 }

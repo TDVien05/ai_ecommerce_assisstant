@@ -8,7 +8,14 @@ export type Conversation = ProfileImage & {
   lastMessage: string | null
   updatedAt: string
   pendingDrafts?: number
+  lastInboundId?: string | null
 }
+export type MessengerUpdate = {
+  type: 'messenger'
+  conversationId: string
+  change: 'inbound' | 'draft' | 'delivery' | 'pause' | 'profile'
+}
+type DraftResponse = { draft: { status: DeliveryStatus; failureReason?: string | null } }
 export type DeliveryStatus = 'DRAFT' | 'APPROVED' | 'SENDING' | 'SENT' | 'FAILED' | 'UNKNOWN' | 'REJECTED' | 'EXPIRED'
 export type ChatLine = {
   id: string
@@ -27,7 +34,7 @@ export interface ConversationsApi {
   messages(id: string, signal?: AbortSignal): Promise<{ items: ChatLine[] }>
   send(id: string, body: { content: string; requestId: string }): Promise<{ draft: { status: DeliveryStatus } }>
   update(id: string, body: { aiPaused: boolean }): Promise<{ conversation: Pick<Conversation, 'id' | 'aiPaused'> }>
-  approve(id: string, content?: string): Promise<unknown>
-  reject(id: string): Promise<unknown>
+  approve(id: string, content?: string): Promise<DraftResponse>
+  reject(id: string): Promise<DraftResponse>
   retry(id: string): Promise<unknown>
 }

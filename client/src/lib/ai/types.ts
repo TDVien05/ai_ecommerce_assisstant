@@ -1,5 +1,6 @@
 // Hợp đồng giữa giao diện và AI. Giao diện chỉ phụ thuộc file này.
 // Mọi kiểu đều là JSON thuần để server trả được y hệt. Xem docs/AI_AGENT.md#giao-diện-chủ-shop
+import type { MessengerUpdate } from '@/lib/conversations/types'
 
 export type ConversationId = string
 /** Id của chat trung tâm. Mọi id khác là id luồng việc. */
@@ -125,6 +126,7 @@ export type AIEvent =
   | { type: 'thread'; thread: Thread }
   | { type: 'typing'; conversationId: ConversationId; value: boolean }
   | { type: 'proactive'; proactive: ProactiveView }
+  | MessengerUpdate
 
 /** File đã tải lên, dùng lại id khi gửi tin. */
 export type Attachment = { fileId: string; name: string }

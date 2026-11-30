@@ -2,6 +2,7 @@ import * as customers from '../../repositories/messenger/customer.repository.js'
 import * as shops from '../../repositories/shop/shop.repository.js'
 import { connectedPage } from './connection.service.js'
 import { readUserProfile } from './graph.client.js'
+import { publishMessengerChange } from './inbox-events.js'
 
 const pending = new Set()
 const MAX_PENDING = 8
@@ -38,9 +39,11 @@ export async function refreshCustomerProfile(shopId, conversationId, { pageId, b
   const name = profileName(profile)
   const picture = profilePicture(profile?.profile_pic)
   if (!name && !picture) return false
-  return customers.storeMessengerProfile(shopId, {
+  const stored = await customers.storeMessengerProfile(shopId, {
     ...scope, customerId: claim.id, attemptedAt: claim.attempted_at, name, picture,
   })
+  if (stored) publishMessengerChange(shopId, conversationId, 'profile')
+  return stored
 }
 
 export function scheduleProfileRefresh(shopId, conversationId, options) {
@@ -56,6 +59,7 @@ export function scheduleProfileRefresh(shopId, conversationId, options) {
 
 export async function reportProfileImageError(shopId, conversationId, version) {
   if (await customers.clearBrokenMessengerImage(shopId, conversationId, version)) {
+    publishMessengerChange(shopId, conversationId, 'profile')
     scheduleProfileRefresh(shopId, conversationId, { brokenVersion: version })
   }
 }

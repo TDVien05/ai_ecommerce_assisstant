@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { env } from '../../../config/env.js'
 import { appError } from '../../../errors/index.js'
 import * as resources from '../../../repositories/assistant/changeResources.js'
+import { messengerEvent } from '../../messenger/inbox-events.js'
 
 const text = (length) => z.string().trim().min(1).max(length)
 const money = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
@@ -55,6 +56,11 @@ const shown = (key, value) => {
 
 export const resourceChange = {
   name:'change_resource', entity:'resources', schema:z.object({entity:z.enum(['products','customers','todos','conversations']),action:z.enum(['create','update','delete']),id:uuid,data:z.record(z.string(),z.unknown()).optional()}).strict(),
+  events(record) {
+    if (!record) return []
+    const change = open(record)
+    return change.entity === 'conversations' ? [messengerEvent(change.row.id, 'pause')] : []
+  },
   async propose(change, ctx) {
     const id=change.id ?? randomUUID(), row=change.action === 'create' ? null : await resources.find(ctx.shopId,change.entity,id)
     if (change.action !== 'create' && !row) throw missing()

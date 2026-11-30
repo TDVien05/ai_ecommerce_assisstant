@@ -14,6 +14,7 @@ export async function getConversations(shopId, { refreshProfiles } = {}) {
   return rows.map((row) => ({
     id: row.id, customerName: row.customer_name, aiPaused: row.ai_paused,
     avatarUrl: row.avatar_url, avatarVersion: row.avatar_version,
+    lastInboundId: row.last_inbound_id,
     lastMessage: row.last_message, updatedAt: row.updated_at, pendingDrafts: row.pending_drafts,
   }))
 }

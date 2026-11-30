@@ -5,6 +5,7 @@ import { onEvent } from '../webhook/webhook.service.js'
 import { checkBotReply } from './gate.service.js'
 import { answerCustomer } from './bot.service.js'
 import { scheduleProfileRefresh } from './profile.service.js'
+import { publishMessengerChange } from './inbox-events.js'
 import { logger } from '../../lib/logger.js'
 
 /**
@@ -80,6 +81,7 @@ export async function handleMessengerEvent({ eventId, shopId, externalId, provid
   const createdAt = new Date(Math.min(stamp, Date.now()))
   const saved = await saveInbound({ shopId, psid, mid, text, createdAt, messengerPageId })
   if (!saved) return null
+  publishMessengerChange(shopId, saved.conversation_id, 'inbound')
   if (!messengerPageId) return { saved, gate: null, reply: null }
   scheduleProfileRefresh(shopId, saved.conversation_id, { pageId: messengerPageId })
 
