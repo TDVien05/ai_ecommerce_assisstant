@@ -63,6 +63,23 @@ export async function countWithWebhookSecret(db) {
 
 const messengerConnectionColumns = `id, fb_page_id, fb_page_token, is_demo,
   fb_page_token_state, fb_page_token_expires_at, fb_page_webhook_state, fb_page_webhook_error`
+const messengerReplyModeColumns = `id, is_demo, fb_page_id, messenger_auto_send, messenger_auto_send_payment`
+
+export async function findMessengerReplyMode(shopId, { lock = false } = {}, db) {
+  requireShopId(shopId)
+  const { rows } = await query(`SELECT ${messengerReplyModeColumns} FROM shops WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [shopId], db)
+  return rows[0] ?? null
+}
+
+export async function saveMessengerReplyMode(shopId, { autoSend, autoSendPayment }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE shops SET messenger_auto_send = $2, messenger_auto_send_payment = $3
+      WHERE id = $1 AND NOT is_demo RETURNING ${messengerReplyModeColumns}`,
+    [shopId, autoSend, autoSendPayment], db,
+  )
+  return rows[0] ?? null
+}
 
 /** Stored Messenger credentials. Keep this row on the server. */
 export async function findByIdWithToken(shopId, db) {

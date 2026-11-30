@@ -59,7 +59,7 @@ Các tên như `add_ledger_entries`, `update_order_status` hay `change_order_det
 
 ### 1.2. Bot Messenger (5)
 
-Khai báo trong `server/src/services/messenger/tools/bot.tools.js`. Hiện mọi câu trả lời của bot là bản nháp, chủ shop duyệt rồi mới gửi. Kế hoạch thay đổi quy định này nằm ở mục 2.1.
+Khai báo trong `server/src/services/messenger/tools/bot.tools.js`. Bot mặc định tạo bản nháp để chủ shop duyệt. Ở chế độ tự gửi, máy chủ chỉ gửi mẫu đã qua kiểm tra theo [cấu hình Messenger](MESSENGER.md#chế-độ-trả-lời).
 
 | Công cụ | Loại | Việc làm | Giới hạn |
 |---|---|---|---|
@@ -81,7 +81,7 @@ Muốn nhận và đối soát tiền, máy chủ lưu một **yêu cầu thanh 
 
 1. Bot gọi `quote_order` để lấy tổng tiền từ máy chủ và hỏi thông tin còn thiếu.
 2. Khách xác nhận. Bot gọi `create_payment_request`.
-3. Máy chủ lưu yêu cầu thanh toán, soạn tin hướng dẫn chuyển khoản kèm QR và **tự gửi cho khách, không chờ chủ shop duyệt**. Tin tư vấn ở bước 1 và 2 cũng được tự gửi.
+3. Máy chủ lưu yêu cầu thanh toán và soạn tin hướng dẫn chuyển khoản kèm QR. Tin hướng dẫn và tin tư vấn mặc định chờ chủ shop duyệt. Khi triển khai kiểu tin mới, máy chủ phải kiểm chế độ tự gửi trước khi quyết định gửi.
 4. Khách chuyển khoản. Máy chủ kiểm chữ ký webhook của cổng thanh toán.
 5. **Máy chủ** kiểm mã, tài khoản nhận và số tiền. Nếu khớp, máy chủ tự tạo đơn đã thanh toán, ghi sổ và trừ tồn kho trong **một giao dịch database**. Chủ shop không phải duyệt bước này.
 6. Nếu lúc đó không đủ hàng, máy chủ vẫn tạo đơn, **đánh dấu thiếu hàng** và báo chủ shop để liên hệ khách đổi hàng hoặc hoàn tiền.
@@ -90,23 +90,20 @@ AI không tạo đơn đã thanh toán và không xác nhận tiền. Bước 5 
 
 #### Phạm vi được tự gửi
 
-> **Ngoại lệ của quy định "chỉ gửi tin đã duyệt"** (quyết định ngày 30/11/2026). Hai loại tin được **tự gửi, không chờ chủ shop duyệt**:
->
-> 1. **Tin tư vấn cho khách**, do mô hình AI viết.
-> 2. **Tin thanh toán kèm mã QR**, do máy chủ dựng.
->
-> Chưa có trong mã: hiện chỉ tin đã duyệt được gửi tới Meta.
+Chủ shop chọn **Duyệt trước khi gửi** (mặc định) hoặc **Tự gửi** trong Cấu hình Facebook. Bật tự gửi cần nhập lại mật khẩu. Tắt không cần mật khẩu. Cửa hàng thử không bật được. Máy chủ có cờ `MESSENGER_AUTO_SEND_ENABLED` mặc định tắt.
+
+Tin có giá, tổng tiền, yêu cầu chuyển khoản, số tài khoản, mã thanh toán hoặc QR thuộc nhóm tiền. Chúng mặc định giữ nháp. Khi được mở rộng hỗ trợ tự gửi, chúng cần công tắc **Tự gửi cả tin thanh toán**, bật sau chế độ tự gửi và cần nhập lại mật khẩu. Phiên bản hiện tại kiểm được lời chào, xác nhận còn hàng, giá sản phẩm và tổng của đơn hiện có đang chờ thanh toán. Gửi QR và luồng đặt đơn ở mục này vẫn là kế hoạch.
 
 ##### Phân loại tin
 
 > Cách chia tin và bước kiểm tra trước khi gửi dưới đây **đã được xác nhận ngày 30/11/2026**.
 
-| Tự gửi | Vẫn chờ chủ shop |
+| Có thể tự gửi khi bật đúng công tắc và máy chủ kiểm được | Vẫn chờ chủ shop |
 |---|---|
 | Giới thiệu sản phẩm; trả lời về giá, tồn kho, size, màu theo kết quả công cụ | Khiếu nại, đòi hoàn tiền, lời lẽ xúc phạm, câu hỏi ngoài phạm vi: chuyển người thật bằng `handover_to_human` |
 | Hỏi thông tin còn thiếu để đặt hàng; tóm tắt báo giá bằng số liệu máy chủ | Yêu cầu huỷ đơn: bot chỉ tạo đề xuất cho chủ shop |
 | Trả lời trạng thái đơn của chính khách theo kết quả công cụ | Đơn thiếu hàng và việc đổi hàng, hoàn tiền |
-| Tin thanh toán kèm QR | Tin không qua được bước kiểm tra của máy chủ; câu trả lời dự phòng khi AI lỗi |
+| Tin thanh toán kèm QR do máy chủ dựng, khi có triển khai | Tin không qua được bước kiểm tra của máy chủ, câu dự phòng khi AI lỗi, hội thoại tạm dừng hoặc bàn giao và nội dung có dấu hiệu tiêm lệnh |
 
 Tin do chủ shop yêu cầu trợ lý soạn (`customer_message`) không thuộc ngoại lệ, vẫn cần duyệt.
 
@@ -126,7 +123,7 @@ Kiểm tra tự động không bắt được mọi câu sai. Rủi ro còn lạ
 
 - Tin đi qua outbox, đúng Trang của cửa hàng, trong cửa sổ trả lời 24 giờ, và chống gửi trùng.
 - Không gửi khi AI của hội thoại đang tạm dừng. Không gửi câu trả lời cho tin cũ khi khách đã nhắn tin mới hơn.
-- Giữ giới hạn số lượt AI mỗi ngày của cửa hàng.
+- Giữ giới hạn số lượt AI và giới hạn tự gửi mỗi ngày theo hội thoại và cửa hàng.
 - Gửi lỗi hoặc không rõ kết quả thì không tự gửi lại; báo chủ shop kiểm tra.
 - Chủ shop xem được mọi tin đã gửi, phân biệt được tin tự gửi với tin đã duyệt, và tạm dừng AI được cho từng hội thoại.
 - Có công tắc tắt tự gửi cho cả cửa hàng.

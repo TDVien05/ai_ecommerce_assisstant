@@ -9,11 +9,11 @@ export function botDedupeKey(shopId, inboundMid) {
   return `bot:${shopId}:${inboundMid}`
 }
 
-export async function stageBotDraft({ shopId, conversationId, pageId, inboundMid, content }) {
+export async function stageBotDraft({ shopId, conversationId, pageId, inboundMid, content, allowPaused = false }) {
   const dedupeKey = botDedupeKey(shopId, inboundMid)
   return withTransaction(async (db) => {
     const conversation = await conversations.lockById(shopId, conversationId, db)
-    if (!conversation || conversation.ai_paused) return { drafted: false, reason: 'ai_paused' }
+    if (!conversation || (conversation.ai_paused && !allowPaused)) return { drafted: false, reason: 'ai_paused' }
     const existing = await outbox.findByDedupeKey(shopId, dedupeKey, db)
     if (existing) return { drafted: false, reason: 'duplicate' }
 

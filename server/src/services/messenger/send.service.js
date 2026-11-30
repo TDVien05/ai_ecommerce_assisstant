@@ -8,6 +8,9 @@ import { connectedPage } from './connection.service.js'
 import { appError, forbidden, notFound } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
 import { requestProactiveScan } from '../assistant/proactive.service.js'
+import { env } from '../../config/env.js'
+import { canSetReplyMode } from './reply-mode.service.js'
+import { AUTO_REPLY_LIMITS, checkAutomaticReply } from './auto-reply-policy.js'
 
 export async function sendingPage(shopId, db) {
   const shop = await shopRepo.findByIdWithToken(shopId, db)
@@ -127,6 +130,37 @@ export async function sendAssistantMessage(shopId, stepId) {
   return sendApproved(shopId, row)
 }
 
+export async function sendAutomaticBotDraft(shopId, { draft, inboundMid, model }) {
+  if (!env.MESSENGER_AUTO_SEND_ENABLED) return null
+  let claim
+  try {
+    claim = await withTransaction(async (db) => {
+      // Serialize quota checks for a shop, including different conversations on separate processes.
+      const shop = await shopRepo.findMessengerReplyMode(shopId, { lock: true }, db)
+      if (!canSetReplyMode(shop) || !shop.messenger_auto_send || shop.fb_page_id !== draft.page_id) return null
+      const conversation = await conversations.lockById(shopId, draft.conversation_id, db)
+      if (!conversation || conversation.ai_paused) return null
+      const row = await findDraft(shopId, draft.id, db)
+      if (row.status !== 'DRAFT' || row.source !== 'bot') return null
+      const latest = await messages.latestMessengerInbound(shopId, row.conversation_id, row.page_id, db)
+      if (!latest?.within_window || latest.mid !== inboundMid) return null
+      if (!await checkAutomaticReply({
+        shopId, customerId: conversation.customer_id, incoming: latest.content, content: row.content,
+        model, allowMoney: shop.messenger_auto_send_payment,
+      }, db)) return null
+      const counts = await outbox.countDailyAutoAttempts(shopId, row.conversation_id, db)
+      if (counts.shop_count >= AUTO_REPLY_LIMITS.shop || counts.conversation_count >= AUTO_REPLY_LIMITS.conversation) return null
+      const claimed = await outbox.claimAutomaticDraft(shopId, row.id, db)
+      return claimed && { row: claimed, recipient: row.psid }
+    })
+  } catch (error) {
+    // The unverified draft stays pending for the owner when a check cannot finish.
+    logger.warn({ shopId, code: error.code }, 'automatic Messenger reply left for approval')
+    return null
+  }
+  return claim ? finishSend(shopId, claim) : null
+}
+
 async function sendApproved(shopId, approved) {
   if (approved.status !== 'APPROVED' && approved.status !== 'SENDING') return view(approved)
   const id = approved.id
@@ -147,13 +181,17 @@ async function sendApproved(shopId, approved) {
     return { row: claimed, recipient: row.psid }
   })
   if (claim.recipient === undefined) return view(claim.row)
+  return finishSend(shopId, claim)
+}
 
+async function finishSend(shopId, claim) {
+  const id = claim.row.id
   const { invalidToken, ...result } = await deliver(shopId, claim)
   try {
     return await withTransaction(async (db) => {
+      if (invalidToken) await shopRepo.invalidateMessengerToken(shopId, invalidToken, db)
       const saved = await outbox.transition(shopId, id, { from: 'SENDING', ...result }, db)
       if (!saved) return view(await findDraft(shopId, id, db))
-      if (invalidToken) await shopRepo.invalidateMessengerToken(shopId, invalidToken, db)
       if (result.to === 'SENT') {
         const sent = await messages.create(shopId, {
           conversationId: saved.conversation_id, mid: result.metaId, role: 'assistant', content: saved.content,

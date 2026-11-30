@@ -17,6 +17,7 @@ import { Customer } from './messenger/Customer.js'
 import { Conversation } from './messenger/Conversation.js'
 import { Message } from './messenger/Message.js'
 import { MessengerOutbox } from './messenger/MessengerOutbox.js'
+import { MessengerReplyModeAudit } from './messenger/MessengerReplyModeAudit.js'
 import { Order } from './orders/Order.js'
 import { OrderItem } from './orders/OrderItem.js'
 import { PaymentTransaction } from './payments/PaymentTransaction.js'
@@ -48,6 +49,7 @@ export {
   LedgerEntry,
   Message,
   MessengerOutbox,
+  MessengerReplyModeAudit,
   Order,
   OrderItem,
   PaymentTransaction,
@@ -79,6 +81,7 @@ export const entities = [
   LedgerEntry,
   Message,
   MessengerOutbox,
+  MessengerReplyModeAudit,
   Order,
   OrderItem,
   PaymentTransaction,

@@ -107,6 +107,8 @@ Tệp nhập có dòng đầu là tiêu đề, nhận các cột `Tên sản ph�
 | PUT | `/api/shop/messenger` | `{ pageId, accessToken, password }` verifies the owner and Page token, saves the encrypted token, and attempts the Page webhook subscription. |
 | POST | `/api/shop/messenger/retry-webhook` | Retries subscribing the shop's saved, verified Page and confirms both webhook fields. |
 | POST | `/api/shop/messenger/disconnect` | `{ password }` removes the saved Page and token, then attempts to remove the Meta app's subscription. |
+| GET | `/api/shop/messenger/reply-mode` | Returns `{ replyMode: { autoSend, autoSendPayment, serverEnabled, canConfigure } }` for the active shop. |
+| PUT | `/api/shop/messenger/reply-mode` | `{ autoSend, autoSendPayment, password? }` updates the shop's preferences. Enabling either setting requires the owner password. Enabling payment auto-send requires an already enabled auto-send setting. |
 | GET | `/api/messenger/conversations` | Up to 20 recent conversations with `id`, `customerName`, `aiPaused`, `lastMessage`, `updatedAt` and `pendingDrafts`. |
 | GET | `/api/messenger/conversations/:id/messages` | Up to 20 transcript items and drafts, ordered chronologically. Pending drafts are included first when selecting the items. |
 | POST | `/api/messenger/conversations/:id/messages` | `{ content, requestId }` sends an owner-written message. Keep the same UUID across retries for the same submission. Returns `{ draft }`. |

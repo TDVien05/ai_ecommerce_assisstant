@@ -1,6 +1,7 @@
 import * as paymentService from '../../services/shop/payment.service.js'
 import * as messenger from '../../services/messenger/connection.service.js'
 import * as shopService from '../../services/shop/shop.service.js'
+import * as messengerReplyMode from '../../services/messenger/reply-mode.service.js'
 
 /**
  * Payment settings of the caller's own shop. requireAuth already scoped req.auth.
@@ -28,6 +29,14 @@ export const setMessengerConnection = async (req, res) => {
 
 export const retryMessengerWebhook = async (req, res) => {
   res.json({ messenger: await messenger.retryWebhook(req.auth.shopId) })
+}
+
+export const getMessengerReplyMode = async (req, res) => {
+  res.json({ replyMode: await messengerReplyMode.getReplyMode(req.auth.shopId) })
+}
+
+export const changeMessengerReplyMode = async (req, res) => {
+  res.json({ replyMode: await messengerReplyMode.changeReplyMode(req.auth, req.body) })
 }
 
 export const disconnectMessenger = async (req, res) => {

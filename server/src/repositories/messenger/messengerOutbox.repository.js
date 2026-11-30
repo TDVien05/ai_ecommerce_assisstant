@@ -74,6 +74,28 @@ export async function createBotDraft(shopId, { conversationId, pageId, content, 
   return rows[0]
 }
 
+export async function countDailyAutoAttempts(shopId, conversationId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT count(*)::int AS shop_count,
+            (count(*) FILTER (WHERE conversation_id = $2))::int AS conversation_count
+       FROM messenger_outbox WHERE shop_id = $1 AND source = 'bot_auto'
+         AND approved_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh')`,
+    [shopId, conversationId], db,
+  )
+  return rows[0]
+}
+
+export async function claimAutomaticDraft(shopId, id, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE messenger_outbox SET source = 'bot_auto', status = 'SENDING', approved_at = now(), updated_at = now()
+      WHERE shop_id = $1 AND id = $2 AND source = 'bot' AND status = 'DRAFT' RETURNING *`,
+    [shopId, id], db,
+  )
+  return rows[0] ?? null
+}
+
 export async function createApproved(shopId, { conversationId, pageId, content, dedupeKey, ownerId, source }, db) {
   requireShopId(shopId)
   const { rows } = await query(
