@@ -3,23 +3,28 @@ import * as outbox from '../../repositories/messenger/messengerOutbox.repository
 import * as messages from '../../repositories/messenger/message.repository.js'
 import * as conversations from '../../repositories/messenger/conversation.repository.js'
 import { withTransaction } from '../../repositories/database.js'
-import { sendText } from './graph.client.js'
+import { deliveryFailureMessage, sendText } from './graph.client.js'
 import { connectedPage } from './connection.service.js'
 import { appError, forbidden, notFound } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
 import { requestProactiveScan } from '../assistant/proactive.service.js'
 
 export async function sendingPage(shopId, db) {
-  const page = connectedPage(await shopRepo.findByIdWithToken(shopId, db))
+  const shop = await shopRepo.findByIdWithToken(shopId, db)
+  const page = connectedPage(shop)
+  if (!page && shop?.fb_page_id && shop.fb_page_token && !shop.is_demo) {
+    throw appError('MESSENGER_NOT_CONFIGURED', 'Mã truy cập của Trang không dùng được. Hãy nhập lại trong Cấu hình Facebook.')
+  }
   if (!page) throw appError('MESSENGER_NOT_CONFIGURED')
-  return page
+  return { ...page, encryptedToken: shop.fb_page_token }
 }
 
 function view(row) {
   return {
     id: row.id, conversationId: row.conversation_id, content: row.content, source: row.source,
     status: row.status, approvedBy: row.approved_by, approvedAt: row.approved_at,
-    metaMessageId: row.meta_message_id, failureReason: row.failure_reason, sentAt: row.sent_at,
+    metaMessageId: row.meta_message_id, failureReason: row.failure_reason,
+    failureMessage: deliveryFailureMessage(row.failure_reason), sentAt: row.sent_at,
     createdAt: row.created_at, updatedAt: row.updated_at,
   }
 }
@@ -90,6 +95,8 @@ export async function retryFailedMessage({ shopId, userId }, id) {
     const key = `retry:${shopId}:${id}`
     const existing = await outbox.findByDedupeKey(shopId, key, db)
     if (existing) return existing
+    const { pageId } = await sendingPage(shopId, db)
+    if (pageId !== failed.page_id) throw appError('CONFLICT', 'Trang Facebook đã thay đổi. Bạn mở đúng hội thoại để gửi tin mới.')
     const row = await outbox.createApproved(shopId, {
       ownerId: userId, conversationId: failed.conversation_id, pageId: failed.page_id,
       content: failed.content, dedupeKey: key, source: 'owner',
@@ -141,11 +148,12 @@ async function sendApproved(shopId, approved) {
   })
   if (claim.recipient === undefined) return view(claim.row)
 
-  const result = await deliver(shopId, claim)
+  const { invalidToken, ...result } = await deliver(shopId, claim)
   try {
     return await withTransaction(async (db) => {
       const saved = await outbox.transition(shopId, id, { from: 'SENDING', ...result }, db)
       if (!saved) return view(await findDraft(shopId, id, db))
+      if (invalidToken) await shopRepo.invalidateMessengerToken(shopId, invalidToken, db)
       if (result.to === 'SENT') {
         const sent = await messages.create(shopId, {
           conversationId: saved.conversation_id, mid: result.metaId, role: 'assistant', content: saved.content,
@@ -178,5 +186,9 @@ async function deliver(shopId, { row, recipient }) {
     return { to: 'FAILED', failureReason: error.code === 'MESSENGER_NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'TOKEN_UNAVAILABLE' }
   }
   if (page.pageId !== row.page_id) return { to: 'FAILED', failureReason: 'PAGE_CHANGED' }
-  return sendText({ ...page, psid: recipient, text: row.content })
+  const result = await sendText({ ...page, psid: recipient, text: row.content })
+  if (/^META_190(?:\/|$)/.test(result.failureReason ?? '')) {
+    return { ...result, invalidToken: { pageId: page.pageId, encryptedToken: page.encryptedToken } }
+  }
+  return result
 }

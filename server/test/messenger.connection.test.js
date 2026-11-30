@@ -13,6 +13,7 @@ process.env.LOG_LEVEL = 'info'
 process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.JWT_SECRET = randomUUID()
 process.env.FB_APP_SECRET = randomUUID()
+delete process.env.FB_APP_ID
 process.env.AI_MOCK = 'true'
 process.env.AI_MOCK_SCRIPT = ''
 
@@ -23,6 +24,7 @@ const { decryptSecret } = await import('../src/lib/secrets.js')
 const { migrateLegacyPageTokens } = await import('../src/services/messenger/connection.service.js')
 const { registerMessengerHandlers } = await import('../src/services/messenger/messenger.service.js')
 const { sendingPage } = await import('../src/services/messenger/send.service.js')
+const { tryMessengerPageLock } = await import('../src/repositories/shop/shop.repository.js')
 
 const localFetch = globalThis.fetch
 let server
@@ -122,12 +124,13 @@ test('kết nối mã hóa token, báo trạng thái thật và gỡ thì dừng
   assert.equal(connected.status, 200)
   assert.deepEqual(connected.payload.messenger, {
     connected: true, hasToken: true, tokenMask: `****${accessToken.slice(-4)}`, pageIdMask: '****2345',
+    saved: true, tokenStatus: 'unverified', webhookStatus: 'unverified', webhookWarning: null,
     lastMessageAt: null, canConfigure: true, encryptionConfigured: true,
   })
   const stored = (await pool.query('SELECT fb_page_token FROM shops WHERE id = $1', [account.shop.id])).rows[0].fb_page_token
   assert.match(stored, /^v1:/)
   assert.equal(decryptSecret(stored), accessToken)
-  assert.deepEqual(await sendingPage(account.shop.id), { pageId, token: accessToken })
+  assert.deepEqual(await sendingPage(account.shop.id), { pageId, token: accessToken, encryptedToken: stored })
 
   assert.equal((await webhook(pageId, randomUUID())).shop_id, account.shop.id)
   const updated = await request(account, 'GET')
@@ -142,6 +145,7 @@ test('kết nối mã hóa token, báo trạng thái thật và gỡ thì dừng
   assert.equal(disconnected.payload.messenger.connected, false)
   assert.equal(disconnected.payload.messenger.lastMessageAt, null)
   assert.equal(disconnected.payload.messenger.pageIdMask, null)
+  assert.match(disconnected.payload.messenger.webhookWarning, /Kết nối Trang cũ trong Flowy đã được gỡ/)
   await assert.rejects(() => sendingPage(account.shop.id), { code: 'MESSENGER_NOT_CONFIGURED' })
   assert.equal((await webhook(pageId, randomUUID())).shop_id, null)
   assert.equal(calls.callCount(), 1)
@@ -177,6 +181,24 @@ test('kiểm tra đúng Page, chặn Page trùng và cửa hàng dùng thử', a
   assert.equal((await request(demo, 'PUT', { ...body, password: demo.password })).status, 403)
   assert.equal((await request(demo, 'GET')).payload.messenger.canConfigure, false)
   assert.equal(calls.callCount(), 4)
+})
+
+test('đổi kết nối bận trả xung đột và không cập nhật thông tin Trang', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const account = await owner(t)
+  const pageId = '533920145499'
+  graph(t, () => Response.json({ id: pageId }))
+  const db = await pool.connect()
+  try {
+    await db.query('BEGIN')
+    assert.equal(await tryMessengerPageLock(pageId, db), true)
+    const result = await request(account, 'PUT', { pageId, accessToken: randomUUID(), password: account.password })
+    assert.equal(result.status, 409)
+    assert.equal((await request(account, 'GET')).payload.messenger.saved, false)
+  } finally {
+    await db.query('ROLLBACK')
+    db.release()
+  }
 })
 
 test('khởi động có khóa chuyển token cũ sang mã hóa và có thể chạy lại', async (t) => {

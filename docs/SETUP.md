@@ -42,6 +42,7 @@ DB_POOL_MAX=10          # most DB connections one server process holds (one shar
 JWT_SECRET=change-me
 
 # Meta
+FB_APP_ID=
 FB_APP_SECRET=
 FB_VERIFY_TOKEN=any-random-string
 APP_ENCRYPTION_KEY=
@@ -106,7 +107,7 @@ touches shops owned by these emails and aborts if such a shop is shared with ano
 
 ## 5. Facebook Page configuration
 
-Apply the server migrations and set `FB_APP_SECRET`, `FB_VERIFY_TOKEN`, and `APP_ENCRYPTION_KEY` on the server. Keep the existing encryption key when updating a deployment. Configure the HTTPS Messenger callback and subscribe the test Page to `messages` and `messaging_postbacks`. In Flowy, connect the Page from **Cài đặt cửa hàng** using the Page access token. The frontend uses the real Messenger inbox by default. The [Messenger guide](MESSENGER.md) covers provider setup, offline Docker tests, and the live verification checklist.
+Apply the server migrations and set `FB_APP_ID`, `FB_APP_SECRET`, `FB_VERIFY_TOKEN`, and `APP_ENCRYPTION_KEY` on the server. Use the ID and secret of the same Meta app and keep the existing encryption key when updating a deployment. Configure the HTTPS callback at app level for `messages` and `messaging_postbacks`. In Flowy, open **Cài đặt cửa hàng → Cấu hình Facebook**, enter the Page access token, then check the Page subscription status. The frontend uses the real Messenger inbox by default. The [Messenger guide](MESSENGER.md) covers provider setup, offline Docker tests, and the live verification checklist.
 
 ## 6. SePay configuration
 1. Sign up at https://my.sepay.vn and link your bank account.

@@ -3,6 +3,10 @@ import { api } from '@/lib/api'
 export type MessengerConnection = {
   connected: boolean
   hasToken: boolean
+  saved: boolean
+  tokenStatus: 'none' | 'unverified' | 'valid' | 'invalid'
+  webhookStatus: 'none' | 'unverified' | 'registered' | 'failed'
+  webhookWarning: string | null
   tokenMask: string | null
   pageIdMask: string | null
   lastMessageAt: string | null
@@ -16,5 +20,20 @@ type ConnectionInput = { pageId: string; accessToken: string; password: string }
 export const messengerConfigApi = {
   get: (signal?: AbortSignal) => api.get<ConnectionResponse>('/shop/messenger', undefined, signal),
   set: (body: ConnectionInput) => api.put<ConnectionResponse>('/shop/messenger', body),
+  retryWebhook: () => api.post<ConnectionResponse>('/shop/messenger/retry-webhook', {}),
   disconnect: (password: string) => api.post<ConnectionResponse>('/shop/messenger/disconnect', { password }),
+}
+
+export const messengerTokenLabels: Record<MessengerConnection['tokenStatus'], string> = {
+  none: 'Chưa có mã truy cập',
+  valid: 'Mã truy cập hợp lệ',
+  invalid: 'Cần nhập lại mã truy cập',
+  unverified: 'Chưa kiểm được quyền của mã truy cập',
+}
+
+export const messengerWebhookLabels: Record<MessengerConnection['webhookStatus'], string> = {
+  none: 'Chưa đăng ký webhook',
+  unverified: 'Chưa xác nhận đăng ký webhook',
+  registered: 'Đã đăng ký webhook',
+  failed: 'Đăng ký webhook chưa thành công',
 }

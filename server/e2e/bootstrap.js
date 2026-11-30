@@ -12,6 +12,7 @@ process.env.DEMO_EMAIL = `${randomUUID()}@example.invalid`
 process.env.DEMO_PASSWORD = randomBytes(18).toString('hex')
 process.env.APP_ENCRYPTION_KEY = randomBytes(32).toString('hex')
 process.env.FB_APP_SECRET = randomBytes(32).toString('hex')
+process.env.FB_APP_ID = '12345'
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL })
 const shopId = randomUUID(), userId = randomUUID(), customerId = randomUUID(), orderId = randomUUID()
 const income = 310000 + Math.floor(Math.random() * 100) * 1000

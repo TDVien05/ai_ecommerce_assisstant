@@ -6,6 +6,7 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 
 | Nơi đặt | Thông tin | Mục đích |
 |---|---|---|
+| Máy chủ | `FB_APP_ID` | ID ứng dụng Meta dùng để kiểm tra Page token và xác nhận đăng ký webhook |
 | Máy chủ | `FB_APP_SECRET` | Xác thực chữ ký của webhook |
 | Máy chủ | `FB_VERIFY_TOKEN` | Xác minh callback khi đăng ký webhook |
 | Máy chủ | `APP_ENCRYPTION_KEY` | Giữ nguyên khóa dùng để mã hóa token của từng cửa hàng và giải mã khi gửi tin hoặc nhập lịch sử. |
@@ -16,8 +17,9 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 
 1. Thêm Messenger vào ứng dụng Meta, kết nối một Trang thử và lấy Page access token của Trang đó. Token cần đủ quyền `pages_messaging`, `pages_manage_metadata` và `pages_read_engagement` (thêm `pages_show_list` nếu lấy token qua danh sách Trang; nếu xin quyền qua Facebook Login for Business, Meta liệt kê thêm `pages_show_list` và `business_management`); người tạo token phải có quyền nhắn tin và kiểm duyệt trên Trang. Thiếu `pages_read_engagement`, bước **Lưu kết nối** bị Meta từ chối với mã 100. Sau khi cấp thêm quyền, tạo token mới vì token cũ không tự có quyền mới. [Tổng quan Messenger Platform](https://developers.facebook.com/documentation/business-messaging/messenger-platform/overview). Trang cần được đăng ký với ứng dụng ở các trường `messages` và `messaging_postbacks`. [Hướng dẫn webhook cho Trang của Meta](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages)
 2. Áp dụng migration của máy chủ. Điền App Secret và Verify Token vào biến môi trường. Trong Meta, đặt callback HTTPS là `<địa chỉ API>/webhooks/messenger` và dùng Verify Token trùng với máy chủ.
-3. Sau khi đăng nhập Flowy, mở **Cài đặt cửa hàng → Kết nối Trang Facebook**. Nhập Page ID, Page access token, mật khẩu tài khoản Flowy rồi bấm **Lưu kết nối**. Máy chủ tra danh tính token qua Meta, lưu token dạng mã hóa khi Page ID khớp và hiển thị tối đa bốn ký tự cuối. Cửa hàng dùng thử không thể cấu hình kết nối.
-4. Mở **Nguồn dữ liệu → Messenger** để xem trạng thái, Page ID đã che và thời điểm nhận tin gần nhất. Khi gỡ kết nối, Flowy xóa Page ID và token của cửa hàng. Đổi và gỡ kết nối đều yêu cầu nhập lại mật khẩu.
+3. Sau khi đăng nhập Flowy, mở **Cài đặt cửa hàng → Cấu hình Facebook**. Nhập Page ID, Page access token, mật khẩu tài khoản Flowy rồi bấm **Lưu kết nối**. Máy chủ tra `/debug_token` để kiểm tra ứng dụng, Trang, quyền nhắn tin, quyền quản lý webhook và hạn của mã. Mã được lưu dạng mã hóa khi hợp lệ. Nếu chưa đặt `FB_APP_ID`, máy chủ xác nhận Page ID qua `/me` và giao diện báo chưa kiểm được quyền. Cửa hàng dùng thử không thể cấu hình kết nối.
+4. Xem riêng ba trạng thái **Đã lưu kết nối**, **Mã truy cập hợp lệ** và **Đã đăng ký webhook** ở Cài đặt hoặc **Nguồn dữ liệu → Messenger**. Khi đăng ký webhook lỗi, Flowy giữ kết nối đã lưu và hiện **Thử đăng ký webhook**. Meta yêu cầu `pages_manage_metadata` và `pages_show_list` cho thao tác đăng ký và đọc trạng thái. Flowy xác nhận khi Meta trả đúng ứng dụng và đủ trường `messages`, `messaging_postbacks`. Nguồn dữ liệu còn hiển thị thời điểm nhận tin gần nhất. [Quyền của Page Subscribed Apps](https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/)
+5. Khi gỡ kết nối, Flowy xóa Page ID, token của cửa hàng và yêu cầu Meta gỡ đăng ký của ứng dụng trên Trang. Nếu Meta chưa xác nhận, giao diện báo để bạn kiểm tra lại trong Meta. Đổi và gỡ kết nối đều yêu cầu nhập lại mật khẩu.
 
 ## Nhận, duyệt và gửi
 
@@ -65,8 +67,8 @@ Bộ test kiểm tra webhook đúng và sai chữ ký, nháp chờ duyệt, tạ
 
 ## Thử trên bản online
 
-1. Trên Railway, kiểm tra `FB_APP_SECRET`, `FB_VERIFY_TOKEN` và `APP_ENCRYPTION_KEY`. Xác nhận Meta đã đăng ký callback `https://flowy.api.vientruong.site/webhooks/messenger` cho Trang thử. Trên frontend, bảo đảm `VITE_MOCK_API` để trống.
-2. Trong Flowy, kết nối Trang bằng tài khoản chủ cửa hàng đã đăng ký. Với ứng dụng Meta ở chế độ phát triển, dùng tài khoản được cấp vai trò thử để nhắn vào Trang. [Messenger Quick Start](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start)
+1. Trên Railway, đặt `FB_APP_ID` cùng ứng dụng với `FB_APP_SECRET`, kiểm tra `FB_VERIFY_TOKEN` và giữ nguyên `APP_ENCRYPTION_KEY`. Xác nhận Meta đã đăng ký callback `https://flowy.api.vientruong.site/webhooks/messenger` và các trường nhận tin ở cấp ứng dụng. Trên frontend, bảo đảm `VITE_MOCK_API` để trống.
+2. Trong Flowy, nhập lại Page access token trong **Cài đặt cửa hàng → Cấu hình Facebook** bằng tài khoản chủ cửa hàng đã đăng ký. Kiểm tra ứng dụng, Trang, các quyền và trạng thái đăng ký webhook. Với ứng dụng Meta ở chế độ phát triển, dùng tài khoản được cấp vai trò thử để nhắn vào Trang. [Messenger Quick Start](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start)
 3. Kiểm tra **Nguồn dữ liệu** đã ghi nhận thời điểm nhận tin. Trong **Bot Messenger**, xác nhận có tin đến và bản nháp chờ duyệt. Tài khoản thử chưa nhận phản hồi ở bước này.
 4. Dùng **Từ chối** cho một bản nháp. Nhắn lại để tạo bản mới, chỉnh một câu rồi bấm **Duyệt và gửi**. Đối chiếu nội dung nhận được ở Facebook với nội dung đã duyệt và trạng thái **Đã gửi** trong Flowy.
 5. Từ **Chat trung tâm**, yêu cầu soạn tin cho khách thử. Chọn đúng một hội thoại, chỉnh nội dung rồi duyệt. Kiểm tra trạng thái trên thẻ và xác nhận Facebook chỉ nhận một tin cho lượt duyệt đó.

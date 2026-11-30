@@ -186,7 +186,10 @@ try {
   await addedColumn.first().waitFor({ state: 'detached' })
   console.log('Đăng ký tài khoản mới: giao diện chat hiển thị')
 
-  const goToSettings = () => page.getByRole('button', { name: /Cài đặt cửa hàng/ }).click()
+  const goToSettings = async () => {
+    await page.getByRole('button', { name: /Cài đặt cửa hàng/ }).click()
+    await page.getByRole('tab', { name: 'Cấu hình Facebook', exact: true }).click()
+  }
   const goToSources = () => page.getByRole('button', { name: 'Nguồn dữ liệu', exact: true }).click()
   await goToSettings()
   const messengerSettings = page.getByRole('region', { name: 'Kết nối Trang Facebook' })
@@ -198,14 +201,21 @@ try {
   await messengerSettings.getByLabel('Page access token').fill(fakeAccess)
   await messengerSettings.getByLabel('Nhập lại mật khẩu').fill(credentials)
   await messengerSettings.getByRole('button', { name: 'Lưu kết nối' }).click()
-  await messengerSettings.getByText('Đã kết nối Messenger', { exact: true }).waitFor()
+  await messengerSettings.getByText('Đã lưu kết nối Messenger', { exact: true }).waitFor()
+  await messengerSettings.getByText('Mã truy cập hợp lệ', { exact: true }).waitFor()
+  await messengerSettings.getByText('Đăng ký webhook chưa thành công', { exact: true }).waitFor()
+  await messengerSettings.getByText(/Meta mã 200/).waitFor()
+  await messengerSettings.getByRole('button', { name: 'Thử đăng ký webhook' }).click()
+  await messengerSettings.getByText('Đã đăng ký webhook', { exact: true }).waitFor()
   await messengerSettings.getByText(`Mã truy cập ****${fakeAccess.slice(-4)}`, { exact: true }).waitFor()
   assert.equal(await messengerSettings.getByLabel('Page access token').inputValue(), '')
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Cài đặt tràn chiều ngang')
 
   await goToSources()
   const messengerSource = page.getByRole('region', { name: 'Messenger', exact: true })
-  await messengerSource.getByText('Đã kết nối', { exact: true }).waitFor()
+  await messengerSource.getByText('Đã lưu kết nối', { exact: true }).waitFor()
+  await messengerSource.getByText('Mã truy cập hợp lệ', { exact: true }).waitFor()
+  await messengerSource.getByText('Đã đăng ký webhook', { exact: true }).waitFor()
   await messengerSource.getByText(`Page ID ****${testPageId.slice(-4)}`, { exact: true }).waitFor()
   await messengerSource.getByText('Chưa nhận tin', { exact: true }).waitFor()
 

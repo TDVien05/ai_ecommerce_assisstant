@@ -93,7 +93,7 @@ async function finishMessageApproval(auth, result) {
   const delivery = await sendCustomerMessage(auth.shopId, result.step.id)
   const status = Object.hasOwn(deliveryText, delivery.status) && (delivery.status !== 'SENT' || delivery.metaMessageId)
     ? delivery.status : 'UNKNOWN'
-  const description = deliveryText[status]
+  const description = delivery.failureMessage ?? deliveryText[status]
   if (status !== 'SENDING' && status !== 'APPROVED') {
     const saved = await withTransaction(async (client) => {
       const step = await getLocked(auth, result.step.id, client)

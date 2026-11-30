@@ -33,6 +33,7 @@ const schema = z.object({
   PROACTIVE_AI_DAILY_LIMIT: z.coerce.number().int().nonnegative().default(3),
 
   // Meta Messenger (required from M1)
+  FB_APP_ID: z.preprocess((v) => v === '' ? undefined : v, z.string().regex(/^\d+$/).optional()),
   FB_APP_SECRET: optional,
   FB_VERIFY_TOKEN: optional,
   GRAPH_API_VERSION: z.string().default('v23.0'),

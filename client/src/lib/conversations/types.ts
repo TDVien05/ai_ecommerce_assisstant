@@ -15,6 +15,7 @@ export type ChatLine = {
   status?: DeliveryStatus | null
   source?: 'bot' | 'owner' | 'assistant' | null
   failureReason?: string | null
+  failureMessage?: string | null
   canRetry?: boolean
 }
 export interface ConversationsApi {
