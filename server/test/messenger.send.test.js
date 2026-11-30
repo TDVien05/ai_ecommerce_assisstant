@@ -297,6 +297,13 @@ for (const [label, respond, expected, reason] of [
     assert.equal(result.draft.metaMessageId, null)
     assert.equal((await act(owner, draft.id, 'approve')).draft.status, expected)
     assert.equal(calls.length, 1)
+    if (reason === 'META_190') {
+      const connection = (await pool.query('SELECT fb_page_token_state FROM shops WHERE id = $1', [owner.shop.id])).rows[0]
+      assert.equal(connection.fb_page_token_state, 'invalid')
+      assert.match(result.draft.failureMessage, /mã 190/)
+      assert.equal((await act(owner, draft.id, 'retry')).status, 503)
+      assert.equal(calls.length, 1)
+    }
     const transcript = await messageRepo.listByConversation(owner.shop.id, draft.conversation_id)
     assert.deepEqual(transcript.map((row) => row.role), ['user'])
   })
@@ -372,7 +379,7 @@ test('chỉ thử lại thủ công khi gửi lỗi rõ ràng và mỗi lần l�
   const owner = await makeOwner(t)
   const draft = await makeDraft(owner)
   const calls = mockMeta(t, () => calls.length === 1
-    ? Response.json({ error: { code: 190 } }, { status: 400 })
+    ? Response.json({ error: { code: 613 } }, { status: 400 })
     : Response.json({ message_id: randomUUID() }))
   assert.equal((await act(owner, draft.id, 'approve')).draft.status, 'FAILED')
   const path = `/${draft.conversation_id}/messages`
@@ -448,11 +455,13 @@ test('chat báo Meta lỗi và kết quả thiếu xác nhận theo trạng thá
   const owner = await makeOwner(t)
   const { conversationId } = await startConversation(owner, new Date(Date.now() - 1000))
   const calls = mockMeta(t, () => calls.length === 1
-    ? Response.json({ error: { code: 190 } }, { status: 400 })
+    ? Response.json({ error: { code: 551 } }, { status: 400 })
     : Response.json({ recipient_id: owner.psid }))
   const approved = { messageDraft: { conversationId, text: 'Shop đang kiểm tra.' } }
   const failed = await recordAssistantStep(owner)
-  assert.equal((await actStep(owner, failed, 'approve', approved)).deliveryStatus, 'FAILED')
+  const rejection = await actStep(owner, failed, 'approve', approved)
+  assert.equal(rejection.deliveryStatus, 'FAILED')
+  assert.match(rejection.message, /mã 551/)
   const unknown = await recordAssistantStep(owner)
   assert.equal((await actStep(owner, unknown, 'approve', approved)).deliveryStatus, 'UNKNOWN')
   assert.equal((await actStep(owner, unknown, 'approve')).deliveryStatus, 'UNKNOWN')

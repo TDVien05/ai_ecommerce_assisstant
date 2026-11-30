@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { messengerConfigApi, type MessengerConnection } from '@/lib/shop/messenger'
+import { messengerConfigApi, messengerTokenLabels, messengerWebhookLabels, type MessengerConnection } from '@/lib/shop/messenger'
 
 /** Tab "Cấu hình Facebook": connect or disconnect the shop's Messenger Page. */
 export function FacebookSettings() {
@@ -32,11 +32,25 @@ export function FacebookSettings() {
         : await messengerConfigApi.disconnect(ownerPassword)
       setConnection(result.messenger)
       setPageId(''); setAccessToken('')
+      if (action === 'disconnect' && result.messenger.webhookWarning) setError(result.messenger.webhookWarning)
       toast.success(action === 'connect' ? 'Đã lưu kết nối Messenger.' : 'Đã gỡ kết nối Messenger.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không cập nhật được kết nối Messenger.')
     } finally {
       setOwnerPassword(''); setBusy(false)
+    }
+  }
+
+  async function retryWebhook() {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await messengerConfigApi.retryWebhook()
+      setConnection(result.messenger)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Chưa đăng ký được webhook. Bạn thử lại sau.')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -46,10 +60,18 @@ export function FacebookSettings() {
     {connection && (
       <>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm" role="status">
-          <span>{connection.connected ? 'Đã kết nối Messenger' : 'Chưa kết nối Messenger'}</span>
+          <span>{connection.saved ? 'Đã lưu kết nối Messenger' : 'Chưa kết nối Messenger'}</span>
           {connection.pageIdMask && <span className="text-muted-foreground">Page ID {connection.pageIdMask}</span>}
           {connection.tokenMask && <span className="text-muted-foreground">Mã truy cập {connection.tokenMask}</span>}
         </div>
+        {connection.saved && <div className="flex flex-col gap-2 text-sm" role="status">
+          <span>{messengerTokenLabels[connection.tokenStatus]}</span>
+          <span>{messengerWebhookLabels[connection.webhookStatus]}</span>
+          {connection.webhookWarning && <p className="m-0 text-risk-high">{connection.webhookWarning}</p>}
+          {connection.tokenStatus === 'valid' && connection.webhookStatus !== 'registered' && (
+            <Button className="self-start" type="button" variant="outline" disabled={busy} onClick={() => void retryWebhook()}>Thử đăng ký webhook</Button>
+          )}
+        </div>}
         {!connection.canConfigure && <p className="m-0 text-sm text-muted-foreground">Kết nối Messenger dành cho cửa hàng đã đăng ký.</p>}
         {connection.canConfigure && (
           <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void update('connect') }}>

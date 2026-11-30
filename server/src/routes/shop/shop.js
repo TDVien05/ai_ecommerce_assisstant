@@ -15,4 +15,5 @@ shopRouter.delete('/payment', controller.clearPaymentSecret)
 
 shopRouter.get('/messenger', controller.getMessengerConnection)
 shopRouter.put('/messenger', validator.setMessengerConnection, controller.setMessengerConnection)
+shopRouter.post('/messenger/retry-webhook', controller.retryMessengerWebhook)
 shopRouter.post('/messenger/disconnect', validator.disconnectMessenger, controller.disconnectMessenger)

@@ -26,6 +26,10 @@ export const setMessengerConnection = async (req, res) => {
   res.json({ messenger: await messenger.setConnection(req.auth, req.body) })
 }
 
+export const retryMessengerWebhook = async (req, res) => {
+  res.json({ messenger: await messenger.retryWebhook(req.auth.shopId) })
+}
+
 export const disconnectMessenger = async (req, res) => {
   res.json({ messenger: await messenger.disconnect(req.auth, req.body) })
 }

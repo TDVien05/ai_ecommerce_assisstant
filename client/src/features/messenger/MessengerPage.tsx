@@ -191,6 +191,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                       </BlockHeader>
                       <BlockBody>
                         <p className="m-0 whitespace-pre-wrap break-words">{line.content}</p>
+                        {line.failureMessage && <p className="m-0 text-sm text-muted-foreground">{line.failureMessage}</p>}
                         {line.status === 'UNKNOWN' && <p className="m-0 text-sm text-muted-foreground">Kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại.</p>}
                         {line.canRetry && !demo && <Button variant="outline" disabled={busy} onClick={() => void act(() => inbox.retry(line.id))}>Thử gửi lại</Button>}
                         {line.status === 'APPROVED' && !demo && <Button variant="outline" disabled={busy} onClick={() => void act(() => inbox.approve(line.id))}>Tiếp tục gửi</Button>}

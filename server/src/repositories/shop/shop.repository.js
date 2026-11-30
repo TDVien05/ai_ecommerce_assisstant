@@ -61,23 +61,57 @@ export async function countWithWebhookSecret(db) {
   return rows[0].n
 }
 
+const messengerConnectionColumns = `id, fb_page_id, fb_page_token, is_demo,
+  fb_page_token_state, fb_page_token_expires_at, fb_page_webhook_state, fb_page_webhook_error`
+
 /** Stored Messenger credentials. Keep this row on the server. */
 export async function findByIdWithToken(shopId, db) {
   requireShopId(shopId)
-  const { rows } = await query('SELECT id, fb_page_id, fb_page_token, is_demo FROM shops WHERE id = $1', [shopId], db)
+  const { rows } = await query(`SELECT ${messengerConnectionColumns} FROM shops WHERE id = $1`, [shopId], db)
   return rows[0] ?? null
 }
 
-export async function saveMessengerConnection(shopId, { pageId, encryptedToken, previous }, db) {
+export async function tryMessengerPageLock(pageId, db) {
+  const { rows } = await query(
+    "SELECT pg_try_advisory_xact_lock(hashtextextended('messenger-page:' || $1::text, 0)) AS acquired",
+    [pageId], db,
+  )
+  return rows[0].acquired
+}
+
+export async function saveMessengerConnection(shopId, { pageId, encryptedToken, tokenState = null, expiresAt = null, previous }, db) {
   requireShopId(shopId)
   const { rows } = await query(
-    `UPDATE shops SET fb_page_id = $2, fb_page_token = $3
+    `UPDATE shops SET fb_page_id = $2, fb_page_token = $3,
+        fb_page_token_state = $7, fb_page_token_expires_at = $8,
+        fb_page_webhook_state = NULL, fb_page_webhook_error = NULL
       WHERE id = $1 AND NOT is_demo AND fb_page_id IS DISTINCT FROM $4
         AND fb_page_id IS NOT DISTINCT FROM $5 AND fb_page_token IS NOT DISTINCT FROM $6
-      RETURNING id, fb_page_id, fb_page_token, is_demo`,
-    [shopId, pageId, encryptedToken, TEMPLATE_PAGE_ID, previous.fb_page_id, previous.fb_page_token], db,
+      RETURNING ${messengerConnectionColumns}`,
+    [shopId, pageId, encryptedToken, TEMPLATE_PAGE_ID, previous.fb_page_id, previous.fb_page_token, tokenState, expiresAt], db,
   )
   return rows[0] ?? null
+}
+
+export async function saveMessengerWebhookState(shopId, { previous, state, message }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE shops SET fb_page_webhook_state = $4, fb_page_webhook_error = $5
+      WHERE id = $1 AND fb_page_id = $2 AND fb_page_token = $3 AND NOT is_demo
+        AND fb_page_token_state IS DISTINCT FROM 'invalid'
+      RETURNING ${messengerConnectionColumns}`,
+    [shopId, previous.fb_page_id, previous.fb_page_token, state, message], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function invalidateMessengerToken(shopId, { pageId, encryptedToken }, db) {
+  requireShopId(shopId)
+  await query(
+    `UPDATE shops SET fb_page_token_state = 'invalid'
+      WHERE id = $1 AND fb_page_id = $2 AND fb_page_token = $3 AND NOT is_demo`,
+    [shopId, pageId, encryptedToken], db,
+  )
 }
 
 /** On startup, upgrade plaintext legacy tokens without overwriting concurrent settings changes. */
