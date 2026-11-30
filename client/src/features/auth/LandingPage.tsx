@@ -40,7 +40,7 @@ const sectionTitle = 'text-[22px] font-semibold tracking-tight'
 /** Dữ liệu minh họa, không kết nối cửa hàng hay thực hiện thay đổi. */
 function ChatPreview() {
   return (
-    <section aria-label="Minh họa chat Flowy" className="border bg-card text-sm text-card-foreground">
+    <section aria-label="Minh họa chat Flowy" className="overflow-hidden rounded-card border bg-card text-sm text-card-foreground shadow-card">
       <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
         <span className="font-semibold">Chat trung tâm</span>
         <span className="rounded-sm border px-1.5 text-xs leading-5 font-semibold tracking-[0.06em] text-muted-foreground uppercase">Minh họa</span>
@@ -82,7 +82,7 @@ function ChatPreview() {
           </fieldset>
         </AssistantMessage>
       </div>
-      <div className="border-t px-4 py-2.5"><Input disabled aria-label="Ô nhập tin minh họa" placeholder="Nhắn cho Flowy…" /></div>
+      <div className="border-t px-4 py-2.5"><Input className="h-11 rounded-card" disabled aria-label="Ô nhập tin minh họa" placeholder="Nhắn cho Flowy…" /></div>
     </section>
   )
 }
@@ -94,11 +94,11 @@ export function LandingPage() {
   return (
     <PublicShell brand>
       <main id="main" tabIndex={-1} className="flex w-full flex-1 flex-col">
-        <div className="border-b bg-brand-soft">
+        <div>
         <div className="mx-auto grid w-full max-w-6xl items-center gap-8 px-5 py-8 min-[860px]:grid-cols-2 min-[860px]:py-12 lg:gap-12">
-          <div>
-            <p className="inline-flex items-center gap-2 rounded-sm border border-brand bg-background px-2 py-1 text-brand text-xs font-semibold tracking-[0.06em] uppercase">
-              <span className="size-2 bg-brand" />Flowy · Trợ lý cho hộ kinh doanh
+          <div className="app-surface">
+            <p className="inline-flex items-center gap-2 rounded-control bg-brand-soft px-3 py-1.5 text-brand text-xs font-semibold tracking-[0.06em] uppercase">
+              <span className="size-2 rounded-xs bg-brand" />Flowy · Trợ lý cho hộ kinh doanh
             </p>
             <h1 className="mt-4 text-[28px] leading-tight font-semibold tracking-tight text-balance min-[860px]:text-[40px]">Quản lý dòng tiền, <span className="text-brand">rõ từng việc mỗi ngày</span></h1>
             <RevealText className="mt-4 max-w-md text-base text-muted-foreground" text="Flowy giúp bạn theo dõi giao dịch, đơn hàng và sổ thu chi trong một nơi. Mọi thay đổi do AI đề xuất đều chờ bạn duyệt." />
@@ -116,9 +116,9 @@ export function LandingPage() {
         </div>
         </div>
 
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-5 py-12">
+        <div className="app-surface mx-auto flex w-full max-w-6xl flex-col gap-12 px-5 py-12">
 
-        <RevealBlock delay={0.1} className="grid bg-brand-panel text-brand-panel-foreground sm:grid-cols-3">
+        <RevealBlock delay={0.1} className="grid overflow-hidden rounded-card bg-brand-panel text-brand-panel-foreground shadow-card sm:grid-cols-3">
           {facts.map(({ value, label }) => (
             <div key={label} className="flex items-baseline gap-3 border-b border-brand-panel-muted/30 p-4 last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0">
               <strong className="text-[28px] leading-none font-semibold text-brand-highlight tabular-nums">{value}</strong>
@@ -129,10 +129,10 @@ export function LandingPage() {
 
         <section aria-labelledby="how-title">
           <h2 id="how-title" className={sectionTitle}>Bạn luôn là người quyết định</h2>
-          <ol className="mt-4 grid border min-[860px]:grid-cols-3">
+          <ol className="mt-4 grid gap-3 min-[860px]:grid-cols-3">
             {steps.map(({ title, body }, index) => (
-              <li key={title} className="border-b p-4 last:border-b-0 min-[860px]:border-r min-[860px]:border-b-0 min-[860px]:last:border-r-0">
-                <span aria-hidden="true" className="grid size-7 place-items-center bg-brand text-xs font-semibold text-brand-foreground">{index + 1}</span>
+              <li key={title} className="rounded-card border bg-app-surface p-5 shadow-card">
+                <span aria-hidden="true" className="grid size-10 place-items-center rounded-control bg-brand text-sm font-semibold text-brand-foreground">{index + 1}</span>
                 <h3 className="mt-3 text-base font-semibold">{title}</h3>
                 <p className="mt-1 text-base text-muted-foreground">{body}</p>
               </li>
@@ -144,8 +144,8 @@ export function LandingPage() {
           <h2 id="features-title" className={sectionTitle}>Các việc Flowy hỗ trợ</h2>
           <RevealBlock delay={0.2} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {features.map(({ icon: Icon, title, body }) => (
-              <div key={title} className="border p-4">
-                <span className="grid size-8 place-items-center border border-brand bg-brand-soft text-brand"><Icon className="size-4" strokeWidth={1.75} /></span>
+              <div key={title} className="border p-5">
+                <span className="grid size-12 place-items-center rounded-control bg-brand-soft text-brand"><Icon className="size-5" strokeWidth={1.75} /></span>
                 <h3 className="mt-3 text-base font-semibold">{title}</h3>
                 <p className="mt-1 text-base text-muted-foreground">{body}</p>
               </div>
@@ -153,7 +153,7 @@ export function LandingPage() {
           </RevealBlock>
         </section>
 
-        <section aria-labelledby="start-title" className="flex flex-wrap items-center justify-between gap-4 bg-brand-panel p-6 text-brand-panel-foreground">
+        <section aria-labelledby="start-title" className="flex flex-wrap items-center justify-between gap-4 rounded-card bg-brand-panel p-6 text-brand-panel-foreground shadow-card">
           <div>
             <h2 id="start-title" className={sectionTitle}>Bắt đầu với cửa hàng của bạn</h2>
             <p className="mt-1 text-base text-brand-panel-muted">Tạo tài khoản, rồi xem các nguồn dữ liệu của cửa hàng.</p>

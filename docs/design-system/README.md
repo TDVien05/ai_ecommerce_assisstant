@@ -69,6 +69,7 @@ Theo ảnh mẫu người dùng đưa ngày 29/11/2026. Lấy kiểu trình bày
 
 ## Trang công khai
 
+- Từ 30/11/2026 (theo yêu cầu của người dùng) trang công khai dùng cùng kiểu với trang Sổ thu chi: nền `app-canvas`, đầu trang 64px nền `app-surface` có logo và dòng mô tả, khối nội dung là thẻ `rounded-card` có `shadow-card`, nút và ô nhập `rounded-control`. Lớp `app-surface` không bọc phần chat minh họa, để tin nhắn và khối AI giữ đúng kiểu chat của ứng dụng.
 - Trang giới thiệu: chữ giải thích dùng `body-lg` 16, nhãn viết hoa 12 (thay cho `overline` 11). Khung chat minh họa giữ cỡ chữ của ứng dụng.
 - Nút và liên kết ở đầu trang, chân trang công khai và nút kêu gọi trên trang giới thiệu cao tối thiểu 44px.
 - Đăng nhập, đăng ký: ô nhập và nút gửi cao 44px, cả hàng ô chọn bấm được. Không thêm chuyển động vào form.

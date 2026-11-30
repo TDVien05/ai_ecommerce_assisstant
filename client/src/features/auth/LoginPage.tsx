@@ -26,7 +26,7 @@ export default function LoginPage() {
     finally { setSubmitting(false) }
   }
   return <AuthLayout>
-    <div className="w-full max-w-sm">
+    <div className="w-full">
       <h1 className="text-[22px] font-semibold">Đăng nhập</h1>
       <p className="mt-2 text-sm text-muted-foreground">Đăng nhập để tiếp tục quản lý cửa hàng.</p>
       <form className="mt-6 space-y-4" onSubmit={submit}>
