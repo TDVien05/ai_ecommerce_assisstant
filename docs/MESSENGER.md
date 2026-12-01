@@ -47,6 +47,7 @@ Chỉ chạy khi `MESSENGER_AUTO_ORDER_ENABLED=true`. Luồng và điều kiện
 
 - Tin báo giá, câu hỏi thông tin còn thiếu, tin chuyển khoản và ảnh QR đi qua outbox với nguồn `order`. Chúng không qua bộ lọc tin tư vấn và không tính vào hạn mức tin tư vấn.
 - Ảnh QR chỉ được gửi sau khi tin chuyển khoản đã `SENT`. Tin lỗi hoặc chưa gửi nằm lại trong hộp thư để chủ cửa hàng gửi tiếp; đơn vẫn giữ nguyên.
+- Mô hình tự viết báo giá thì tin đó bị bỏ, không thành bản nháp. Nếu yêu cầu viết lại vẫn không được, hội thoại chuyển cho chủ cửa hàng và hộp thư ghi lý do dưới bản nháp thay thế. Log: `bot wrote its own order message`.
 - API cho chủ cửa hàng: `GET /api/messenger/conversations/:id/order-requests`, `POST /api/messenger/order-requests/:id/approve` và `/reject`.
 - Bot lưu tên, số điện thoại và địa chỉ khách cung cấp. Không ghi các dữ liệu này vào nhật ký.
 

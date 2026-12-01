@@ -21,10 +21,12 @@ const amounts = (quote) => [
 
 const missingLabels = {
   items: 'sản phẩm và số lượng', name: 'tên người nhận', phone: 'số điện thoại', address: 'địa chỉ giao hàng',
-  province: 'tỉnh, thành phố hiện tại (theo tên sau sáp nhập)',
+  province: 'tỉnh, thành phố nhận hàng (ví dụ: TP. Hồ Chí Minh, Hà Nội, Đà Nẵng)',
 }
 
 export const askMissing = (fields) => `Để báo giá, bạn cho shop xin ${fields.map((field) => missingLabels[field]).join(', ')} nhé.`
+
+export const confirmProvince = (province) => `Để tính phí giao hàng, shop hỏi lại: bạn nhận hàng ở ${province} đúng không? Bạn trả lời "Đúng", hoặc cho shop tên tỉnh, thành phố khác.`
 
 export const askOption = (name, label, options) => `${clip(name)} có ${label}: ${options.join(', ')}. Bạn chọn ${label} nào?`
 

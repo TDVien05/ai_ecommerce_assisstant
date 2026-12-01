@@ -64,12 +64,12 @@ export async function lockById(shopId, id, db) {
   return rows[0] ?? null
 }
 
-export async function createBotDraft(shopId, { conversationId, pageId, content, dedupeKey }, db) {
+export async function createBotDraft(shopId, { conversationId, pageId, content, dedupeKey, holdReason = null }, db) {
   requireShopId(shopId)
   const { rows } = await query(
-    `INSERT INTO messenger_outbox (shop_id, conversation_id, page_id, content, source, dedupe_key)
-     VALUES ($1, $2, $3, $4, 'bot', $5) RETURNING *`,
-    [shopId, conversationId, pageId, content, dedupeKey], db,
+    `INSERT INTO messenger_outbox (shop_id, conversation_id, page_id, content, source, dedupe_key, failure_reason)
+     VALUES ($1, $2, $3, $4, 'bot', $5, $6) RETURNING *`,
+    [shopId, conversationId, pageId, content, dedupeKey, holdReason], db,
   )
   return rows[0]
 }

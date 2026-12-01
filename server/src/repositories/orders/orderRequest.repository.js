@@ -152,3 +152,14 @@ export async function findAwaitingRequest(shopId, conversationId, db) {
   )
   return rows[0] ?? null
 }
+
+/** 'QUOTED', 'PENDING' or null: where the conversation's open quote stands. */
+export async function findOpenStatus(shopId, conversationId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT status FROM order_requests WHERE shop_id = $1 AND conversation_id = $2
+       AND status IN ('QUOTED', 'PENDING') AND created_at > now() - interval '24 hours'`,
+    [shopId, conversationId], db,
+  )
+  return rows[0]?.status ?? null
+}

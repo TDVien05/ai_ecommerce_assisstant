@@ -4,9 +4,12 @@ import * as shopRepo from '../../repositories/shop/shop.repository.js'
 import { runToolLoop, loadPrompt, wrapUntrusted, isAiUnavailable } from '../ai/index.js'
 import { sendAutomaticBotDraft, sendOrderFlowDraft, sendOrderMessages, sendingPage } from './send.service.js'
 import { env } from '../../config/env.js'
-import { openQuoteMessage, orderMessageKeys } from '../orders/order-request.service.js'
+import { askedProvinceQuestion, openQuoteMessage, orderMessageKeys, quoteOrder } from '../orders/order-request.service.js'
+import { describeOrderState } from '../orders/order-state.service.js'
 import { createOrderTool, orderTools } from './tools/order.tools.js'
-import { isOrderAgreement } from './order-agreement.js'
+import { isOrderAgreement, isPlainYes } from './order-agreement.js'
+import { looksLikeOrderMessage, QUOTE_PLACEHOLDER } from './model-text.js'
+import * as gate from './gate.service.js'
 import { extractPaymentCode } from '../../lib/payment.js'
 import { botDedupeKey, MAX_MESSENGER_TEXT_LENGTH, stageBotDraft } from './draft.service.js'
 import { botTools } from './tools/bot.tools.js'
@@ -29,47 +32,63 @@ function withoutAccountDetails(content) {
   return `[Shop đã gửi thông tin chuyển khoản${code ? ` của đơn ${code}` : ''}. Chi tiết đã được lược bỏ vì có thể đã đổi.]`
 }
 
+/** Old quotes are replaced too, so the model has none to copy; the order state carries the facts. */
+function forModel(content) {
+  const withoutAccount = withoutAccountDetails(content)
+  return withoutAccount === content && looksLikeOrderMessage(content) ? QUOTE_PLACEHOLDER : withoutAccount
+}
+
 export function toChatMessages(rows) {
   return rows
     .filter((row) => row.role === 'user' || row.role === 'assistant')
     .filter((row) => typeof row.content === 'string' && row.content.trim())
     .map((row) => ({
       role: row.role,
-      content: row.role === 'assistant' ? withoutAccountDetails(row.content) : wrapUntrusted(row.content, 'tin_nhan_khach'),
+      content: row.role === 'assistant' ? forModel(row.content) : wrapUntrusted(row.content, 'tin_nhan_khach'),
     }))
 }
 
 const NO_ORDERING_RULE = 'Nếu khách muốn đặt hàng, ghi nhận sản phẩm và số lượng họ muốn để chủ shop kiểm tra. Không tạo đơn, yêu cầu chuyển tiền, cung cấp mã QR hoặc nói rằng đã tạo đơn hay gửi mã. Không nói đã chuyển thông tin cho chủ shop nếu chưa gọi công cụ chuyển hội thoại.'
-const ORDERING_RULE = 'Khi khách muốn mua, tìm sản phẩm rồi gọi `quote_order`, kể cả khi còn thiếu thông tin. Chỉ gọi `create_order` khi khách đã nhận báo giá và tin mới nhất đồng ý đặt. Máy chủ tự soạn tin báo giá, tin thanh toán và mã QR: không tự viết số tiền, số tài khoản hay mã đơn, và không nói đã tạo đơn. Khách hỏi lại thông tin chuyển khoản, số tài khoản hay mã QR thì gọi `resend_payment_info`, không trả lời bằng nội dung tin cũ.'
+const ORDERING_RULE = 'Không bao giờ tự viết báo giá, bản tóm tắt đơn hay câu mời khách nhắn "Đồng ý": chỉ `quote_order` làm được việc đó. Khi khách muốn mua, tìm sản phẩm rồi gọi `quote_order`, kể cả khi còn thiếu thông tin. Chỉ gọi `create_order` khi khách đã nhận báo giá và tin mới nhất đồng ý đặt. Máy chủ tự soạn tin báo giá, tin thanh toán và mã QR: không tự viết số tiền, số tài khoản hay mã đơn, và không nói đã tạo đơn. Khách hỏi lại thông tin chuyển khoản, số tài khoản hay mã QR thì gọi `resend_payment_info`, không trả lời bằng nội dung tin cũ.'
 
-export function buildBotMessages({ shopName, history, ordering = false }) {
+export function buildBotMessages({ shopName, history, ordering = false, orderState = null }) {
+  const prompt = loadPrompt('bot', { shop_name: shopName, order_rule: ordering ? ORDERING_RULE : NO_ORDERING_RULE })
   return [
-    { role: 'system', content: loadPrompt('bot', { shop_name: shopName, order_rule: ordering ? ORDERING_RULE : NO_ORDERING_RULE }) },
+    { role: 'system', content: orderState ? `${prompt}\n\n${orderState}` : prompt },
     ...toChatMessages(history),
   ]
 }
 
 export const FALLBACK_REPLY = 'Shop đang bận một chút, bạn chờ shop kiểm tra rồi trả lời ngay nhé.'
 const HANDOVER_DRAFT = 'Shop đã nhận được tin nhắn của bạn. Chủ shop sẽ kiểm tra và phản hồi.'
+const NO_OWN_QUOTE = '# Lưu ý của máy chủ cho lượt này\nCâu trả lời vừa rồi bị bỏ vì bạn tự viết báo giá hoặc tóm tắt đơn. Nếu khách muốn đặt hàng, hãy gọi `quote_order` ngay. Nếu không, trả lời mà không nêu tổng tiền, phí giao hàng hay mời khách nhắn "Đồng ý".'
 
 /**
- * Confirm the open quote when it is the last thing the customer received and their latest message
- * plainly agrees to it. All the checks of create_order still apply. False leaves the turn to the
- * model: no open quote, another message came after it, or the quote must be redone.
+ * Replies the server understands without the model, because they answer its own question:
+ * a plain agreement to the open quote, or a plain "đúng" to the province it asked about. Both count
+ * only when that question is the last thing the customer received. False leaves the turn to the model.
  */
-async function confirmedWithoutModel({ shopId, conversationId, inboundMid, history, turn }) {
-  const latest = history.findLast((row) => row.role === 'user')
-  if (!isOrderAgreement(latest?.content)) return false
-  // "Đồng ý" may answer a later question from the shop; only an answer to the quote counts here.
-  const quote = await openQuoteMessage(shopId, conversationId)
-  if (!quote || history.findLast((row) => row.role === 'assistant')?.content !== quote) return false
+async function answeredWithoutModel({ shopId, conversationId, inboundMid, history, turn }) {
+  const latest = history.findLast((row) => row.role === 'user')?.content
+  const lastSent = history.findLast((row) => row.role === 'assistant')?.content
+  if (!lastSent || !(isOrderAgreement(latest) || isPlainYes(latest))) return false
+  const context = { shopId, conversationId, inboundMid, turn }
   try {
-    await createOrderTool.run({}, { shopId, conversationId, inboundMid, turn })
+    if (isOrderAgreement(latest) && await openQuoteMessage(shopId, conversationId) === lastSent) {
+      await createOrderTool.run({}, context)
+      return Boolean(turn.order)
+    }
+    const asked = isPlainYes(latest) ? await askedProvinceQuestion(shopId, conversationId) : null
+    if (asked?.message !== lastSent) return false
+    const outcome = await quoteOrder(context, { items: [] }, { confirmedProvince: asked.province })
+    // A reply or a basket problem is the server's to send; a handover is left to the model's turn.
+    if (!outcome.reply) return false
+    turn.order = outcome
+    return true
   } catch (error) {
-    if (error.code !== 'CONFLICT') throw error
+    if (!['CONFLICT', 'PRODUCT_NOT_FOUND'].includes(error.code)) throw error
     return false
   }
-  return Boolean(turn.order)
 }
 
 /** Prepare a single owner-reviewable draft. Only sent messages appear in the bot history. */
@@ -97,26 +116,45 @@ export async function answerCustomer({
 
   const history = await messageRepo.listByConversation(shopId, conversationId, { limit: HISTORY_LIMIT })
   const ordering = env.MESSENGER_AUTO_ORDER_ENABLED
-  const messages = buildBotMessages({ shopName: shop.name, history, ordering })
+  const orderState = ordering ? await describeOrderState(shopId, conversationId) : null
+  const messages = buildBotMessages({ shopName: shop.name, history, ordering, orderState })
   // The ordering tools leave their result here, so it holds even if the model fails afterwards.
   const turn = {}
 
   let content
   let model
   let handover = false
+  let holdReason = null
   try {
-    if (ordering && await confirmedWithoutModel({ shopId, conversationId, inboundMid, history, turn })) {
+    if (ordering && await answeredWithoutModel({ shopId, conversationId, inboundMid, history, turn })) {
       // No model call was made, so the turn does not use the daily allowance.
       reservation?.refund()
       content = ''
     } else {
-      const result = await runAi({
-        role: 'bot', messages, tools: ordering ? [...botTools, ...orderTools] : botTools,
-        ctx: { shopId, psid, conversationId, inboundMid, turn },
-      })
-      content = String(result.text ?? '').replaceAll('\0', '').trim()
-      handover = Boolean(result.toolCalls?.some((call) => call.name === 'handover_to_human' && call.ok))
-      if (typeof result.text === 'string' && content === result.text.trim()) model = result
+      const ask = async (chat) => {
+        const result = await runAi({
+          role: 'bot', messages: chat, tools: ordering ? [...botTools, ...orderTools] : botTools,
+          ctx: { shopId, psid, conversationId, inboundMid, turn },
+        })
+        content = String(result.text ?? '').replaceAll('\0', '').trim()
+        handover = handover || Boolean(result.toolCalls?.some((call) => call.name === 'handover_to_human' && call.ok))
+        model = typeof result.text === 'string' && content === result.text.trim() ? result : undefined
+      }
+      // A quote the model wrote itself must never become a draft the owner could send.
+      const wroteOwnQuote = () => !turn.order && looksLikeOrderMessage(content)
+      await ask(messages)
+      if (ordering && !handover && wroteOwnQuote()) {
+        logger.warn({ shopId, conversationId }, 'bot wrote its own order message, asking again')
+        await ask([{ ...messages[0], content: `${messages[0].content}\n\n${NO_OWN_QUOTE}` }, ...messages.slice(1)])
+      }
+      if (ordering && wroteOwnQuote()) {
+        logger.warn({ shopId, conversationId }, 'bot wrote its own order message, handing over to the owner')
+        await gate.pauseConversation(shopId, conversationId)
+        handover = true
+        holdReason = 'MODEL_ORDER_TEXT'
+        content = HANDOVER_DRAFT
+        model = undefined
+      }
       reservation?.commit()
     }
   } catch (error) {
@@ -127,6 +165,8 @@ export async function answerCustomer({
       logger.error({ shopId, code: error.code }, 'bot turn failed')
     }
     content = FALLBACK_REPLY
+    // The fallback is not the model's answer, whatever an earlier round of this turn returned.
+    model = undefined
   }
 
   const order = turn.order
@@ -149,7 +189,7 @@ export async function answerCustomer({
   const draft = await stageBotDraft({
     shopId, conversationId, inboundMid, pageId: shop.fb_page_id,
     content: Array.from(content).slice(0, MAX_MESSENGER_TEXT_LENGTH).join(''),
-    handover,
+    handover, holdReason,
   })
   if (!draft.drafted) return draft
   let delivery = null
