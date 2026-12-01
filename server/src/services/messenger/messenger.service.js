@@ -112,7 +112,7 @@ export async function handleMessengerEvent({ eventId, shopId, externalId, provid
   }
 
   logger.info(
-    { eventId, shopId, drafted: reply.drafted },
+    { eventId, shopId, drafted: reply.drafted, reason: reply.reason },
     'messenger event handled',
   )
   return { saved, gate, reply }

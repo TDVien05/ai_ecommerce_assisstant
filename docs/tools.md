@@ -79,7 +79,7 @@ Khi cờ đặt hàng tắt, bot **không được** tạo đơn, yêu cầu chu
 
 > **Quyết định ngày 01/12/2026, thay thiết kế "yêu cầu thanh toán" ngày 30/11 mô tả bên dưới.** Đơn `AWAITING_PAYMENT` được tạo khi khách xác nhận, trước khi trả tiền; SePay đối soát rồi mới chuyển `PAID`. Những đoạn bên dưới nói đơn chỉ được tạo khi tiền khớp không còn áp dụng. Cả máy chủ và giao diện duyệt đơn đã có trong mã; cờ `MESSENGER_AUTO_ORDER_ENABLED` mặc định `false`.
 >
-> - Bot có thêm `quote_order` và `create_order` khi cờ máy chủ bật. `create_order` không nhận tham số: máy chủ dùng báo giá đang mở của hội thoại, và chỉ khi khách **đã nhận đúng nguyên văn** báo giá rồi nhắn tin mới. Máy chủ không chứng minh được tin đó là đồng ý; phần này do mô hình hiểu.
+> - Bot có thêm `quote_order` và `create_order` khi cờ máy chủ bật. `create_order` không nhận tham số: máy chủ dùng báo giá đang mở của hội thoại, và chỉ khi khách **đã nhận đúng nguyên văn** báo giá rồi nhắn tin mới. Khi tin mới nhất là câu đồng ý rõ ràng ("Đồng ý", "Ok đồng ý", "Chốt đơn"…, xem `order-agreement.js`) và tin gần nhất khách nhận được chính là báo giá đang mở, máy chủ tự xác nhận mà không gọi mô hình. Các cách trả lời khác do mô hình hiểu, máy chủ không chứng minh được đó là đồng ý.
 > - Máy chủ dựng mọi tin của luồng đặt hàng. Chữ của mô hình bị bỏ.
 > - Công tắc **Tự động tạo đơn** bật: tạo đơn và gửi tin chuyển khoản rồi ảnh VietQR. Tắt: yêu cầu chờ chủ shop duyệt, khách không nhận tin nào cho đến khi được duyệt; từ chối cũng không nhắn.
 > - Tạo đơn cần: shop không phải shop thử, có tài khoản nhận tiền, tỉnh gửi hàng, cấu hình SePay, Trang đã kết nối, còn trong 24 giờ. Thiếu thì chuyển chủ shop. Hội thoại tạm dừng AI chặn bot nhưng không chặn chủ shop duyệt.

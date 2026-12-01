@@ -277,6 +277,8 @@ export async function confirmOrder({ shopId, conversationId, inboundMid }) {
   return outcome
 }
 
+export const openQuoteMessage = (shopId, conversationId) => requestRepo.openQuoteMessage(shopId, conversationId)
+
 const view = (row) => ({
   id: row.id,
   conversationId: row.conversation_id,

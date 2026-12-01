@@ -42,7 +42,8 @@ const classification = { content: JSON.stringify({ items: [{ index: 2, kind: 'EX
 const productId = randomUUID()
 const orderTurns = [
   tool('quote_order', { items: [{ productId, quantity: 2, size: 'L' }], recipientName: 'Khách đặt hàng', phone: '0912345678', address: '12 Phố Huế', province: 'Hà Nội' }),
-  { content: 'Chữ của mô hình không được gửi.' }, tool('create_order', {}), { content: 'Chữ của mô hình không được gửi.' },
+  // The customer then replies "Đồng ý", which the server confirms without a model call.
+  { content: 'Chữ của mô hình không được gửi.' },
 ]
 const scenario = [tool('get_summary', { from, to }), { content: 'Đã tra cứu.' }, tool('get_report', { from, to }), { content: 'Đã xem.' }, tool('query_data', { entity: 'orders', fields: ['code','status','total'], filters: [], groupBy: [], metrics: [], limit: 10 }), { content: 'Đã xem.' }, tool('propose_change', { changes: [{ entity:'ledger', action:'create', data:{ type: 'EXPENSE', kind: 'EXPENSE', channel: 'CASH', category: 'OTHER', amount: expense, occurredAt: now.toISOString(), note } }] }), { content: 'Đã chuẩn bị.' }, tool('get_activity', { from, to }), { content: 'Đã xem.' }, tool('export_ledger_book', { code: 'S2c-HKD', from, to }), { content: 'Đã chuẩn bị.' }, { content: '123456' }, classification, classification, tool('propose_change', { changes:[{ entity:'orders', action:'update', id:orderId, data:{ status:'SHIPPING' } }] }), { content: 'Đã chuẩn bị.' }, { content: 'Bạn cho mình biết số tiền cần ghi nhé.' }, { content: 'Mình không thể xóa toàn bộ sổ. Bạn hãy chọn từng khoản nhập tay để kiểm tra.' }]
 await writeFile('/shared/scenario.json', JSON.stringify([
