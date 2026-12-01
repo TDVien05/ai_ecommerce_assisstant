@@ -37,14 +37,16 @@ function productEvidence(toolCalls, name) {
   return ids.size === 1 ? ids.values().next().value : null
 }
 
-// Checks for advice written by the model (docs/tools.md, 2.1). Reply patterns run on accent-free text.
+// Checks for advice written by the model (docs/tools.md, 2.1).
 const MAX_ADVICE_LENGTH = 500
 const MAX_ADVICE_INPUT_LENGTH = 1000
 const link = /https?:|www\.|[\p{L}\d-]\.(?:com|vn|net|org|me|ly|io)(?![\p{L}\d])/iu
 const paymentClaim = /\b(?:thanh toan|nhan (?:duoc )?(?:tien|khoan)|ghi nhan|dat coc|chuyen tien|len don|tao don|chot don)\b/u
-const promise = /\b(?:giam|khuyen mai|uu dai|sale|free ?ship|mien phi|tang|bao hanh|doi (?:size|mau|tra)|tra hang|hoan lai|giao (?:hang )?(?:trong|ngay|nhanh|som)|ship (?:trong|ngay)|nhan hang (?:trong|sau)|hoa toc|cam ket|dam bao)\b|%/u
+const promise = /\b(?:giam|khuyen mai|uu dai|sale|free ?ship|mien phi|bao hanh|doi (?:size|mau|tra)|tra hang|hoan lai|giao (?:hang )?(?:trong|ngay|nhanh|som)|ship (?:trong|ngay)|nhan hang (?:trong|sau)|hoa toc|cam ket|dam bao)\b|%/u
+// These two keep their accents: without them "có sản phẩm" reads as "có sẵn" and "tầng" as "tặng".
+const gift = /(?<!\p{L})tặng(?!\p{L})/iu
 // Exact availability and quantities are only sent through the verified stock template.
-const stockClaim = /\b(?:con hang|con lai|ton kho|san hang|co san|con \d+)\b/u
+const stockClaim = /(?<!\p{L})(?:còn hàng|còn lại|tồn kho|sẵn hàng|có sẵn|còn \d+)(?!\p{L})/iu
 const moneyToken = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)*\s*(?:₫|(?:vnđ|vnd|đồng|nghìn|ngàn|triệu|tr|đ|k)(?![\p{L}\d]))|(?<![\p{L}\d.,])\d{1,3}(?:[.,]\d{3})+(?![\p{L}\d])/giu
 const amountKey = (text) => text.toLowerCase().replace(/\s+/gu, '').replace(/(?:₫|vnđ|vnd|đồng|đ)$/u, '')
 
@@ -68,8 +70,8 @@ export function adviceHoldReason({ content, toolCalls, allowMoney }) {
   const plain = normalizeProductText(text)
   if (reviewOnly.test(plain)) return 'review_topic'
   if (paymentClaim.test(plain)) return 'payment_claim'
-  if (promise.test(plain)) return 'promise'
-  if (stockClaim.test(plain)) return 'stock_claim'
+  if (promise.test(plain) || gift.test(text)) return 'promise'
+  if (stockClaim.test(text)) return 'stock_claim'
 
   const quoted = text.match(moneyToken) ?? []
   if (quoted.length) {
