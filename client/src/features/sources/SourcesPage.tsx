@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { sourcesApi, type Source } from '@/lib/sources'
 import { messengerConfigApi, messengerTokenLabels, messengerWebhookLabels, type MessengerConnection } from '@/lib/shop/messenger'
+import { subTitle } from '@/lib/typography'
 
 const names = { bank: 'Ngân hàng', statement: 'Sao kê' }
 const dateTime = new Intl.DateTimeFormat('vi-VN', {
@@ -53,7 +54,7 @@ export function SourcesPage({ allowMock }: { allowMock: boolean }) {
   return (
     <div className="flex flex-col gap-3">
       <section className="flex flex-wrap items-center gap-3 border border-border p-4" aria-labelledby="source-messenger">
-        <h2 id="source-messenger" className="m-0 text-base font-semibold">Messenger</h2>
+        <h2 id="source-messenger" className={`m-0 ${subTitle}`}>Messenger</h2>
         {messenger && (
           <>
             <Badge variant="outline">{messenger.saved ? 'Đã lưu kết nối' : 'Chưa kết nối'}</Badge>

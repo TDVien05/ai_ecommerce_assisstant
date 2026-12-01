@@ -8,7 +8,6 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 <AppShell
   shopName="Lan Closet"
   hubPending={2}
-  threads={threads}          // ThreadItem[]
   features={features}        // { id, label, icon }[]
   sessions={sessions}        // ChatHistoryItem[]: { id, title, updatedAt }, mới nhất trước
   onDeleteSession={remove}   // trả Promise; ném lỗi thì hộp thoại hiện lý do
@@ -21,7 +20,7 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 </AppShell>
 ```
 
-- `AppShell`: sidebar 232px (Chat trung tâm, Lịch sử chat, Luồng việc, Chức năng) và vùng chính. Mở app luôn vào `activeId="hub"`, một phiên mới chưa lưu.
+- `AppShell`: sidebar 232px (Chat trung tâm, Lịch sử chat, Chức năng) và vùng chính. Mở app luôn vào `activeId="hub"`, một phiên mới chưa lưu.
 - `ChatHistoryList`: lịch sử phiên chat trong sidebar, hiện 8 phiên đầu và nút "Xem thêm". Nút xóa mở hộp thoại nói rõ đề xuất chưa duyệt sẽ bị bỏ. `AppShell` đã dùng sẵn.
 - `SkipLink`: liên kết "Bỏ qua đến nội dung chính", chỉ hiện khi được focus; trang cần có `<main id="main" tabIndex={-1}>`. `AppShell` và đầu trang công khai đã có sẵn; xem `/design-system` (bấm Tab khi vừa mở trang).
 - `ChatFeed`, `ChatFooter`: vùng cuộn và đáy khung chat. Cột chat tối đa 680px.
@@ -87,8 +86,28 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 
 Cuộn mượt: `useSmoothScroll()` (`@/hooks/useSmoothScroll`) đã gọi trong `PublicShell`. Không gọi thêm ở nơi khác.
 
+## Kiểu chữ dùng chung
+
+`@/lib/typography`: `eyebrow` (nhãn viết hoa nhỏ màu thương hiệu), `eyebrowMuted` (cùng dáng, màu phụ), `sectionTitle` (tiêu đề trang công khai 28px), `subTitle` (tiêu đề khối 18px), `lead` (đoạn giải thích), `hairlineItem` (dòng liệt kê có đường kẻ trên), `cta` (kích cỡ nút hành động chính, dùng cùng `size="lg"`). Trang công khai và trang chức năng cùng lấy từ đây; không viết lại các chuỗi này ở nơi khác.
+
+## Form
+
+`FormField`, `StatusItem`, `OptionRow` (`@/components/flowy`, file `FormField.tsx`). Dùng cho đăng nhập, đăng ký, Cấu hình Facebook, Cấu hình ngân hàng và phần secret SePay:
+
+| Component | Dùng khi |
+|---|---|
+| `FormField` | Một ô nhập có nhãn; truyền `id` khi nơi khác cần tìm ô theo mã (khung báo lỗi của đăng nhập, đăng ký). `hint` là gợi ý, `error` là lỗi, `status` là kết quả kiểm tra ("Đang kiểm tra…", "Mật khẩu đúng."). `secret="mật khẩu"` thêm nút hiện/ẩn có tên "Hiện mật khẩu"; danh từ không được chứa chữ của `label` để tên nút không lẫn với tên ô. |
+| `StatusItem` | Một dòng trạng thái trong `<ul>`: `tone` là `good`, `bad`, `warn` hoặc `idle`, kèm chữ. |
+| `OptionRow` | Một ô tích bật/tắt với dòng giải thích gắn bằng `aria-describedby` (`helpId` khi cần id cố định). |
+
+## Cảnh 3D (chỉ trang giới thiệu và đăng nhập, đăng ký)
+
+`SlideStage` (`features/auth/landing3d/`): trang một màn hình; mỗi con là một mục, `labels` là tên mục cho trình đọc màn hình và danh sách nhảy mục (chỉ hiện khi focus bàn phím). Cuộn chuột, vuốt hoặc phím mũi tên chuyển mục; khối three.js tan thành hạt rồi xếp thành hình ứng với mục. Số mục phải bằng số hình trong `shapes.ts`. Dùng cùng `<PublicShell fixed>`. Mục không đang xem bị `inert`.
+
+`BlockFigure` (`landing3d/BlockFigure.tsx`): một hình khối đứng yên, `stage` là số thứ tự hình trong `shapes.ts`, mở thẳng ở hình đó. `AuthLayout` dùng nó ở bên phải form và không nạp three.js khi màn hẹp hơn 860px. Chỉ để trang trí (`aria-hidden`); không có WebGL thì không hiện gì. Không dùng ở màn hình khác; không export qua `@/components/flowy` để three.js không vào gói của ứng dụng.
+
 ## Quy tắc ghép màn hình mới
 
 - Màn hình AI (chat, luồng): dùng `AppShell` + `ChatFeed` + `Composer`.
-- Trang chức năng (Sổ thu chi, Đơn hàng...): thay chỗ khung chat, tiêu đề `h1` 22px, bảng bằng `Table` shadcn (viền `border`, số tiền căn phải dùng `Money`), và nút "Hỏi AI về trang này" trên thanh trên.
+- Trang chức năng (Sổ thu chi, Đơn hàng...): thay chỗ khung chat, tiêu đề `h1` 22px, bảng bằng `Table` shadcn (viền `border`, số tiền căn phải dùng `Money`).
 - Mọi dữ liệu thật đi qua `src/lib/api.ts`. Trang `/design-system` dùng dữ liệu mẫu và có thể xóa trước khi triển khai.

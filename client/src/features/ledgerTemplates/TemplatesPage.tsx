@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ledgerTemplatesApi, type BookRow, type LedgerBook, type Template, type TemplateCode, type Threshold } from '@/lib/ledgerTemplates'
 import { exportExcel, exportPdf } from './exportBook'
 import { useLocation } from 'react-router-dom'
+import { subTitle } from '@/lib/typography'
 
 type Period = 'month' | 'quarter' | 'year'
 function makePeriod(year: number, period: Period, part: number) {
@@ -70,7 +71,7 @@ export function TemplatesPage() {
   const selectClass = 'h-9 rounded-sm border border-input bg-background px-3 text-foreground focus-visible:ring-2 focus-visible:ring-ring'
   const range = makePeriod(year, period, part)
   return <div className="flex flex-col gap-5">
-    <div><h2 className="text-base font-semibold">Chọn mẫu sổ</h2><p className="mt-1 text-sm text-muted-foreground">Mẫu đang dùng: {code}. Tất cả mẫu cần đối chiếu bản gốc trước khi sử dụng.</p>{threshold && <p className="mt-1 text-sm text-muted-foreground">{threshold.revenue <= threshold.threshold ? 'Có thể tham khảo S1a-HKD.' : 'Có thể tham khảo nhóm S2; hãy hỏi cơ quan thuế về phương pháp áp dụng.'} Đây không phải kết luận về nghĩa vụ thuế.</p>}</div>
+    <div><h2 className={subTitle}>Chọn mẫu sổ</h2><p className="mt-1 text-sm text-muted-foreground">Mẫu đang dùng: {code}. Tất cả mẫu cần đối chiếu bản gốc trước khi sử dụng.</p>{threshold && <p className="mt-1 text-sm text-muted-foreground">{threshold.revenue <= threshold.threshold ? 'Có thể tham khảo S1a-HKD.' : 'Có thể tham khảo nhóm S2; hãy hỏi cơ quan thuế về phương pháp áp dụng.'} Đây không phải kết luận về nghĩa vụ thuế.</p>}</div>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {!items && !error && <p>Đang tải mẫu sổ…</p>}
     <div className="grid gap-2 sm:grid-cols-2">{items?.map((item) => <button type="button" key={item.code} onClick={() => choose(item.code)} aria-pressed={item.code === code} className={`rounded-sm border p-3 text-left ${item.code === code ? 'border-foreground' : 'border-border hover:bg-accent'}`}><b>{item.code} · {item.name}</b><span className="mt-1 block text-xs text-muted-foreground">{item.appliesTo}</span><span className="mt-1 block text-xs text-muted-foreground">Cần đối chiếu bản gốc</span></button>)}</div>

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { financeApi, type LedgerCategory, type LedgerType, type LedgerChannel, type LedgerKind } from '@/lib/finance'
 import { categoryLabels } from './categoryLabels'
+import { cta } from '@/lib/typography'
 
 const categories: Record<LedgerType, LedgerCategory[]> = { INCOME: ['SALES', 'OTHER'], EXPENSE: ['SHIPPING', 'ADS', 'INVENTORY', 'OTHER'] }
 function localDate() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) }
@@ -44,7 +45,7 @@ export function ExpenseDialog({ onClose, onChanged }: { onClose: () => void; onC
       <label className="flex flex-col gap-2">Số hiệu chứng từ (nếu có)<Input value={documentRef} onChange={(event) => setDocumentRef(event.target.value)} /></label>
       <label className="flex flex-col gap-2">Ngày<Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
       {error && <p role="alert" className="m-0 text-destructive">{error}</p>}
-      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Đóng</Button><Button type="submit" disabled={saving}>{type === 'INCOME' ? 'Ghi khoản thu' : 'Ghi khoản chi'}</Button></DialogFooter>
+      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Đóng</Button><Button type="submit" size="lg" className={cta} disabled={saving}>{type === 'INCOME' ? 'Ghi khoản thu' : 'Ghi khoản chi'}</Button></DialogFooter>
     </form>
   </DialogContent></Dialog>
 }

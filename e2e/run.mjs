@@ -118,7 +118,10 @@ try {
     assert.equal(await count(csvNote), 1)
     await page.getByRole('button', { name: 'Sổ thu chi', exact: true }).click()
     await page.getByText(csvNote, { exact: true }).waitFor()
-    await page.getByRole('button', { name: /Nhập sao kê(?! statement)/ }).first().click()
+    // The work thread is opened from the summary card in the session that sent the file.
+    await page.getByRole('button', { name: /Chat trung tâm/ }).first().click()
+    await page.getByRole('button', { name: /^Nhập sao kê statement\.csv/ }).first().click()
+    await page.getByRole('button', { name: 'Mở luồng' }).last().click()
     await Promise.all([page.waitForResponse((r) => r.url().includes('/undo') && r.ok()), page.getByRole('button', { name: 'Hoàn tác', exact: true }).first().click()])
     await page.getByText('Đã hoàn tác', { exact: false }).last().waitFor()
     assert.equal(await count(csvNote), 0)

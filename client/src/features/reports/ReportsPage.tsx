@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { isReal } from '@/lib/realApi'
 import { range, type Period } from '@/lib/finance/period'
 import { useLocation } from 'react-router-dom'
+import { subTitle } from '@/lib/typography'
 
 type Report = { summary: Pick<PartialReport,'revenue'|'operatingExpenses'|'inventorySpend'|'cost'|'netProfit'>; points: TimePoint[]; products: TopProduct[]; unknownCount:number; missingCostCount:number; totalCount:number; classifiedCount:number; updatedAt:string }
 export function ReportsPage() {
@@ -52,11 +53,11 @@ export function ReportsPage() {
           ...(report.summary.netProfit === null ? [] : [{ label: 'Lãi tạm tính', value: report.summary.netProfit, total: true }]),
         ]}
       />
-      <section className="flex flex-col gap-3"><h2 className="text-base font-semibold">Doanh thu theo ngày</h2>{report.points.length ? <BarChart points={report.points.map((point) => ({ label: point.date, value: point.revenue }))} /> : <p className="text-muted-foreground">Chưa có doanh thu theo ngày.</p>}
+      <section className="flex flex-col gap-3"><h2 className={subTitle}>Doanh thu theo ngày</h2>{report.points.length ? <BarChart points={report.points.map((point) => ({ label: point.date, value: point.revenue }))} /> : <p className="text-muted-foreground">Chưa có doanh thu theo ngày.</p>}
         {!!report.points.length && <div className="overflow-x-auto border border-border"><Table><TableHeader><TableRow><TableHead>Ngày</TableHead><TableHead className="text-right">Doanh thu</TableHead></TableRow></TableHeader><TableBody>{report.points.map((point) => <TableRow key={point.date}><TableCell>{point.date}</TableCell><TableCell className="text-right"><Money value={point.revenue} /></TableCell></TableRow>)}</TableBody></Table></div>}
         <p className="text-xs text-muted-foreground">Nguồn: sổ thu chi{isReal('finance') ? '' : ' (dữ liệu mẫu)'}; xem cách tính ở thẻ tổng.</p>
       </section>
-      <section className="flex flex-col gap-3"><h2 className="text-base font-semibold">Sản phẩm bán chạy</h2>{report.products.length === 0 ? <p className="text-muted-foreground">Chưa có sản phẩm bán trong kỳ.</p> : <div className="overflow-x-auto border border-border"><Table><TableHeader><TableRow><TableHead>Sản phẩm</TableHead><TableHead>Số lượng</TableHead><TableHead className="text-right">Doanh thu</TableHead></TableRow></TableHeader><TableBody>{report.products.map((product) => <TableRow key={product.productId}><TableCell>{product.name}</TableCell><TableCell>{product.quantity}</TableCell><TableCell className="text-right"><Money value={product.revenue} /></TableCell></TableRow>)}</TableBody></Table></div>}<p className="text-xs text-muted-foreground">Nguồn: đơn hàng đã thanh toán{isReal('finance') ? '' : ' (dữ liệu mẫu)'}.</p></section>
+      <section className="flex flex-col gap-3"><h2 className={subTitle}>Sản phẩm bán chạy</h2>{report.products.length === 0 ? <p className="text-muted-foreground">Chưa có sản phẩm bán trong kỳ.</p> : <div className="overflow-x-auto border border-border"><Table><TableHeader><TableRow><TableHead>Sản phẩm</TableHead><TableHead>Số lượng</TableHead><TableHead className="text-right">Doanh thu</TableHead></TableRow></TableHeader><TableBody>{report.products.map((product) => <TableRow key={product.productId}><TableCell>{product.name}</TableCell><TableCell>{product.quantity}</TableCell><TableCell className="text-right"><Money value={product.revenue} /></TableCell></TableRow>)}</TableBody></Table></div>}<p className="text-xs text-muted-foreground">Nguồn: đơn hàng đã thanh toán{isReal('finance') ? '' : ' (dữ liệu mẫu)'}.</p></section>
     </>}
   </div>
 }

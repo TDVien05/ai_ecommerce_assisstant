@@ -24,7 +24,7 @@ export function EmptyState({ icon: Icon, title, description, note, actions = [],
       <span className="grid size-24 place-items-center rounded-card border border-brand/20 bg-brand-soft text-brand">
         {Icon ? <Icon className="size-10" strokeWidth={1.5} /> : <FlowyMark className="size-14" />}
       </span>
-      <Heading className="mt-6 text-[22px] leading-tight font-bold tracking-tight text-balance min-[860px]:text-[28px]">{title}</Heading>
+      <Heading className="mt-6 text-[22px] leading-tight font-light tracking-tight text-balance min-[860px]:text-[28px]">{title}</Heading>
       <p className="mt-3 max-w-xl text-base text-muted-foreground">{description}</p>
       {note && <p className="mt-6 w-full max-w-xl rounded-card border border-dashed bg-app-surface px-4 py-5 text-muted-foreground">{note}</p>}
       {actions.length > 0 && (
