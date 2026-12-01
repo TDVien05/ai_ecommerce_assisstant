@@ -20,6 +20,9 @@ test('tin tư vấn không có tiền hay lời hứa được gửi', () => {
     'Shop chào bạn. Bạn muốn hỏi về sản phẩm nào?',
     'Shop có áo thun và quần jean size M, L. Bạn thích món nào?',
     'Shop chào bạn, hiện shop đang cập nhật danh sách sản phẩm mới. Bạn có muốn tìm mặt hàng cụ thể nào không, shop tìm giúp bạn nhé!',
+    'Hiện tại shop chưa có sản phẩm nào để giới thiệu với bạn. Bạn ghé lại shop sau để xem hàng mới nhé!',
+    'Shop có sản phẩm áo khoác và quần dài. Bạn cần mẫu cho dịp nào?',
+    'Shop có sản phẩm cho người ở tầng lớp học sinh, sinh viên.',
   ]) assert.equal(check(content), null, content)
 })
 
@@ -45,6 +48,9 @@ test('liên kết, số dài, thanh toán, lời hứa và tồn kho chờ duy�
     ['Đơn này freeship ạ.', 'promise'],
     ['Shop giao trong hôm nay.', 'promise'],
     ['Áo Thun còn hàng nhé.', 'stock_claim'],
+    ['Mẫu này shop có sẵn ạ.', 'stock_claim'],
+    ['Shop CÒN 3 cái thôi.', 'stock_claim'],
+    ['Shop tặng bạn một đôi tất.', 'promise'],
     ['a'.repeat(501), 'length'],
   ]) assert.equal(check(content, true), reason, content)
 })
