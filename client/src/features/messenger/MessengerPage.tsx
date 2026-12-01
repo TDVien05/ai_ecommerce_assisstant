@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { AgentStep, Block, BlockBody, BlockHeader, CustomerAvatar } from '@/components/flowy'
+import { SendHorizontal } from 'lucide-react'
+import { AgentStep, Block, BlockBody, CustomerAvatar } from '@/components/flowy'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -181,8 +182,8 @@ export function MessengerPage({ demo }: { demo: boolean }) {
     setHistoryRevision((value) => value + 1)
   }
 
-  function avatar(item: Conversation) {
-    return <CustomerAvatar name={item.customerName} src={demo ? null : item.avatarUrl} version={item.avatarVersion} onImageError={() => {
+  function avatar(item: Conversation, className: string) {
+    return <CustomerAvatar className={className} name={item.customerName} src={demo ? null : item.avatarUrl} version={item.avatarVersion} onImageError={() => {
       if (item.avatarVersion) void inbox.reportImageError(item.id, item.avatarVersion).catch(() => {})
     }} />
   }
@@ -254,8 +255,8 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       {!items && !listError && <p role="status">Đang tải hội thoại…</p>}
       {items?.length === 0 && <p className="text-muted-foreground">Chưa có hội thoại.</p>}
       {!!items?.length && (
-        <div className="grid gap-4 min-[860px]:grid-cols-[220px_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-2" aria-label="Danh sách hội thoại">
+        <div className="grid overflow-hidden border border-border min-[860px]:h-[72vh] min-[860px]:min-h-[480px] min-[860px]:grid-cols-[280px_minmax(0,1fr)] min-[860px]:grid-rows-[minmax(0,1fr)]">
+          <div className="flex max-h-64 min-w-0 flex-col gap-1 overflow-y-auto border-b border-border p-2 min-[860px]:max-h-none min-[860px]:border-r min-[860px]:border-b-0" aria-label="Danh sách hội thoại">
             {items.map((item) => (
               <button
                 key={item.id}
@@ -263,26 +264,33 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                 disabled={busy}
                 onClick={() => select(item.id)}
                 aria-pressed={selected === item.id}
-                className="rounded-sm border border-border p-3 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-muted"
+                className="flex w-full shrink-0 items-center gap-3 rounded-control p-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-brand-soft"
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  {avatar(item)}
-                  <b className="min-w-0 break-words">{item.customerName}</b>
+                {avatar(item, 'size-12 rounded-full text-sm')}
+                <span className="block min-w-0 flex-1">
+                  <span className={`block break-words ${item.unread ? 'font-bold' : 'font-medium'}`}>{item.customerName}</span>
+                  <span className={`flex items-baseline gap-1 text-xs ${item.unread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
+                    <span className="min-w-0 truncate">{item.lastMessage || 'Chưa có tin nhắn'}</span>
+                    <span aria-hidden="true">·</span>
+                    <time className="shrink-0" dateTime={item.updatedAt}>{time(item.updatedAt)}</time>
+                  </span>
+                  {(item.unread || !!item.pendingDrafts) && <span className="mt-1 flex flex-wrap gap-1">
+                    {item.unread && <Badge variant="outline">Tin chưa xem</Badge>}
+                    {!!item.pendingDrafts && <Badge variant="outline">{item.pendingDrafts} nháp chờ duyệt</Badge>}
+                  </span>}
                 </span>
-                <span className="block truncate text-xs text-muted-foreground">{item.lastMessage || 'Chưa có tin nhắn'}</span>
-                <time className="text-xs text-muted-foreground" dateTime={item.updatedAt}>{time(item.updatedAt)}</time>
-                {item.unread && <Badge className="ml-2" variant="outline">Tin chưa xem</Badge>}
-                {!!item.pendingDrafts && <Badge className="ml-2" variant="outline">{item.pendingDrafts} nháp chờ duyệt</Badge>}
               </button>
             ))}
           </div>
-          <section className="min-w-0 border border-border p-4" aria-label="Nội dung hội thoại">
+          <section className="flex h-[70vh] min-h-[420px] min-w-0 flex-col min-[860px]:h-auto min-[860px]:min-h-0" aria-label="Nội dung hội thoại">
             {current ? (
               <>
-                <div className="flex flex-wrap items-center gap-2">
-                  {avatar(current)}
-                  <b className="break-words">{current.customerName}</b>
-                  <span className="text-sm text-muted-foreground">{current.aiPaused ? 'AI đang tắt' : 'AI đang bật'}</span>
+                <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5">
+                  {avatar(current, 'size-10 rounded-full')}
+                  <div className="min-w-0 flex-1">
+                    <b className="block break-words">{current.customerName}</b>
+                    <span className="block text-xs text-muted-foreground">{current.aiPaused ? 'AI đang tắt' : 'AI đang bật'}</span>
+                  </div>
                   <Button
                     variant="outline"
                     disabled={busy}
@@ -296,7 +304,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                   role="region"
                   aria-label="Tin nhắn"
                   tabIndex={0}
-                  className="my-4 flex max-h-[55vh] min-h-32 flex-col gap-2 overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
+                  className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   onScroll={(event) => {
                     const pane = event.currentTarget
                     pinned.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 32
@@ -305,7 +313,12 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                 >
                   {!lines && historyError?.id !== selected && <p role="status">Đang tải tin nhắn…</p>}
                   {lines?.length === 0 && <p className="text-muted-foreground">Chưa có tin nhắn.</p>}
-                  {lines?.map((line) => <div key={line.id} data-message-id={line.id}>
+                  {lines?.map((line, index) => {
+                    const incoming = line.role === 'user'
+                    const startsGroup = lines[index - 1]?.role !== line.role
+                    const endsGroup = lines[index + 1]?.role !== line.role
+                    const sender = incoming ? 'Khách' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'
+                    return <div key={line.id} data-message-id={line.id} className={`shrink-0 first:mt-auto ${startsGroup ? 'pt-2' : ''}`}>
                     {line.status === 'DRAFT' && !demo ? (
                       <AgentStep
                         title="Bản nháp trả lời khách"
@@ -345,30 +358,32 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                         }
                       />
                     ) : (
-                      <Block>
-                        <BlockHeader className="flex-wrap">
-                          <span className="text-sm font-medium">{line.role === 'user' ? 'Khách' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'}</span>
-                          <time className="text-xs text-muted-foreground" dateTime={line.createdAt}>{time(line.createdAt)}</time>
-                          {line.status && <Badge variant="outline">{line.source === 'bot_auto' && line.status === 'SENT' ? 'Đã tự gửi' : statusLabels[line.status]}</Badge>}
-                        </BlockHeader>
-                        <BlockBody>
-                          <p className="m-0 whitespace-pre-wrap break-words">{line.content}</p>
-                          {line.failureMessage && <p className="m-0 text-sm text-muted-foreground">{line.failureMessage}</p>}
-                          {line.status === 'UNKNOWN' && <p className="m-0 text-sm text-muted-foreground">Kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại.</p>}
+                      <div className={`flex items-start gap-2 ${incoming ? '' : 'justify-end'}`}>
+                        {incoming && (endsGroup ? avatar(current, 'size-7 rounded-full text-[10px]') : <span className="w-7 shrink-0" />)}
+                        <div className={`flex max-w-[75%] min-w-0 flex-col gap-1 ${incoming ? 'items-start' : 'items-end'}`}>
+                          <p className={`m-0 max-w-full rounded-card px-3.5 py-2 whitespace-pre-wrap break-words ${incoming ? 'bg-muted text-foreground' : 'bg-primary text-primary-foreground'}`}>{line.content}</p>
+                          <div className={`flex flex-wrap items-center gap-x-1.5 px-1 text-xs text-muted-foreground ${incoming ? '' : 'justify-end'}`}>
+                            <span className={incoming ? 'sr-only' : 'font-medium'}>{sender}</span>
+                            <time dateTime={line.createdAt}>{time(line.createdAt)}</time>
+                            {line.status && <span className={line.status === 'FAILED' ? 'text-risk-high' : undefined}>· {line.source === 'bot_auto' && line.status === 'SENT' ? 'Đã tự gửi' : statusLabels[line.status]}</span>}
+                          </div>
+                          {line.failureMessage && <p className="m-0 px-1 text-sm text-muted-foreground">{line.failureMessage}</p>}
+                          {line.status === 'UNKNOWN' && <p className="m-0 px-1 text-sm text-muted-foreground">Kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại.</p>}
                           {line.canRetry && !demo && <Button variant="outline" disabled={busy} onClick={() => void act(() => inbox.retry(line.id))}>Thử gửi lại</Button>}
                           {line.status === 'APPROVED' && !demo && <Button variant="outline" disabled={busy} onClick={() => void act(() => inbox.approve(line.id))}>Tiếp tục gửi</Button>}
-                        </BlockBody>
-                      </Block>
+                        </div>
+                      </div>
                     )}
-                  </div>)}
+                  </div>
+                  })}
                 </div>
-                {newMessages && <Button variant="outline" className="mb-3" onClick={() => {
+                {newMessages && <Button variant="outline" className="mb-2 self-center" onClick={() => {
                   const pane = timeline.current
                   pinned.current = true
                   setNewMessages(false)
                   if (pane) pane.scrollTop = pane.scrollHeight
                 }}>Tin mới</Button>}
-                {removedDrafts.map(([id, edit]) => <Block key={id} className="mb-3">
+                {removedDrafts.map(([id, edit]) => <Block key={id} className="mx-4 mb-3 max-h-60 shrink-0 overflow-y-auto">
                   <BlockBody>
                     <p role="status" className="m-0 text-sm">Bản nháp đang sửa đã được thay hoặc không còn chờ duyệt. Nội dung của bạn được giữ bên dưới.</p>
                     <textarea aria-label="Nội dung nháp đã giữ" className="w-full rounded-sm border border-input bg-background p-3 text-sm" value={edit.text} readOnly />
@@ -385,20 +400,22 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                     </div>
                   </BlockBody>
                 </Block>)}
-                <form className="flex flex-wrap items-center gap-2" onSubmit={send}>
+                <form className="flex items-center gap-2 border-t border-border px-4 py-3" onSubmit={send}>
                   <Input
-                    className="min-w-0 flex-1"
+                    className="h-10 min-w-0 flex-1 rounded-full bg-muted px-4"
                     aria-label="Tin nhắn gửi khách"
                     value={message}
                     maxLength={2000}
                     onChange={(event) => updateComposer(event.target.value)}
                     placeholder="Nhập tin nhắn"
                   />
-                  <Button type="submit" disabled={busy || !message.trim()}>Gửi tin</Button>
+                  <Button type="submit" size="icon" className="size-10 rounded-full" aria-label="Gửi tin" disabled={busy || !message.trim()}>
+                    <SendHorizontal />
+                  </Button>
                 </form>
-                {notice && <p role="status" className="mt-2 text-sm text-muted-foreground">{notice}</p>}
+                {notice && <p role="status" className="m-0 px-4 pb-2 text-sm text-muted-foreground">{notice}</p>}
               </>
-            ) : <p className="text-muted-foreground">Chọn hội thoại để xem tin nhắn.</p>}
+            ) : <p className="m-auto p-4 text-muted-foreground">Chọn hội thoại để xem tin nhắn.</p>}
           </section>
         </div>
       )}
