@@ -140,6 +140,25 @@ test('fraud: số tài khoản nhận không phải của shop → HIGH, chặn 
   }
 })
 
+test('fraud: shop lưu số VA, SePay báo VA ở subAccount → không bị chặn và vẫn tìm được shop', async (t) => {
+  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
+  const shop = await seedShop()
+  webhook.onEvent('payment.received', handler('payment.received'))
+  try {
+    // No order carries a code here, so the shop can only be found through the VA.
+    const payload = paymentPayload({ accountNumber: '4110000005', subAccount: account, code: null, content: 'chuyen tien' })
+    assert.equal(await webhook.resolveShopId('sepay', payload), shop.id)
+
+    const result = await webhook.ingest({ provider: 'sim', externalId: String(payload.id), type: 'payment.received', payload })
+
+    assert.equal(result.processed, true)
+    assert.equal(received.length, 1)
+    assert.deepEqual(await fraudRows(shop.id), [{ level: 'LOW', rule: 'passed' }])
+  } finally {
+    await dropShops(shop.id)
+  }
+})
+
 test('fraud: giao dịch tiền ra → HIGH', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await seedShop()

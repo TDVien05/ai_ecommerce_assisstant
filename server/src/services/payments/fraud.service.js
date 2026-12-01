@@ -2,7 +2,7 @@ import * as shopsRepo from '../../repositories/shop/shop.repository.js'
 import * as blocklistRepo from '../../repositories/payments/blocklist.repository.js'
 import * as paymentsRepo from '../../repositories/payments/paymentTransaction.repository.js'
 import * as fraudRepo from '../../repositories/payments/fraudCheck.repository.js'
-import { extractPaymentCode } from '../../lib/payment.js'
+import { extractPaymentCode, isShopReceivingAccount } from '../../lib/payment.js'
 import { logger } from '../../lib/logger.js'
 
 /**
@@ -48,12 +48,12 @@ export async function check({ shopId, provider, externalId, type, payload }) {
       })
     }
 
-    if (shop?.bank_account_number && payload?.accountNumber && shop.bank_account_number !== payload.accountNumber) {
+    if (!isShopReceivingAccount(shop?.bank_account_number, payload)) {
       findings.push({
         level: 'HIGH',
         rule: 'wrong_receiving_account',
         reason: 'Số tài khoản nhận không phải của shop.',
-        metadata: { received: payload.accountNumber, expected: shop.bank_account_number },
+        metadata: { received: payload.accountNumber, receivedSubAccount: payload.subAccount ?? null, expected: shop.bank_account_number },
       })
     }
 

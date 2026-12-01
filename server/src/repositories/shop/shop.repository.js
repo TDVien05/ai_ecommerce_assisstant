@@ -170,14 +170,17 @@ export async function findByPageId(fbPageId, db) {
   return rows[0] ?? null
 }
 
-/** SePay webhooks only carry the receiving account number. */
-export async function findByBankAccount(accountNumber, db) {
-  if (!accountNumber) return null
+/**
+ * SePay webhooks only carry receiving numbers: the account, then the virtual account if one matched.
+ * A shop saved under the later (more specific) number wins.
+ */
+export async function findByBankAccount(accountNumbers, db) {
+  if (!accountNumbers.length) return null
   const { rows } = await query(
     `SELECT id, name, bank_code, bank_account_number, is_demo
-       FROM shops WHERE bank_account_number = $1 AND NOT is_demo
-      ORDER BY created_at LIMIT 1`,
-    [accountNumber], db,
+       FROM shops WHERE bank_account_number = ANY($1::text[]) AND NOT is_demo
+      ORDER BY array_position($1::text[], bank_account_number::text) DESC, created_at LIMIT 1`,
+    [accountNumbers], db,
   )
   return rows[0] ?? null
 }

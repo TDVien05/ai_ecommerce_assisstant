@@ -88,7 +88,7 @@ SePay shape (also what `/api/dev/simulate-payment` and `/webhooks/sim` produce):
 ```
 
 - `externalId` = `id` (fallback `referenceCode`)
-- Shop resolved from `accountNumber` → `shops.bank_account_number`
+- Without a payment code, the shop is resolved from `subAccount` (virtual account), then `accountNumber` → `shops.bank_account_number`
 - If `code` is empty, `DH…` is extracted from `content`
 
 ## Hard fraud rules (`fraud_checks`)
@@ -97,7 +97,7 @@ SePay shape (also what `/api/dev/simulate-payment` and `/webhooks/sim` produce):
 |---|---|---|
 | `invalid_signature` / bad API key | HIGH | 403, handler never runs, metadata only |
 | `blocked_sender` | HIGH | PSID is in the shop's `blocklist` |
-| `wrong_receiving_account` | HIGH | `accountNumber` ≠ the shop's `bank_account_number` |
+| `wrong_receiving_account` | HIGH | neither `accountNumber` nor `subAccount` equals the shop's `bank_account_number` |
 | `outgoing_transfer` | HIGH | `transferType = "out"` |
 | `reused_payment_code` | HIGH | that payment code was already reconciled |
 | `passed` | LOW | nothing triggered (one row per event, for the audit trail) |

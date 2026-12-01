@@ -5,7 +5,7 @@ import * as paymentRepo from '../../repositories/payments/paymentTransaction.rep
 import * as ledgerRepo from '../../repositories/finance/ledgerEntry.repository.js'
 import * as productRepo from '../../repositories/products/product.repository.js'
 import * as todoRepo from '../../repositories/shop/todo.repository.js'
-import { extractPaymentCode } from '../../lib/payment.js'
+import { extractPaymentCode, isShopReceivingAccount } from '../../lib/payment.js'
 import { logger } from '../../lib/logger.js'
 
 /**
@@ -47,11 +47,7 @@ export function classifyTransfer({ payload, order, shop }) {
 
   // The receiving account must belong to this shop. Without this, paying shop A's account with
   // shop B's code would mark B's order paid.
-  if (
-    shop?.bank_account_number &&
-    payload?.accountNumber &&
-    shop.bank_account_number !== payload.accountNumber
-  ) {
+  if (!isShopReceivingAccount(shop?.bank_account_number, payload)) {
     return { matchStatus: 'IGNORED', reason: 'wrong_receiving_account' }
   }
 

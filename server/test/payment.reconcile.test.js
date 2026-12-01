@@ -274,6 +274,19 @@ test('sai tài khoản nhận: bỏ qua, không duyệt đơn của shop', async
   }
 })
 
+test('tài khoản ảo (VA): số đã lưu khớp accountNumber hoặc subAccount thì được nhận', () => {
+  const shop = { bank_account_number: '96880000001160' }
+  const order = { total: 250000 }
+  const verdict = (numbers) => reconcile.classifyTransfer({ shop, order, payload: { transferType: 'in', transferAmount: 250000, ...numbers } }).matchStatus
+
+  assert.equal(verdict({ accountNumber: '4110000005', subAccount: '96880000001160' }), 'MATCHED')
+  assert.equal(verdict({ accountNumber: '96880000001160', subAccount: null }), 'MATCHED')
+  assert.equal(verdict({ accountNumber: '4110000005', subAccount: '96880000009999' }), 'IGNORED')
+  assert.equal(verdict({ accountNumber: '4110000005', subAccount: null }), 'IGNORED')
+  assert.equal(verdict({ accountNumber: '4110000005', subAccount: '' }), 'IGNORED')
+  assert.equal(verdict({ subAccount: '96880000009999' }), 'IGNORED')
+})
+
 test('đơn đã PAID nhận thêm tiền: không đổi trạng thái, tạo Việc cần làm hoàn tiền', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()
