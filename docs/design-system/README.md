@@ -60,6 +60,7 @@ Theo ảnh mẫu người dùng đưa ngày 29/11/2026. Lấy kiểu trình bày
 - Hình khối: `rounded-card` 16px, `rounded-control` 10px; `shadow-card` ở giao diện sáng, giao diện tối tách bằng viền và sắc nền. Nền phẳng, không gradient.
 - Màn chưa có dữ liệu dùng `EmptyState`, giữ đúng chữ và nút mà màn hình vốn có.
 - Huy hiệu trạng thái và rủi ro vẫn dùng token `risk-*` kèm chữ.
+- Trang Bot Messenger (từ 01/12/2026, theo yêu cầu của người dùng): trình bày kiểu Messenger. Danh sách hội thoại và khung chat nằm chung một thẻ; avatar tròn; tin của khách ở bên trái, nền `muted`; tin của AI và cửa hàng ở bên phải, nền `brand` qua `bg-primary` (ngoại lệ của quy tắc không dùng `brand-*` cho tin nhắn); bong bóng bo `rounded-card`; ô nhập và nút gửi dùng `rounded-full`, nút gửi chỉ có icon kèm `aria-label`. Bản nháp chờ duyệt vẫn là `AgentStep`. Chỉ dùng token sẵn có, không gradient. Không áp dụng cho chat với AI.
 
 | Token | Sáng | Tối | Dùng cho |
 |---|---|---|---|
