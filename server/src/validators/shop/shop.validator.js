@@ -33,6 +33,7 @@ export const updateShop = validate(z.object({
   bankCode: z.string().trim().max(20).nullable().optional(),
   bankAccountNumber: z.string().trim().max(32).nullable().optional(),
   bankAccountName: z.string().trim().max(120).nullable().optional(),
+  dispatchProvince: z.string().trim().max(60).nullable().optional(),
   password: ownerPassword.optional(),
 }).strict(), 'body', 'Thông tin cửa hàng không hợp lệ.')
 

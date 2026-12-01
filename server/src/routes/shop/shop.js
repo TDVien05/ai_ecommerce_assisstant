@@ -6,6 +6,7 @@ import * as validator from '../../validators/shop/shop.validator.js'
 export const shopRouter = Router()
 
 shopRouter.get('/', controller.getShop)
+shopRouter.get('/provinces', controller.listProvinces)
 shopRouter.put('/', validator.updateShop, controller.updateShop)
 shopRouter.post('/verify-password', validator.verifyPassword, controller.verifyPassword)
 

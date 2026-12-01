@@ -21,4 +21,5 @@ export const Shop = defineModel('Shop', 'shops', {
   demo_expires_at:      opt(ts()),
   sepay_webhook_secret: opt(text()),
   payment_provider:     opt(text()),
+  dispatch_province:    opt(text()),
 })

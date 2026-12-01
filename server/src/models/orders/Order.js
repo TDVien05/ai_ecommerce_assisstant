@@ -19,4 +19,6 @@ export const Order = defineModel('Order', 'orders', {
   paid_at:           opt(ts()),
   created_at:        createdAt(),
   risk_level:        text(),
+  shipping_zone:     opt(text()),
+  shipping_fee_version: opt(text()),
 })

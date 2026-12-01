@@ -16,6 +16,7 @@ The schema is defined by the SQL files in `server/src/db/migrations/`. Each tabl
 | bank_code | text | e.g. `MB`, `VCB` (used to build VietQR) |
 | bank_account_number | text | Used to reconcile SePay webhooks |
 | bank_account_name | text | |
+| dispatch_province | text | Province the shop ships from, one of the 34 names in `lib/shipping/provinces.js`; used by the mock shipping fee |
 | created_at | timestamptz | |
 
 ### `products`
@@ -62,6 +63,7 @@ The schema is defined by the SQL files in `server/src/db/migrations/`. Each tabl
 | payment_code | text UNIQUE | e.g. `DH8F3K2A`, written by the customer in the transfer note |
 | status | text | see the state machine below |
 | subtotal, shipping_fee, total | bigint | |
+| shipping_zone, shipping_fee_version | text | Zone (`Z1`–`Z4`) and formula version of a mock shipping fee; empty when the fee was not computed by it |
 | shipping_name, shipping_phone, shipping_address | text | snapshot at order time |
 | expires_at | timestamptz | payment deadline |
 | paid_at | timestamptz | |

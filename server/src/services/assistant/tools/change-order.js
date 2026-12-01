@@ -5,6 +5,7 @@ import { appError } from '../../../errors/index.js'
 import { generatePaymentCode, paymentDeadline } from '../../../lib/payment.js'
 import * as orderRepo from '../../../repositories/assistant/changeOrder.js'
 import * as resourceRepo from '../../../repositories/assistant/changeResources.js'
+import { addAmount, priceItems } from '../../orders/pricing.service.js'
 import { seal, open } from './change-resources.js'
 
 const uuid=z.string().uuid(), text=(n)=>z.string().trim().min(1).max(n)
@@ -20,18 +21,8 @@ const dbFields={shippingName:'shipping_name',shippingPhone:'shipping_phone',ship
 const mapped=(data)=>Object.fromEntries(Object.entries(data).map(([k,v])=>[dbFields[k]??k,v]))
 async function priced(shopId,data,client,lock=false) {
   if (!await resourceRepo.find(shopId,'customers',data.customerId,client,lock)) throw missing()
-  if (new Set(data.items.map((item)=>item.productId)).size!==data.items.length) throw appError('BAD_REQUEST','Sản phẩm trùng trong đơn.')
-  const products=[];let subtotal=0
-  for(const item of [...data.items].sort((a,b)=>a.productId.localeCompare(b.productId))) {
-    const row=await resourceRepo.find(shopId,'products',item.productId,client,lock)
-    if (!row || !row.is_active) throw missing()
-    if (!Number.isSafeInteger(Number(row.price)) || !Number.isSafeInteger(Number(row.cost))) throw appError('BAD_REQUEST','Giá sản phẩm vượt giới hạn.')
-    const amount=Number(row.price)*item.quantity
-    if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(subtotal+amount)) throw appError('BAD_REQUEST','Tổng tiền vượt giới hạn.')
-    subtotal+=amount;products.push({id:row.id,name:row.name,price:Number(row.price),cost:Number(row.cost),quantity:item.quantity})
-  }
-  const shippingFee=data.shippingFee??0,total=subtotal+shippingFee
-  if(!Number.isSafeInteger(total))throw appError('BAD_REQUEST','Tổng tiền vượt giới hạn.')
+  const {products,subtotal}=await priceItems(shopId,data.items,{client,lock})
+  const shippingFee=data.shippingFee??0,total=addAmount(subtotal,shippingFee)
   return {products,subtotal,shippingFee,total}
 }
 export const orderChange={

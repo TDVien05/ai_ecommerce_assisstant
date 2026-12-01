@@ -100,6 +100,13 @@ Tệp nhập có dòng đầu là tiêu đề, nhận các cột `Tên sản ph�
 | GET | `/api/orders/:id` | `{ order: OrderDetail }` gồm hàng và giao dịch đã gắn với đơn của cửa hàng |
 | PATCH | `/api/orders/:id/status` | `{ status: "SHIPPING" \| "COMPLETED" \| "CANCELLED" }` → `{ order: Order }`; chỉ PAID → SHIPPING, SHIPPING → COMPLETED, AWAITING_PAYMENT → CANCELLED; không chuyển sang PAID |
 
+### Shop settings
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/shop` | `{ shop: { name, bankCode, bankAccountNumber, bankAccountName, dispatchProvince } }` |
+| PUT | `/api/shop` | Any of those fields, plus `password` when the bank account changes. `dispatchProvince` accepts a current province name (or another way to write it) and stores the canonical name; `null` clears it |
+| GET | `/api/shop/provinces` | `{ provinces: string[] }`, the 34 current provinces and cities |
+
 ### Messenger
 | Method | Path | Description |
 |---|---|---|
