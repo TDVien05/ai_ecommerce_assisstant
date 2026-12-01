@@ -20,3 +20,7 @@ messengerRouter.patch(
 messengerRouter.post('/drafts/:id/approve', validator.draftId, validator.approveBody, controller.approveDraft)
 messengerRouter.post('/drafts/:id/reject', validator.draftId, validator.rejectBody, controller.rejectDraft)
 messengerRouter.post('/drafts/:id/retry', validator.draftId, validator.rejectBody, controller.retryFailedMessage)
+
+messengerRouter.get('/conversations/:id/order-requests', validator.conversationId, controller.listOrderRequests)
+messengerRouter.post('/order-requests/:id/approve', validator.orderRequestId, validator.rejectBody, controller.approveOrderRequest)
+messengerRouter.post('/order-requests/:id/reject', validator.orderRequestId, validator.rejectBody, controller.rejectOrderRequest)

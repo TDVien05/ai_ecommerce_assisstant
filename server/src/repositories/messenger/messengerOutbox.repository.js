@@ -96,15 +96,38 @@ export async function claimAutomaticDraft(shopId, id, db) {
   return rows[0] ?? null
 }
 
-export async function createApproved(shopId, { conversationId, pageId, content, dedupeKey, ownerId, source }, db) {
+export async function createApproved(shopId, { conversationId, pageId, content, dedupeKey, ownerId, source, imageUrl = null }, db) {
   requireShopId(shopId)
   const { rows } = await query(
     `INSERT INTO messenger_outbox
-       (shop_id, conversation_id, page_id, content, source, dedupe_key, status, approved_by, approved_at)
-     SELECT $1, $2, $3, $4, $7, $5, 'APPROVED', u.id, now()
+       (shop_id, conversation_id, page_id, content, source, dedupe_key, status, approved_by, approved_at, image_url)
+     SELECT $1, $2, $3, $4, $7, $5, 'APPROVED', u.id, now(), $8
        FROM users u WHERE u.shop_id = $1 AND u.id = $6
      ON CONFLICT (dedupe_key) DO NOTHING RETURNING *`,
-    [shopId, conversationId, pageId, content, dedupeKey, ownerId, source], db,
+    [shopId, conversationId, pageId, content, dedupeKey, ownerId, source, imageUrl], db,
+  )
+  return rows[0] ?? null
+}
+
+/** A server-built order message, queued to send. `ownerId` is null for automatic orders. */
+export async function createOrderMessage(shopId, { conversationId, pageId, content, dedupeKey, ownerId, imageUrl = null }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `INSERT INTO messenger_outbox
+       (shop_id, conversation_id, page_id, content, source, dedupe_key, status, approved_by, approved_at, image_url, created_at)
+     VALUES ($1, $2, $3, $4, 'order', $5, 'APPROVED', $6, now(), $7, clock_timestamp()) RETURNING *`,
+    [shopId, conversationId, pageId, content, dedupeKey, ownerId, imageUrl], db,
+  )
+  return rows[0]
+}
+
+/** Claim a server-built quote or question for sending. It does not count against the advice limits. */
+export async function claimOrderDraft(shopId, id, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE messenger_outbox SET source = 'order', status = 'SENDING', approved_at = now(), updated_at = now()
+      WHERE shop_id = $1 AND id = $2 AND source = 'bot' AND status = 'DRAFT' RETURNING *`,
+    [shopId, id], db,
   )
   return rows[0] ?? null
 }

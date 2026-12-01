@@ -8,6 +8,7 @@ process.env.LOG_LEVEL = 'fatal'
 process.env.JWT_SECRET = randomUUID()
 process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.MESSENGER_AUTO_SEND_ENABLED = 'true'
+process.env.MESSENGER_AUTO_ORDER_ENABLED = 'false'
 process.env.MESSENGER_AUTO_SEND_CONVERSATION_LIMIT = '3'
 process.env.MESSENGER_AUTO_SEND_SHOP_LIMIT = '30'
 process.env.AI_MOCK = 'true'
@@ -80,7 +81,10 @@ test('chế độ mặc định duyệt, bật cần mật khẩu, tắt không 
   const payment = { autoSend: true, autoSendPayment: true }
   const off = { autoSend: false, autoSendPayment: false }
 
-  assert.deepEqual(await getReplyMode(shop.id), { ...off, canConfigure: true, serverEnabled: true })
+  assert.deepEqual(await getReplyMode(shop.id), {
+    ...off, canConfigure: true, serverEnabled: true, autoOrder: false, orderingServerEnabled: false,
+    orderingMissing: ['bank', 'dispatch_province', 'sepay'],
+  })
   await assert.rejects(changeReplyMode(auth, enable), { code: 'BAD_REQUEST' })
   await assert.rejects(changeReplyMode(auth, { ...enable, password: randomUUID() }), { code: 'BAD_REQUEST' })
   await assert.rejects(changeReplyMode(auth, { ...payment, password }), /Bật chế độ tự gửi trước/)
@@ -150,6 +154,20 @@ test('tin tư vấn đạt kiểm tra được tự gửi', async (t) => {
   const failedTool = await prepare(shop, 'Bạn có sản phẩm gì', 'Shop có áo thun.')
   assert.equal(await sendAutomaticBotDraft(shop.id, { ...failedTool, model: model([{ ok: false, name: 'search_products' }]) }), null)
   assert.equal(calls.callCount(), 2)
+})
+
+test('tắt cờ máy chủ thì bot không có công cụ đặt đơn', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const chat = await say(shop, 'Chào shop')
+  let seen
+  await answerCustomer({ shopId: shop.id, ...chat, runAi: async (options) => {
+    seen = { tools: options.tools.map((tool) => tool.name), system: options.messages[0].content }
+    return { text: greeting, ...model() }
+  } })
+  assert.equal(seen.tools.length, 5)
+  assert.ok(!seen.tools.includes('quote_order') && !seen.tools.includes('create_order'))
+  assert.ok(seen.system.includes('Không tạo đơn'))
 })
 
 test('AI lỗi và bàn giao giữ nháp, hội thoại tạm dừng hoặc tin cũ chặn tự gửi', async (t) => {

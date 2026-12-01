@@ -1,0 +1,61 @@
+// Every message of the ordering flow is built here from server data. The model writes none of
+// them, so no amount, account number or order status can come from the model.
+import { PAYMENT_WINDOW_MINUTES } from '../../lib/payment.js'
+
+const vnd = (value) => `${Number(value).toLocaleString('vi-VN')} ₫`
+const clip = (text, max = 60) => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join('')}…` : text)
+const deadline = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit',
+})
+
+const lineText = (line) => {
+  const options = [line.size && `size ${line.size}`, line.color && `màu ${line.color}`].filter(Boolean).join(', ')
+  return `- ${clip(line.name)}${options ? ` (${options})` : ''}: ${line.quantity} × ${vnd(line.unitPrice)}`
+}
+
+const amounts = (quote) => [
+  `Tiền hàng: ${vnd(quote.subtotal)}`,
+  `Phí giao hàng giả lập: ${vnd(quote.shippingFee)}`,
+  `Tổng cộng: ${vnd(quote.total)}`,
+]
+
+const missingLabels = {
+  items: 'sản phẩm và số lượng', name: 'tên người nhận', phone: 'số điện thoại', address: 'địa chỉ giao hàng',
+  province: 'tỉnh, thành phố hiện tại (theo tên sau sáp nhập)',
+}
+
+export const askMissing = (fields) => `Để báo giá, bạn cho shop xin ${fields.map((field) => missingLabels[field]).join(', ')} nhé.`
+
+export const askOption = (name, label, options) => `${clip(name)} có ${label}: ${options.join(', ')}. Bạn chọn ${label} nào?`
+
+export const shortStock = (name, stock) => stock > 0
+  ? `${clip(name)} chỉ còn ${stock} sản phẩm. Bạn muốn lấy mấy cái?`
+  : `${clip(name)} đã hết hàng. Bạn chọn giúp shop sản phẩm khác nhé.`
+
+export const awaitingOrder = (paymentCode) => `Bạn đang có đơn ${paymentCode} chờ thanh toán. Bạn thanh toán hoặc chờ đơn hết hạn rồi đặt đơn mới nhé.`
+
+/** The summary the customer must receive before an order can be made. */
+export function quoteText(quote) {
+  return [
+    'Shop gửi bạn thông tin đơn để kiểm tra:',
+    ...quote.items.map(lineText),
+    ...amounts(quote),
+    `Người nhận: ${clip(quote.recipientName)}, ${quote.recipientPhone}`,
+    `Địa chỉ: ${clip(quote.recipientAddress, 200)}, ${quote.province}`,
+    'Bạn nhắn "Đồng ý" để đặt đơn, hoặc cho shop biết cần sửa gì nhé.',
+  ].join('\n')
+}
+
+export function paymentText({ quote, paymentCode, expiresAt, bankCode, accountNumber, accountName }) {
+  return [
+    `Mã đơn của bạn: ${paymentCode}`,
+    ...amounts(quote),
+    `Ngân hàng: ${bankCode}`,
+    `Số tài khoản: ${accountNumber}`,
+    ...(accountName ? [`Chủ tài khoản: ${accountName}`] : []),
+    `Nội dung chuyển khoản: ${paymentCode}`,
+    `Vui lòng thanh toán trong ${PAYMENT_WINDOW_MINUTES} phút (trước ${deadline.format(expiresAt)}). Shop gửi mã QR ngay sau tin này.`,
+  ].join('\n')
+}
+
+export const qrCaption = (paymentCode) => `[Ảnh mã QR thanh toán đơn ${paymentCode}]`

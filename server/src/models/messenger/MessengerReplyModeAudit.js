@@ -9,4 +9,6 @@ export const MessengerReplyModeAudit = defineModel('MessengerReplyModeAudit', 'm
   payment_before: bool(),
   payment_after: bool(),
   created_at: createdAt(),
+  auto_order_before: bool(),
+  auto_order_after: bool(),
 })

@@ -210,7 +210,16 @@ export function readUserProfile(psid, token) {
 }
 
 /** Submit an approved text; an ambiguous response must never be retried. */
-export async function sendText({ pageId, psid, text, token }) {
+export function sendText({ pageId, psid, text, token }) {
+  return sendMessage({ pageId, psid, token, message: { text } })
+}
+
+/** Meta downloads the image from `imageUrl`; the URL is never logged. */
+export function sendImage({ pageId, psid, imageUrl, token }) {
+  return sendMessage({ pageId, psid, token, message: { attachment: { type: 'image', payload: { url: imageUrl, is_reusable: false } } } })
+}
+
+async function sendMessage({ pageId, psid, message, token }) {
   const headers = { 'Content-Type': 'application/json', ...pageAuthorization(token) }
   let response
   let payload
@@ -218,7 +227,7 @@ export async function sendText({ pageId, psid, text, token }) {
     response = await fetch(graphUrl(`${encodeURIComponent(pageId)}/messages`, token), {
       method: 'POST',
       headers,
-      body: JSON.stringify({ recipient: { id: psid }, messaging_type: 'RESPONSE', message: { text } }),
+      body: JSON.stringify({ recipient: { id: psid }, messaging_type: 'RESPONSE', message }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       redirect: 'error',
     })

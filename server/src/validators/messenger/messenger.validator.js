@@ -31,6 +31,10 @@ const content = z.string().trim().min(1).refine(
   (value) => Array.from(value).length <= MAX_MESSENGER_TEXT_LENGTH && !value.includes('\0'),
 )
 
+export const orderRequestId = validate(
+  z.object({ id: z.string().uuid() }).strict(), 'params', 'Mã yêu cầu đặt hàng không hợp lệ.',
+)
+
 export const approveBody = validate(
   z.object({ content: content.optional() }).strict().optional(), 'body', 'Nội dung tin nhắn không hợp lệ.',
 )

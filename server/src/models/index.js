@@ -20,6 +20,7 @@ import { MessengerOutbox } from './messenger/MessengerOutbox.js'
 import { MessengerReplyModeAudit } from './messenger/MessengerReplyModeAudit.js'
 import { Order } from './orders/Order.js'
 import { OrderItem } from './orders/OrderItem.js'
+import { OrderRequest } from './orders/OrderRequest.js'
 import { PaymentTransaction } from './payments/PaymentTransaction.js'
 import { FraudCheck } from './payments/FraudCheck.js'
 import { Blocklist } from './payments/Blocklist.js'
@@ -52,6 +53,7 @@ export {
   MessengerReplyModeAudit,
   Order,
   OrderItem,
+  OrderRequest,
   PaymentTransaction,
   Pin,
   Product,
@@ -84,6 +86,7 @@ export const entities = [
   MessengerReplyModeAudit,
   Order,
   OrderItem,
+  OrderRequest,
   PaymentTransaction,
   Pin,
   Product,

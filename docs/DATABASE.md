@@ -70,6 +70,24 @@ The schema is defined by the SQL files in `server/src/db/migrations/`. Each tabl
 | risk_level | text | `LOW` / `MEDIUM` / `HIGH` — set by the hard-rule fraud check |
 | created_at | timestamptz | |
 
+### `order_requests`
+A quote shown to a Messenger customer, and what became of it. At most one `QUOTED` or `PENDING` row per conversation.
+
+| Column | Type | Notes |
+|---|---|---|
+| id, shop_id, conversation_id, customer_id | uuid | |
+| page_id, quote_mid, quote_message, confirm_mid | text | The quote must have been sent exactly as stored before it can be confirmed |
+| items | jsonb | Lines with product, quantity, size, colour, unit price and cost |
+| recipient_name, recipient_phone, recipient_address, province | text | |
+| subtotal, shipping_fee, total | bigint | |
+| shipping_zone, shipping_fee_version | text | |
+| status | text | `QUOTED` / `PENDING` / `ORDERED` / `REJECTED` / `SUPERSEDED` |
+| order_id | uuid UNIQUE | One order per request |
+| automatic, decided_by, decided_at | | Whether the owner approved it |
+| created_at, updated_at | timestamptz | A quote older than 24 hours cannot be confirmed |
+
+`shops.messenger_auto_order` is the shop's switch; `messenger_outbox.image_url` holds the VietQR image of a payment message, with source `order`.
+
 ### `order_items`
 `id, order_id, product_id, name_snapshot, variant jsonb, unit_price bigint, unit_cost bigint, quantity int`
 

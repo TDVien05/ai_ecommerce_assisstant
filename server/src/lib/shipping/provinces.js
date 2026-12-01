@@ -39,3 +39,12 @@ export function findProvince(value) {
 }
 
 export const regionOf = (name) => regionByName.get(name) ?? null
+
+/** True when one of the texts names this province, in any accepted spelling. */
+export function provinceMentioned(texts, name) {
+  const spellings = [key(name), ...aliases.filter(([, target]) => target === name).map(([alias]) => alias)]
+  return texts.some((text) => {
+    const padded = ` ${key(text).replace(/[^a-z0-9]+/g, ' ')} `
+    return spellings.some((spelling) => padded.includes(` ${spelling} `))
+  })
+}

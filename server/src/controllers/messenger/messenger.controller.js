@@ -1,6 +1,7 @@
 import * as gate from '../../services/messenger/gate.service.js'
 import * as send from '../../services/messenger/send.service.js'
 import * as inbox from '../../services/messenger/inbox.service.js'
+import * as orderRequests from '../../services/orders/order-request.service.js'
 import { notFound } from '../../errors/index.js'
 
 /**
@@ -45,4 +46,16 @@ export async function sendOwnerMessage(req, res) {
 
 export async function retryFailedMessage(req, res) {
   res.json({ draft: await send.retryFailedMessage(req.auth, req.params.id) })
+}
+
+export async function listOrderRequests(req, res) {
+  res.json({ items: await orderRequests.listOrderRequests(req.auth.shopId, req.params.id) })
+}
+
+export async function approveOrderRequest(req, res) {
+  res.json(await orderRequests.approveOrderRequest(req.auth, req.params.id))
+}
+
+export async function rejectOrderRequest(req, res) {
+  res.json(await orderRequests.rejectOrderRequest(req.auth, req.params.id))
 }

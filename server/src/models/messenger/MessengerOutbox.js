@@ -16,4 +16,5 @@ export const MessengerOutbox = defineModel('MessengerOutbox', 'messenger_outbox'
   sent_at: opt(ts()),
   created_at: createdAt(),
   updated_at: updatedAt(),
+  image_url: opt(text()),
 })

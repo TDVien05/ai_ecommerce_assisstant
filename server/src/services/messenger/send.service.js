@@ -3,7 +3,7 @@ import * as outbox from '../../repositories/messenger/messengerOutbox.repository
 import * as messages from '../../repositories/messenger/message.repository.js'
 import * as conversations from '../../repositories/messenger/conversation.repository.js'
 import { withTransaction } from '../../repositories/database.js'
-import { deliveryFailureMessage, sendText } from './graph.client.js'
+import { deliveryFailureMessage, sendImage, sendText } from './graph.client.js'
 import { connectedPage } from './connection.service.js'
 import { appError, forbidden, notFound } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
@@ -106,7 +106,7 @@ export async function retryFailedMessage({ shopId, userId }, id) {
     if (pageId !== failed.page_id) throw appError('CONFLICT', 'Trang Facebook đã thay đổi. Bạn mở đúng hội thoại để gửi tin mới.')
     const row = await outbox.createApproved(shopId, {
       ownerId: userId, conversationId: failed.conversation_id, pageId: failed.page_id,
-      content: failed.content, dedupeKey: key, source: 'owner',
+      content: failed.content, imageUrl: failed.image_url, dedupeKey: key, source: 'owner',
     }, db)
     if (!row) throw forbidden()
     return row
@@ -171,6 +171,49 @@ export async function sendAutomaticBotDraft(shopId, { draft, inboundMid, model }
   if (!claim) return null
   publishMessengerChange(shopId, claim.row.conversation_id, 'delivery')
   return finishSend(shopId, claim)
+}
+
+/**
+ * Send a quote or question of the ordering flow without the owner: when the shop makes orders
+ * automatically, or when it auto-sends payment messages. The text was built by the server, so the
+ * advice content check and its daily limits do not apply.
+ */
+export async function sendOrderFlowDraft(shopId, { draft, inboundMid }) {
+  const claim = await withTransaction(async (db) => {
+    const shop = await shopRepo.findMessengerReplyMode(shopId, { lock: true }, db)
+    if (!canSetReplyMode(shop) || shop.fb_page_id !== draft.page_id) return null
+    const automaticOrders = env.MESSENGER_AUTO_ORDER_ENABLED && shop.messenger_auto_order
+    const automaticMoney = env.MESSENGER_AUTO_SEND_ENABLED && shop.messenger_auto_send && shop.messenger_auto_send_payment
+    if (!automaticOrders && !automaticMoney) return null
+    const conversation = await conversations.lockById(shopId, draft.conversation_id, db)
+    if (!conversation || conversation.ai_paused) return null
+    const row = await findDraft(shopId, draft.id, db)
+    if (row.status !== 'DRAFT' || row.source !== 'bot') return null
+    const latest = await messages.latestMessengerInbound(shopId, row.conversation_id, row.page_id, db)
+    if (!latest?.within_window || latest.mid !== inboundMid) return null
+    const claimed = await outbox.claimOrderDraft(shopId, row.id, db)
+    return claimed && { row: claimed, recipient: row.psid }
+  })
+  if (!claim) return null
+  publishMessengerChange(shopId, claim.row.conversation_id, 'delivery')
+  return finishSend(shopId, claim)
+}
+
+/**
+ * Send the queued payment messages in order. The QR waits until the transfer details are
+ * confirmed sent; anything left unsent stays visible in the inbox for the owner.
+ */
+export async function sendOrderMessages(shopId, dedupeKeys) {
+  const deliveries = []
+  for (const key of dedupeKeys) {
+    const row = await outbox.findByDedupeKey(shopId, key)
+    if (!row) break
+    const delivery = await sendApproved(shopId, row)
+    deliveries.push(delivery)
+    if (delivery.status !== 'SENT') break
+  }
+  if (deliveries.some((delivery) => delivery.status !== 'SENT')) requestProactiveScan(shopId, { force: true })
+  return deliveries
 }
 
 async function sendApproved(shopId, approved) {
@@ -242,7 +285,9 @@ async function deliver(shopId, { row, recipient }) {
     return { to: 'FAILED', failureReason: error.code === 'MESSENGER_NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'TOKEN_UNAVAILABLE' }
   }
   if (page.pageId !== row.page_id) return { to: 'FAILED', failureReason: 'PAGE_CHANGED' }
-  const result = await sendText({ ...page, psid: recipient, text: row.content })
+  const result = row.image_url
+    ? await sendImage({ ...page, psid: recipient, imageUrl: row.image_url })
+    : await sendText({ ...page, psid: recipient, text: row.content })
   if (/^META_190(?:\/|$)/.test(result.failureReason ?? '')) {
     return { ...result, invalidToken: { pageId: page.pageId, encryptedToken: page.encryptedToken } }
   }
