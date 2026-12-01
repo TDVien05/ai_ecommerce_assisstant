@@ -21,5 +21,6 @@ export function useFlowy() {
     if (event.type === 'snapshot' || steps.some((step) => step.entities?.includes('orders') || (!step.entities && step.steps.some((item) => item.label.startsWith('Đơn '))))) window.dispatchEvent(new Event('flowy:orders-changed'))
     if (event.type === 'snapshot' || steps.some((step) => step.entities?.includes('conversations'))) window.dispatchEvent(new Event('flowy:conversations-changed'))
   }, setConnection), [])
-  return { state, connection }
+  // `apply` đưa kết quả của một yêu cầu vào trạng thái ngay, không chờ dòng sự kiện.
+  return { state, connection, apply: dispatch }
 }

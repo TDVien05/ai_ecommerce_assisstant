@@ -15,8 +15,8 @@ test('shutdown records one interruption for a turn in progress', { skip: !proces
     await lock.query('BEGIN')
     await lock.query('LOCK TABLE assistant_messages IN ACCESS EXCLUSIVE MODE')
     const sending = sendMessage({ shopId, userId }, { conversationId: 'hub', text: 'Tin đang gửi', attachments: [] })
-    for (let i = 0; i < 50 && !typingFor(shopId).includes('hub'); i++) await new Promise((resolve) => setTimeout(resolve, 10))
-    assert.ok(typingFor(shopId).includes('hub'))
+    for (let i = 0; i < 50 && !typingFor(shopId).length; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(typingFor(shopId).length, 1)
     // Let the insert reach the lock before shutdown, then allow it to finish.
     await new Promise((resolve) => setTimeout(resolve, 100))
     const stopping = interruptActive()

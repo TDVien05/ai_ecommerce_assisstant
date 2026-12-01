@@ -12,7 +12,7 @@ Mọi giao diện mới của dự án phải dựa trên tài liệu này. Khi 
 
 ## Nguyên tắc
 
-1. **Chat là màn hình chính.** Mở app luôn vào Chat trung tâm. Trang chức năng chỉ là nơi xem và chỉnh tay, không phải điểm bắt đầu.
+1. **Chat là màn hình chính.** Mở app luôn vào một phiên mới của Chat trung tâm. Trang chức năng chỉ là nơi xem và chỉnh tay, không phải điểm bắt đầu.
 2. **AI làm, bạn duyệt.** Mọi thay đổi dữ liệu do AI đề xuất đi qua khối AgentStep có nút Duyệt, và luôn hoàn tác được. Ngoại lệ liên quan đơn từ Messenger nằm trong [AGENTS.md](./AGENTS.md).
 3. **Một luồng, một việc.** Mỗi việc cụ thể chạy trong một luồng riêng. Chat trung tâm chỉ nhận tóm tắt kết quả (ThreadSummary) và tin chủ động (ProactiveNotice).
 4. **Số có nguồn.** Mọi con số kèm dòng nguồn và link "Cách tính". AI không tự tính tiền, không tự xác nhận thanh toán.
@@ -20,7 +20,7 @@ Mọi giao diện mới của dự án phải dựa trên tài liệu này. Khi 
 
 ## Bố cục
 
-- Sidebar trái 232px (AppShell): Chat trung tâm ở trên cùng, rồi danh sách Luồng việc (ThreadList), rồi các trang Chức năng (Sổ thu chi, Đơn hàng, Báo cáo, Cảnh báo lừa đảo, Bot Messenger, Nguồn dữ liệu), chân là Cài đặt cửa hàng.
+- Sidebar trái 232px (AppShell): Chat trung tâm ở trên cùng (mở phiên mới), rồi Lịch sử chat (ChatHistoryList), danh sách Luồng việc (ThreadList), rồi các trang Chức năng (Sổ thu chi, Đơn hàng, Báo cáo, Cảnh báo lừa đảo, Bot Messenger, Nguồn dữ liệu), chân là Cài đặt cửa hàng.
 - Vùng chính: thanh trên 44px, feed chat cột tối đa 680px căn giữa, Composer ở đáy.
 - Trong một luồng, thanh trên ghi đường dẫn "Chat trung tâm / <tên luồng>" và nhãn trạng thái; dưới thanh trên là dòng phạm vi viền nét đứt nói luồng này làm đúng việc gì.
 - Bấm một trang chức năng thì trang đó thay chỗ khung chat; thanh trên có nút "Hỏi AI về trang này".
@@ -55,7 +55,7 @@ Theo ảnh mẫu người dùng đưa ngày 29/11/2026. Lấy kiểu trình bày
 
 - Ô chat (chỉ ở màn chat: Chat trung tâm và luồng việc): `Composer` bo `rounded-card`, nút gửi tròn nền `brand` (ngoại lệ của quy tắc không dùng `rounded-full`), gợi ý là thẻ, một dòng nhắc kiểm tra thông tin ở dưới. Trang chức năng không có ô chat.
 - Bố cục: đầu ứng dụng cao 64px (logo, "Flowy", dòng mô tả, tên cửa hàng, đổi giao diện, Đăng xuất); sidebar 264px; thanh tiêu đề trang (`PageTitle`: ô biểu tượng, tên trang, mô tả).
-- Sidebar: nút lớn "Chat trung tâm" nền `brand`; nhóm Luồng việc (có dòng "Chưa có luồng việc." khi trống); Chức năng và Cài đặt ở dưới. Mục đang chọn là thẻ `app-surface` có viền, bóng và chữ `brand`.
+- Sidebar: nút lớn "Chat trung tâm" nền `brand`; nhóm Lịch sử chat (có dòng "Chưa có phiên chat nào." khi trống; theo yêu cầu của người dùng ngày 02/12/2026); nhóm Luồng việc (có dòng "Chưa có luồng việc." khi trống); Chức năng và Cài đặt ở dưới. Mục đang chọn là thẻ `app-surface` có viền, bóng và chữ `brand`.
 - Trang chức năng: bọc bằng lớp `app-surface` trên nền `app-canvas`; khối có viền tự thành thẻ; nút chính màu xanh. Hộp thoại của trang thêm `app-surface rounded-card`.
 - Hình khối: `rounded-card` 16px, `rounded-control` 10px; `shadow-card` ở giao diện sáng, giao diện tối tách bằng viền và sắc nền. Nền phẳng, không gradient.
 - Màn chưa có dữ liệu dùng `EmptyState`, giữ đúng chữ và nút mà màn hình vốn có.

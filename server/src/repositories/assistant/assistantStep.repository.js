@@ -14,6 +14,16 @@ export async function getStep(shopId,id,client) {
   return rows[0]??null
 }
 
+/**
+ * Before a session is hidden: proposals still waiting there can never be approved afterwards, and
+ * nothing is written for them. Returns true when a step is being executed right now.
+ */
+export async function discardWaiting(shopId, conversationId, note, client) {
+  const waiting = await query("SELECT * FROM assistant_steps WHERE shop_id = $1 AND conversation_id = $2 AND state = 'waiting' FOR UPDATE", [shopId, conversationId], client)
+  for (const step of waiting.rows) await saveStepAndMessage(step, { ...step.view, state: 'failed', doneText: note }, client)
+  return (await query("SELECT 1 FROM assistant_steps WHERE shop_id = $1 AND conversation_id = $2 AND state = 'working' LIMIT 1", [shopId, conversationId], client)).rowCount > 0
+}
+
 export async function saveActions(shopId,id,actions,client) {
   await query('UPDATE assistant_steps SET actions=$3 WHERE shop_id=$1 AND id=$2',[shopId,id,JSON.stringify(actions)],client)
 }

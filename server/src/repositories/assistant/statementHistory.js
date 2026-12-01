@@ -18,7 +18,7 @@ export async function imports(shopId,client) {
     ) marker ON true
     LEFT JOIN LATERAL (
       SELECT f.id AS file_id,f.name FROM assistant_threads t
-      JOIN assistant_messages m ON m.shop_id=t.shop_id AND m.conversation_id='hub' AND m.body->>'threadId'=t.id
+      JOIN assistant_messages m ON m.shop_id=t.shop_id AND m.role='user' AND m.body->>'threadId'=t.id
       JOIN assistant_files f ON f.shop_id=m.shop_id AND m.body->'attachmentIds' ? f.id::text
       WHERE t.shop_id=s.shop_id AND t.id=s.conversation_id AND t.title='Nhập sao kê'
         AND EXISTS(SELECT 1 FROM jsonb_array_elements(s.actions) a WHERE a->>'tool'='add_ledger_entries')

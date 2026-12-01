@@ -15,7 +15,7 @@ const conflict=()=>appError('STEP_CONFLICT','Lần nhập hoặc các khoản li
 const missing=()=>appError('STEP_NOT_FOUND','Không tìm thấy lần nhập của cửa hàng.')
 const validLogs=(logs)=>logs.length>0 && logs.some((log)=>log.tool==='add_ledger_entries') && logs.every((log)=>log.tool==='add_ledger_entries' || log.tool==='statement_marker')
 const sanitized=(view)=>({...view,steps:view.steps.map((step)=>({...step,label:maskStatementText(step.label),...(step.meta?{meta:maskStatementText(step.meta)}:{})})),...(view.questions?{questions:view.questions.map((q)=>({...q,label:maskStatementText(q.label)}))}:{})})
-const eventsFor=(step,message,update)=>[{type:'message',conversationId:step.conversation_id,message},...(update?[{type:'thread',thread:update.thread},{type:'message',conversationId:'hub',message:update.message}]:[])]
+const eventsFor=(step,message,update)=>[{type:'message',conversationId:step.conversation_id,message},...(update?[{type:'thread',thread:update.thread},...(update.conversationId?[{type:'message',conversationId:update.conversationId,message:update.message}]:[])]:[])]
 async function metadata(shopId,id,client) {
   const record=await history.findImport(shopId,id,client)
   if(!record?.file_id)throw missing()
@@ -63,7 +63,7 @@ export const undoStatementImport={
     oldMessage.blocks[index]=originalView
     const view={...originalView,state:'undone',doneText:'Đã hoàn tác các khoản từ sao kê.',steps:originalView.steps.map((step)=>({...step,status:'skipped'}))}
     const message=await store.saveStepAndMessage(target,view,client)
-    const update=target.conversation_id==='hub'?null:await updateThread(ctx.shopId,target.conversation_id,'done','Đã hoàn tác các khoản từ sao kê.',client)
+    const update=await updateThread(ctx.shopId,target.conversation_id,'done','Đã hoàn tác các khoản từ sao kê.',client)
     return {before:seal({targetId:target.id,fileId:file.id,digest,logIds:expected.logIds,rows,originalView,events:eventsFor(target,oldMessage,null)}),after:seal({events:eventsFor(target,message,update)})}
   },
   async revert(client,log,ctx) {
@@ -81,7 +81,7 @@ export const undoStatementImport={
     }
     if(!await history.restoreLogs(ctx.shopId,target.id,before.logIds,client))throw conflict()
     await store.saveStepAndMessage(target,before.originalView,client)
-    if(target.conversation_id!=='hub')await updateThread(ctx.shopId,target.conversation_id,'done','Đã khôi phục các khoản từ sao kê.',client)
+    await updateThread(ctx.shopId,target.conversation_id,'done','Đã khôi phục các khoản từ sao kê.',client)
   },
   events:(snapshot)=>open(snapshot).events,
 }

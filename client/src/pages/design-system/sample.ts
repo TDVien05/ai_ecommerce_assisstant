@@ -1,6 +1,6 @@
 // Dữ liệu mẫu cho trang /design-system. Không phải dữ liệu thật.
 import { BookOpen, ChartLine, Database, MessageCircle, ShieldAlert, ShoppingBag } from 'lucide-react'
-import type { FeatureNavItem, ThreadItem } from '@/components/flowy'
+import type { ChatHistoryItem, FeatureNavItem, ThreadItem } from '@/components/flowy'
 
 export const FEATURES: FeatureNavItem[] = [
   { id: 'ledger', label: 'Sổ thu chi', icon: BookOpen },
@@ -9,6 +9,11 @@ export const FEATURES: FeatureNavItem[] = [
   { id: 'fraud', label: 'Cảnh báo lừa đảo', icon: ShieldAlert },
   { id: 'messenger', label: 'Bot Messenger', icon: MessageCircle },
   { id: 'sources', label: 'Nguồn dữ liệu', icon: Database },
+]
+
+export const SESSIONS: ChatHistoryItem[] = [
+  { id: 's-profit', title: 'Lãi tuần này?', updatedAt: '2026-11-26T14:20:00+07:00' },
+  { id: 's-statement', title: 'Nhập sao kê saoke_VCB.xlsx', updatedAt: '2026-11-25T09:05:00+07:00' },
 ]
 
 export const THREADS: ThreadItem[] = [

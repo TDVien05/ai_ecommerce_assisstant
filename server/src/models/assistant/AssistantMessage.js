@@ -1,5 +1,5 @@
 // Table `assistant_messages`. Schema source: db/migrations/*.sql.
-// Primary key (shop_id, id). conversation_id is 'hub' or an assistant thread id.
+// Primary key (shop_id, id). conversation_id is a session id, a thread id, 'alerts' or 'proactive'.
 import { defineModel, createdAt, json, key, serial, text, updatedAt, uuid } from '../../lib/entityColumns.js'
 
 export const AssistantMessage = defineModel('AssistantMessage', 'assistant_messages', {

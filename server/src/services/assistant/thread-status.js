@@ -11,11 +11,11 @@ export async function updateThread(shopId,id,status,detail,client) {
   if (!await threadRepo.getThread(shopId,id,client,true)) return null
   const row=await threadRepo.setThread(shopId,id,status,client)
   const message=summary(row,detail)
-  await messageRepo.setSummary(shopId,message.id,message,client)
-  return {thread:threadView(row),message}
+  const conversationId=await messageRepo.setSummary(shopId,message.id,message,client)
+  return {thread:threadView(row),message,conversationId}
 }
 export function publishUpdate(shopId,update) {
   if (!update) return
   events.publish(shopId,{type:'thread',thread:update.thread})
-  events.publish(shopId,{type:'message',conversationId:'hub',message:update.message})
+  if (update.conversationId) events.publish(shopId,{type:'message',conversationId:update.conversationId,message:update.message})
 }

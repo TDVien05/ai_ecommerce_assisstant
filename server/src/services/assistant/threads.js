@@ -10,13 +10,14 @@ import { getFile } from './files.js'
 import { classifyRows } from './statement.js'
 import { readStatement } from './statement-io.js'
 import { makeStep } from './steps.js'
+import { openSession, publishSession, sessionTitle } from './sessions.js'
 import { redactOwnerText } from '../../lib/sensitiveText.js'
 import * as statementHistory from '../../repositories/assistant/statementHistory.js'
 import { threadView, summary, updateThread, publishUpdate } from './thread-status.js'
 export { updateThread, publishUpdate } from './thread-status.js'
 
 const title='Nhập sao kê', scope='Kiểm tra và phân loại giao dịch trong tệp CSV hoặc XLSX.'
-export async function startStatement(auth,{text,attachments}) {
+export async function startStatement(auth,{conversationId,isNew,text,attachments}) {
   if (attachments.length!==1) throw appError('INVALID_FILE', 'Mỗi lần chỉ nhập một tệp CSV hoặc XLSX.')
   const file=await getFile(auth.shopId,attachments[0].fileId)
   if (file.name!==attachments[0].name) throw appError('FILE_NOT_FOUND', 'Không tìm thấy tệp sao kê.')
@@ -33,18 +34,20 @@ export async function startStatement(auth,{text,attachments}) {
     }
     const other=await statementHistory.activeMarker(auth.shopId,digest,client,null,true)
     if(other)throw appError('DUPLICATE_FILE','Tệp này đã có đề xuất nhập. Hãy kiểm tra lịch sử sao kê.')
+    const session=await openSession(auth.shopId,{id:conversationId,isNew,title:sessionTitle(safeText,file.name)},client)
     await threadRepo.createThread(auth.shopId,{id,title,status:'running',scope},client)
-    await store.insertMessage(auth.shopId,'hub',hubUser,client)
+    await store.insertMessage(auth.shopId,conversationId,hubUser,client)
     await store.insertMessage(auth.shopId,id,threadUser,client)
     const row=await threadRepo.getThread(auth.shopId,id,client)
     const msg=summary(row,'Đang đọc sao kê; mở luồng để theo dõi.')
-    await store.insertMessage(auth.shopId,'hub',msg,client)
-    return {row,msg}
+    await store.insertMessage(auth.shopId,conversationId,msg,client)
+    return {row,msg,session}
   })
   events.acquire(auth.shopId,id)
-  events.publish(auth.shopId,{type:'message',conversationId:'hub',message:hubUser})
+  publishSession(auth.shopId,created.session)
+  events.publish(auth.shopId,{type:'message',conversationId,message:hubUser})
   events.publish(auth.shopId,{type:'thread',thread:threadView(created.row)})
-  events.publish(auth.shopId,{type:'message',conversationId:'hub',message:created.msg})
+  events.publish(auth.shopId,{type:'message',conversationId,message:created.msg})
   events.publish(auth.shopId,{type:'message',conversationId:id,message:threadUser})
   events.publish(auth.shopId,{type:'typing',conversationId:id,value:true})
   setImmediate(async () => {
@@ -71,4 +74,5 @@ export async function startStatement(auth,{text,attachments}) {
       } catch (saveError) { logger.error({code:saveError?.code},'Không lưu được lỗi xử lý sao kê') }
     } finally { events.release(auth.shopId,id); events.publish(auth.shopId,{type:'typing',conversationId:id,value:false}) }
   })
+  return created.session
 }

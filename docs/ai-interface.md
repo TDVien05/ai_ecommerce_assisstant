@@ -65,7 +65,8 @@ Tất cả endpoint dưới đây yêu cầu `Authorization: Bearer <JWT>`. Lỗ
 |---|---|---|
 | `GET /api/assistant/stream` | Không body | `text/event-stream` |
 | `POST /api/assistant/files` | multipart, trường `file` | `{ fileId, name }` (`Attachment`) |
-| `POST /api/assistant/messages` | `{ conversationId, text, attachments: Attachment[] }` | `204`, xử lý bất đồng bộ |
+| `POST /api/assistant/messages` | `{ conversationId, text, attachments: Attachment[] }` | `200 { conversationId, session? }`, xử lý bất đồng bộ |
+| `DELETE /api/assistant/sessions/:id` | | `204`, ẩn phiên chat khỏi lịch sử |
 | `POST /api/assistant/steps/:id/answers` | `{ questionId, option }` | `204` |
 | `POST /api/assistant/steps/:id/approve` | `{ password? }`; bắt buộc với tài khoản nhận tiền | `{ message }`, thông báo kết quả đã ghi |
 | `POST /api/assistant/steps/:id/undo` | `{ password? }`; bắt buộc với tài khoản nhận tiền | `204` |
@@ -77,7 +78,11 @@ Tất cả endpoint dưới đây yêu cầu `Authorization: Bearer <JWT>`. Lỗ
 | `POST /api/assistant/proactive/refresh` | Không body; khi mở Chat trung tâm | `204`, lên lịch quét ngoài yêu cầu |
 | `POST /api/assistant/proactive/:id/dismiss` | Không body; ID UUID của thông báo | `204`, lưu việc bỏ qua cho cửa hàng |
 
-`conversationId` của chat trung tâm là `hub`; ID khác là luồng việc. Tin người dùng có `{ id, role: 'user', text, files? }`, tin trợ lý có `{ id, role: 'assistant', blocks }`. Khối gồm `text`, `agentStep`, `resultCard`, `dataTable`, `ledgerExport`, `pageLink`, `legalNotice`, `riskAlert`, `threadSummary`, `proactiveNotice`; trường và trạng thái theo `types.ts`, không thay bằng mô tả tự do. Tiền là số nguyên VND từ máy chủ; bảng và thẻ có nguồn và thời điểm cập nhật.
+Chat trung tâm chia thành nhiều **phiên**. `conversationId` là ID phiên, ID luồng việc, hoặc `hub` khi gửi tin mở đầu một phiên mới: máy chủ tạo phiên, đặt tên từ tin đó (tối đa 60 ký tự, đã che thông tin nhạy cảm; chỉ có tệp thì "Nhập sao kê <tên tệp>") và trả `{ conversationId, session: { id, title, createdAt, updatedAt } }`. `createdAt` và `updatedAt` là ISO. Tin trong luồng việc chỉ trả `conversationId`. Phiên chỉ được lưu khi có tin đầu tiên; tin bị từ chối thì không tạo phiên. Mỗi phiên có lịch sử riêng: mô hình chỉ nhận 20 tin gần nhất của phiên đó. Tóm tắt luồng việc nằm trong phiên đã giao việc. Nhắc nhở cảnh báo nằm trong `conversations.alerts` và được giao diện ghim ở mọi phiên cùng thông báo chủ động.
+
+Xóa phiên (`DELETE /api/assistant/sessions/:id`) chỉ ẩn phiên: tin nhắn và nhật ký thay đổi vẫn còn trong database. Đề xuất đang chờ duyệt trong phiên chuyển sang `failed`, không ghi gì. Thay đổi đã duyệt giữ nguyên, nhưng không còn thẻ để hoàn tác. Phiên đang trả lời hoặc đang thực hiện thay đổi trả `409 ASSISTANT_BUSY`; phiên của cửa hàng khác hoặc đã xóa trả `404`.
+
+Tin người dùng có `{ id, role: 'user', text, files? }`, tin trợ lý có `{ id, role: 'assistant', blocks }`. Khối gồm `text`, `agentStep`, `resultCard`, `dataTable`, `ledgerExport`, `pageLink`, `legalNotice`, `riskAlert`, `threadSummary`, `proactiveNotice`; trường và trạng thái theo `types.ts`, không thay bằng mô tả tự do. Tiền là số nguyên VND từ máy chủ; bảng và thẻ có nguồn và thời điểm cập nhật.
 
 ## SSE (dự kiến)
 
@@ -85,16 +90,16 @@ Mỗi lần kết nối, sự kiện đầu tiên là `snapshot` đầy đủ ch
 
 ```text
 event: snapshot
-data: {"snapshot":{"shopName":"Cửa hàng","threads":[],"conversations":{"hub":[]},"typing":[]}}
+data: {"snapshot":{"shopName":"Cửa hàng","sessions":[],"threads":[],"conversations":{"alerts":[]},"typing":[]}}
 
 event: message
-data: {"conversationId":"hub","message":{"id":"m1","role":"assistant","blocks":[{"type":"text","text":"Xin chào."}]}}
+data: {"conversationId":"<session id>","message":{"id":"m1","role":"assistant","blocks":[{"type":"text","text":"Xin chào."}]}}
 
 event: thread
 data: {"thread":{"id":"t1","title":"Kiểm tra đơn","status":"waiting","updatedAt":"21:40","scope":"Kiểm tra đơn"}}
 
 event: typing
-data: {"conversationId":"hub","value":true}
+data: {"conversationId":"<session id>","value":true}
 
 event: messenger
 data: {"conversationId":"<uuid>","change":"inbound"}
@@ -103,7 +108,7 @@ data: {"conversationId":"<uuid>","change":"inbound"}
 
 ```
 
-Gửi chú thích `: ping` mỗi 20 giây. `message` thêm tin mới hoặc thay tin cùng ID; `thread` thêm hoặc thay luồng cùng ID. Khi kết nối lại phải gửi snapshot đầu tiên để đồng bộ; không gửi sự kiện của cửa hàng khác. `updatedAt` của `Thread` là chuỗi hiển thị như `21:40` theo kiểu client, không giả định là ISO.
+Gửi chú thích `: ping` mỗi 20 giây. `message` thêm tin mới hoặc thay tin cùng ID; `thread` thêm hoặc thay luồng cùng ID; `session` (`{ session }`) thêm hoặc thay phiên cùng ID; `sessionRemoved` (`{ sessionId }`) bỏ phiên đã xóa. `snapshot.sessions` xếp phiên hoạt động gần nhất lên đầu và không kèm tin của phiên đã xóa. Khi kết nối lại phải gửi snapshot đầu tiên để đồng bộ; không gửi sự kiện của cửa hàng khác. `updatedAt` của `Thread` là chuỗi hiển thị như `21:40` theo kiểu client, không giả định là ISO.
 
 `messenger` báo thay đổi sau khi dữ liệu đã được lưu cho cửa hàng đang đăng nhập. `change` nhận `inbound`, `draft`, `delivery`, `pause` hoặc `profile`. Giao diện đọc lại phần cần cập nhật qua API hộp thư. Sự kiện chỉ mang mã hội thoại và loại thay đổi, không kèm nội dung, PSID, token hay hồ sơ khách.
 

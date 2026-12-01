@@ -56,8 +56,10 @@ export function profitResult(summary: FinanceSummary): Block {
 
 export function initialSnapshot(): Snapshot {
   const day = today()
+  const startedAt = new Date(Date.now() - 95 * 60_000).toISOString()
   return {
     shopName: 'Lan Closet',
+    sessions: [{ id: 's-sample', title: 'Việc đã giao hôm nay', createdAt: startedAt, updatedAt: startedAt }],
     typing: [],
     threads: [
       {
@@ -90,7 +92,7 @@ export function initialSnapshot(): Snapshot {
       },
     ],
     conversations: {
-      hub: [
+      's-sample': [
         say('summary-t-remind', {
           type: 'threadSummary',
           threadId: 't-remind',
@@ -99,6 +101,16 @@ export function initialSnapshot(): Snapshot {
           updatedAt: clock(95),
           summary: 'Đã nhắn 3 khách qua Messenger. 2 khách xác nhận đã nhận, khách đơn #1038 chưa trả lời.',
         }),
+        say('summary-t-ledger', {
+          type: 'threadSummary',
+          threadId: 't-ledger',
+          title: `Ghi sổ sao kê ${day}`,
+          status: 'waiting',
+          updatedAt: clock(3),
+          summary: 'Đã đọc 14 giao dịch, khớp 9 giao dịch với đơn. Còn 2 dòng cần bạn chọn loại trước khi ghi sổ.',
+        }),
+      ],
+      alerts: [
         say('notice-n-1042', {
           type: 'proactiveNotice',
           noticeId: 'n-1042',
@@ -108,14 +120,6 @@ export function initialSnapshot(): Snapshot {
           detail:
             'Khách gửi ảnh bill 1.200.000 ₫ nhưng ngân hàng chưa báo tiền vào, và số tài khoản trong ảnh không phải của cửa hàng. Mình đã giữ đơn lại và mở luồng kiểm tra.',
           actionLabel: 'Mở luồng kiểm tra',
-        }),
-        say('summary-t-ledger', {
-          type: 'threadSummary',
-          threadId: 't-ledger',
-          title: `Ghi sổ sao kê ${day}`,
-          status: 'waiting',
-          updatedAt: clock(3),
-          summary: 'Đã đọc 14 giao dịch, khớp 9 giao dịch với đơn. Còn 2 dòng cần bạn chọn loại trước khi ghi sổ.',
         }),
       ],
       't-1042': [

@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { FlowyMark } from './FlowyMark'
 import { SkipLink } from './SkipLink'
 import { ThreadList, type ThreadItem } from './ThreadList'
+import { ChatHistoryList, type ChatHistoryItem } from './ChatHistoryList'
 
 export type FeatureNavItem = { id: string; label: string; icon: LucideIcon }
 
@@ -12,8 +13,11 @@ type AppShellProps = {
   /** Số việc đang chờ người dùng ở Chat trung tâm. */
   hubPending?: number
   threads: ThreadItem[]
+  /** Các phiên chat trung tâm, mới nhất trước. */
+  sessions?: ChatHistoryItem[]
+  onDeleteSession?: (id: string) => Promise<void>
   features: FeatureNavItem[]
-  /** "hub", id của một luồng, hoặc id của một trang chức năng. */
+  /** "hub" (phiên mới chưa lưu), id của một phiên chat, một luồng hoặc một trang chức năng. */
   activeId: string
   onNavigate: (id: string) => void
   /** Nội dung thanh tiêu đề trang (PageTitle hoặc đường dẫn, rồi nút của trang). */
@@ -25,11 +29,11 @@ type AppShellProps = {
 }
 
 /**
- * Khung ứng dụng: đầu trang, sidebar (Chat trung tâm, Luồng việc, Chức năng, Cài đặt) và vùng chính.
- * Mở app luôn vào Chat trung tâm (activeId="hub").
+ * Khung ứng dụng: đầu trang, sidebar (Chat trung tâm, Lịch sử chat, Luồng việc, Chức năng, Cài đặt) và vùng chính.
+ * Mở app luôn vào một phiên mới của Chat trung tâm (activeId="hub").
  */
 export function AppShell(props: AppShellProps) {
-  const { shopName, hubPending = 0, threads, features, activeId, onNavigate } = props
+  const { shopName, hubPending = 0, threads, sessions = [], features, activeId, onNavigate } = props
   const settingsActive = activeId === 'settings'
   return (
     <div className={cn('grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-app-surface text-foreground', props.className)}>
@@ -64,6 +68,13 @@ export function AppShell(props: AppShellProps) {
             </button>
           </div>
           <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
+            <SidebarGroup label="Lịch sử chat">
+              {sessions.length > 0 ? (
+                <ChatHistoryList sessions={sessions} activeId={activeId} onSelect={onNavigate} onDelete={props.onDeleteSession} />
+              ) : (
+                <p className="px-2 text-sm text-muted-foreground">Chưa có phiên chat nào.</p>
+              )}
+            </SidebarGroup>
             <SidebarGroup label="Luồng việc">
               {threads.length > 0 ? (
                 <ThreadList threads={threads} activeId={activeId} onSelect={onNavigate} />
@@ -91,6 +102,7 @@ export function AppShell(props: AppShellProps) {
           {features.map((f) => <MobileButton key={f.id} active={activeId === f.id} onClick={() => onNavigate(f.id)}>{f.label}</MobileButton>)}
           <MobileButton active={settingsActive} onClick={() => onNavigate('settings')}>Cài đặt cửa hàng</MobileButton>
           {threads.map((thread) => <MobileButton key={thread.id} active={activeId === thread.id} onClick={() => onNavigate(thread.id)}>{thread.title}</MobileButton>)}
+          {sessions.slice(0, 8).map((session) => <MobileButton key={session.id} active={activeId === session.id} onClick={() => onNavigate(session.id)}>{session.title}</MobileButton>)}
         </nav>
 
         <main id="main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-col">

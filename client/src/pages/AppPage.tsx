@@ -8,11 +8,11 @@ import { ChatView } from '@/features/app/ChatView'
 import { FeaturePage } from '@/features/app/FeaturePage'
 import { FEATURES } from '@/features/app/features'
 import { useFlowy } from '@/features/app/useFlowy'
-import { HUB } from '@/lib/ai'
+import { ai, ALERTS, HUB, type Block, type ProactiveNoticeBlock, type SendResult, type Snapshot } from '@/lib/ai'
 import { useAuth } from '@/features/auth/useAuth'
 import { isReal } from '@/lib/realApi'
 
-/** Màn hình chính: "/" chat trung tâm, "/threads/:id" luồng việc, "/pages/:id" trang chức năng. */
+/** Màn hình chính: "/app" phiên chat mới, "/sessions/:id" phiên đã lưu, "/threads/:id" luồng việc, "/pages/:id" trang chức năng. */
 export default function AppPage() {
   const { session } = useAuth()
   if (!session?.shop.isDemo && !isReal('assistant')) return <EmptyApp />
@@ -20,25 +20,38 @@ export default function AppPage() {
 }
 
 function DemoApp() {
-  const { state, connection } = useFlowy()
+  const { state, connection, apply } = useFlowy()
   const { session, logout } = useAuth()
   const navigate = useNavigate()
   const threadId = useMatch('/threads/:id')?.params.id
   const featureId = useMatch('/pages/:id')?.params.id
+  const sessionId = useMatch('/sessions/:id')?.params.id
   const atHub = Boolean(useMatch('/app'))
 
   if (!state) return <div role="status" className="grid min-h-screen place-items-center text-muted-foreground">{connection === 'disconnected' ? 'Không kết nối được chat. Mình đang thử lại.' : 'Đang kết nối chat…'}</div>
 
   const thread = state.threads.find((t) => t.id === threadId)
   const feature = FEATURES.find((f) => f.id === featureId) ?? (featureId === 'settings' ? SETTINGS : undefined)
-  if (!atHub && !thread && !feature) return <Navigate to="/app" replace />
+  const chat = state.sessions.find((item) => item.id === sessionId)
+  if (!atHub && !thread && !feature && !chat) return <Navigate to="/app" replace />
 
-  const conversationId = thread?.id ?? HUB
+  const conversationId = thread?.id ?? chat?.id ?? HUB
   const go = (id: string) => {
     if (id === HUB) navigate('/app')
     else if (FEATURES.some((f) => f.id === id)) navigate(`/pages/${id}`)
     else if (id === 'settings') navigate('/pages/settings')
+    else if (state.sessions.some((item) => item.id === id)) navigate(`/sessions/${id}`)
     else navigate(`/threads/${id}`)
+  }
+  const sent = (result: SendResult) => {
+    if (!result.session) return
+    apply({ type: 'session', session: result.session })
+    // Phiên vừa được lưu: mở nó, trừ khi người dùng đã chuyển sang nơi khác trong lúc gửi.
+    if (conversationId === HUB && window.location.pathname === '/app') navigate(`/sessions/${result.conversationId}`, { replace: true })
+  }
+  const deleteSession = async (id: string) => {
+    await ai.deleteSession(id)
+    apply({ type: 'sessionRemoved', sessionId: id })
   }
 
   return (
@@ -46,6 +59,8 @@ function DemoApp() {
       shopName={session?.shop.name ?? state.shopName}
       hubPending={state.threads.filter((t) => t.status === 'alert' || t.status === 'waiting').length}
       threads={state.threads}
+      sessions={state.sessions}
+      onDeleteSession={deleteSession}
       features={FEATURES}
       activeId={feature?.id ?? conversationId}
       onNavigate={go}
@@ -55,7 +70,7 @@ function DemoApp() {
           {thread ? (
             <ThreadBreadcrumb title={thread.title} onBack={() => go(HUB)} />
           ) : (
-            <PageTitle {...pageHeading(feature)} />
+            <PageTitle {...pageHeading(feature)} {...(!feature && chat ? { subtitle: chat.title } : {})} />
           )}
           <span className="flex-1" />
           {thread && <StateLabel muted={thread.status === 'done'}>{THREAD_STATUS_LABEL[thread.status]}</StateLabel>}
@@ -73,8 +88,10 @@ function DemoApp() {
         <ChatView
           key={conversationId}
           conversationId={conversationId}
-          messages={state.conversations[conversationId] ?? []}
-          notices={state.proactive?.notices}
+          messages={conversationId === HUB ? [] : state.conversations[conversationId] ?? []}
+          notices={[...alertNotices(state), ...(state.proactive?.notices ?? [])]}
+          startedAt={chat?.createdAt}
+          onSent={sent}
           typing={state.typing.includes(conversationId)}
           connected={connection === 'connected'}
           scope={thread?.scope}
@@ -83,6 +100,15 @@ function DemoApp() {
       )}
     </AppShell>
   )
+}
+
+/** Nhắc nhở của các cảnh báo còn mở, mới nhất trước. Luồng cảnh báo đã xong thì nhắc nhở không còn. */
+function alertNotices(state: Snapshot) {
+  const closed = new Set(state.threads.filter((thread) => thread.status === 'done').map((thread) => thread.id))
+  return (state.conversations[ALERTS] ?? [])
+    .flatMap((message) => (message.role === 'assistant' ? message.blocks : []))
+    .filter((block: Block): block is ProactiveNoticeBlock => block.type === 'proactiveNotice' && !(block.threadId && closed.has(block.threadId)))
+    .reverse()
 }
 
 function EmptyApp() {

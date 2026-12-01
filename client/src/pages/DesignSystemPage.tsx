@@ -31,7 +31,7 @@ import {
   UserMessage,
   toastDone,
 } from '@/components/flowy'
-import { FEATURES, THREADS } from './design-system/sample'
+import { FEATURES, SESSIONS, THREADS } from './design-system/sample'
 
 /**
  * Trang demo design system: /design-system
@@ -48,6 +48,8 @@ export default function DesignSystemPage() {
       shopName="Lan Closet"
       hubPending={2}
       threads={THREADS}
+      sessions={SESSIONS}
+      onDeleteSession={async () => {}}
       features={FEATURES}
       activeId={active}
       onNavigate={setActive}

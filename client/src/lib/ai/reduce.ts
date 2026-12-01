@@ -22,6 +22,13 @@ export function applyEvent(state: Snapshot | null, event: AIEvent): Snapshot | n
         conversations: { ...state.conversations, [event.conversationId]: upsert(list, event.message) },
       }
     }
+    case 'session':
+      return { ...state, sessions: upsert(state.sessions, event.session).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) }
+    case 'sessionRemoved': {
+      const conversations = { ...state.conversations }
+      delete conversations[event.sessionId]
+      return { ...state, conversations, sessions: state.sessions.filter((session) => session.id !== event.sessionId) }
+    }
     case 'thread':
       return { ...state, threads: upsert(state.threads, event.thread) }
     case 'typing': {

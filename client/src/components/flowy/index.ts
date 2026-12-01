@@ -5,6 +5,7 @@ export { AiMark, AssistantMessage, UserMessage, TypingIndicator, DayDivider } fr
 export { Composer } from './Composer'
 export { AssistantText } from './AssistantText'
 export { ThreadList, type ThreadItem } from './ThreadList'
+export { ChatHistoryList, type ChatHistoryItem } from './ChatHistoryList'
 export { ThreadStatusIcon, StateLabel } from './ThreadStatusIcon'
 export { ThreadSummary } from './ThreadSummary'
 export { ProactiveNotice } from './ProactiveNotice'

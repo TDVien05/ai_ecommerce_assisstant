@@ -33,9 +33,9 @@ export async function createAlert(shopId,input,{client}={}) {
     await threadRepo.createThread(shopId,thread,dbClient)
     const risk={id:`risk-${id}`,role:'assistant',blocks:[{type:'riskAlert',alertId:id,title:data.title,level:data.level,reasons:data.reasons,safeActionLabel:'Tạm giữ cảnh báo',detectedNote:`Phát hiện lúc ${formatTime(new Date(row.detected_at))}`}]}
     const notice={id:`notice-${id}`,role:'assistant',blocks:[{type:'proactiveNotice',noticeId:id,threadId,headline:data.title,detail:'Có cảnh báo cần bạn kiểm tra.',risk:data.level,actionLabel:'Mở luồng'}]}
-    await insertMessage(shopId,threadId,risk,dbClient); await insertMessage(shopId,'hub',notice,dbClient)
+    await insertMessage(shopId,threadId,risk,dbClient); await insertMessage(shopId,'alerts',notice,dbClient)
     const view={...thread,updatedAt:formatTime(new Date(row.detected_at))}
-    return {alert,created:true,events:[{type:'thread',thread:view},{type:'message',conversationId:threadId,message:risk},{type:'message',conversationId:'hub',message:notice}]}
+    return {alert,created:true,events:[{type:'thread',thread:view},{type:'message',conversationId:threadId,message:risk},{type:'message',conversationId:'alerts',message:notice}]}
   }
   if(client) return create(client)
   const result=await withTransaction(create);publishAlert(shopId,result.events);return result
@@ -57,5 +57,5 @@ export const holdAlert=(shopId,id)=>change(shopId,id,'HELD')
 export const dismissAlert=(shopId,id)=>change(shopId,id,'DISMISSED')
 export async function dismissNotice(shopId,id) {
   const message=await withTransaction(async (client)=>{ const alert=await alertRepo.find(shopId,id,client,true);if(!alert)throw missing();const old=await messageRepo.getMessage(shopId,`notice-${id}`,client,true); if(!old)throw missing(); if(!old.blocks.some((block)=>block.type==='proactiveNotice'))return null; const next={...old,blocks:[{type:'text',text:'Đã tắt nhắc nhở cảnh báo.'}]};await messageRepo.updateMessage(shopId,next.id,next,client);return next })
-  if(message)publish(shopId,{type:'message',conversationId:'hub',message})
+  if(message)publish(shopId,{type:'message',conversationId:'alerts',message})
 }

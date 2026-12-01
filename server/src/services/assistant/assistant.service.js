@@ -10,6 +10,9 @@ import { startStatement, updateThread } from './threads.js'
 import { reserveAgentRun } from './quota.js'
 import { redactOwnerText } from '../../lib/sensitiveText.js'
 import { loadProactive } from './proactive.service.js'
+import * as sessionRepo from '../../repositories/assistant/assistantSession.repository.js'
+import { NEW_SESSION, newSessionId, openSession, publishSession, sessionTitle } from './sessions.js'
+export { deleteSession } from './sessions.js'
 
 const notFound = () => appError('NOT_FOUND', 'Không tìm thấy hội thoại hoặc tệp.')
 const activeRuns = new Map()
@@ -25,10 +28,19 @@ export const subscribe = events.subscribe
 export async function sendMessage({ shopId, userId }, { conversationId, text, attachments }) {
   if (shuttingDown) throw appError('ASSISTANT_UNAVAILABLE', 'Máy chủ đang khởi động lại. Vui lòng thử lại sau.')
   if (/(?:mật\s*khẩu|mat\s*khau|password|passcode)\s*[:=]/iu.test(text)) throw appError('BAD_REQUEST','Không nhập mật khẩu vào chat. Hãy dùng ô mật khẩu riêng trên thẻ duyệt.')
+  const isNew = conversationId === NEW_SESSION
+  if (isNew) conversationId = newSessionId()
   if (attachments.length) {
-    if (conversationId !== 'hub') throw appError('INVALID_FILE', 'Hãy gửi sao kê tại chat trung tâm.')
+    if (!isNew && !await sessionRepo.exists(shopId, conversationId)) {
+      if (await store.threadExists(shopId, conversationId)) throw appError('INVALID_FILE', 'Hãy gửi sao kê tại chat trung tâm.')
+      throw notFound()
+    }
     const reservation=reserveAgentRun(shopId)
-    try { await startStatement({shopId,userId},{text,attachments}); reservation.commit(); return } catch(error) { reservation.refund(); throw error }
+    try {
+      const session = await startStatement({shopId,userId},{conversationId,isNew,text,attachments})
+      reservation.commit()
+      return { conversationId, session }
+    } catch(error) { reservation.refund(); throw error }
   }
   if (!events.acquire(shopId, conversationId)) throw appError('ASSISTANT_BUSY', 'Hội thoại đang xử lý, vui lòng thử lại sau.')
   const key = JSON.stringify([shopId, conversationId])
@@ -39,13 +51,19 @@ export async function sendMessage({ shopId, userId }, { conversationId, text, at
   const finish = () => { activeRuns.delete(key); events.release(shopId, conversationId); complete() }
   let reservation
   try {
-    if (!await store.conversationExists(shopId, conversationId) || !await store.attachmentsExist(shopId, attachments)) throw notFound()
+    const inThread = !isNew && await store.threadExists(shopId, conversationId)
+    if (!isNew && !inThread && !await sessionRepo.exists(shopId, conversationId)) throw notFound()
     if (controller.signal.aborted) throw appError('ASSISTANT_UNAVAILABLE', 'Máy chủ đang khởi động lại. Vui lòng thử lại sau.')
     reservation=reserveAgentRun(shopId)
     const safeText = redactOwnerText(text)
     const message = { id: randomUUID(), role: 'user', text: safeText, ...(attachments.length ? { files: attachments.map((file) => file.name) } : {}) }
-    await store.insertMessage(shopId, conversationId, message)
+    const session = await withTransaction(async (client) => {
+      const opened = inThread ? null : await openSession(shopId, { id: conversationId, isNew, title: sessionTitle(safeText) }, client)
+      await store.insertMessage(shopId, conversationId, message, client)
+      return opened
+    })
     reservation.commit()
+    if (session) publishSession(shopId, session)
     events.publish(shopId, { type: 'message', conversationId, message })
     events.publish(shopId, { type: 'typing', conversationId, value: true })
     setImmediate(async () => {
@@ -72,6 +90,7 @@ export async function sendMessage({ shopId, userId }, { conversationId, text, at
       }
       finally { finish(); events.publish(shopId, { type: 'typing', conversationId, value: false }) }
     })
+    return { conversationId, ...(session ? { session } : {}) }
   } catch (err) { reservation?.refund(); finish(); throw err }
 }
 

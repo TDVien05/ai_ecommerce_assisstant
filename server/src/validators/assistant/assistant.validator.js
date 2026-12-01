@@ -12,6 +12,8 @@ const message = z.object({
 
 export const send = validate(message, 'body', 'Tin nhắn không hợp lệ.')
 
+export const sessionId = validate(z.object({ id: z.string().uuid() }), 'params', 'Mã phiên chat không hợp lệ.')
+
 export const answer = validate(z.object({ questionId: z.string().min(1).max(100), option: z.string().min(1).max(100) }).strict())
 export const approval = validate(z.object({
   password: z.string().max(256).optional(),
