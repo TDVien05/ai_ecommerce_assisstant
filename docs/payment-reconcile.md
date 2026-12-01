@@ -10,7 +10,8 @@ Reconciliation runs inside the `payment.received` handler registered on the webh
 2. **Store once** — `payment_transactions.sepay_id UNIQUE`. A provider retry returns 200 and
    does nothing else.
 3. **Only money in** — `transferType === "in"`; anything else is `IGNORED` and never touches an order.
-4. **Correct shop** — `accountNumber` must equal that shop's `bank_account_number`. A mismatch
+4. **Correct shop** — that shop's `bank_account_number` must equal `accountNumber` or
+   `subAccount` (virtual account). A mismatch
    is a HIGH fraud finding (already implemented in `services/payments/fraud.service.js`).
 5. **Find the order** — by `code`, falling back to `DH…` extracted from `content`. Not found →
    `match_status = NO_ORDER`, a `todos` row for the shop owner, no order change.

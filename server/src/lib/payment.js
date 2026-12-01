@@ -57,3 +57,18 @@ export function extractPaymentCode(content) {
   const match = /\b(DH[A-Za-z0-9]{4,12})\b/i.exec(String(content ?? ''))
   return match ? match[1].toUpperCase() : null
 }
+
+/** The numbers SePay says received a transfer: the bank account and, if one matched, the virtual account (VA). */
+export function receivingAccounts(payload) {
+  return [payload?.accountNumber, payload?.subAccount].map((value) => String(value ?? '').trim()).filter(Boolean)
+}
+
+/**
+ * True when the shop's saved number is either of them. Some banks report only VA transfers, with
+ * the main account in `accountNumber`, so a shop that saved its VA matches on `subAccount`.
+ * With no saved number or no reported number there is nothing to compare.
+ */
+export function isShopReceivingAccount(shopAccount, payload) {
+  const received = receivingAccounts(payload)
+  return !shopAccount || !received.length || received.includes(shopAccount)
+}

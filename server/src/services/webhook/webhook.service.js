@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { extractPaymentCode } from '../../lib/payment.js'
+import { extractPaymentCode, receivingAccounts } from '../../lib/payment.js'
 import * as webhookEventsRepo from '../../repositories/webhook/webhookEvent.repository.js'
 import * as shopsRepo from '../../repositories/shop/shop.repository.js'
 import * as ordersRepo from '../../repositories/orders/order.repository.js'
@@ -53,7 +53,7 @@ export function resetHandlers() {
 
 /**
  * Which shop does this event belong to? Messenger carries the Page id, SePay the receiving
- * account number. When the account is unknown (someone paid the wrong shop, or the account
+ * account number and, for a virtual account, the VA. When the account is unknown (someone paid the wrong shop, or the account
  * changed) fall back to the payment code on the order. Unknown shops still get processed
  * with `shopId = null` so nothing is written into another tenant's data.
  */
@@ -69,9 +69,7 @@ export async function resolveShopId(provider, payload) {
   const order = await ordersRepo.findShopByPaymentCode(code)
   if (order) return order.shop_id
 
-  const byAccount = payload?.accountNumber
-    ? await shopsRepo.findByBankAccount(payload.accountNumber)
-    : null
+  const byAccount = await shopsRepo.findByBankAccount(receivingAccounts(payload))
   if (byAccount) return byAccount.id
 
   const pageId = payload?.entry?.[0]?.id

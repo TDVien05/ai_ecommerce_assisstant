@@ -31,7 +31,7 @@ underpayment, an overpayment and a payment on an already-paid order — see
 1. **Authenticate:** HMAC-SHA256, using the secret of the shop in the URL (`POST /webhooks/sepay/:shopId`). SePay signs `{timestamp}.{raw_body}`; header `X-SePay-Signature: sha256=<hex>` + `X-SePay-Timestamp`; reject when the timestamp is off by more than ±5 minutes. Each shop stores its own secret encrypted (AES-256-GCM, `lib/secrets.js`), set via `PUT /api/shop/payment`. The legacy `/webhooks/sepay` route keeps using the global secret or API key for single-shop installs. See `server/src/middlewares/verifySepaySignature.js`.
 2. **Store the raw payload** in `payment_transactions` with `sepay_id UNIQUE`. If it already exists (SePay retry) → return `200`, don't process it again.
 3. **Only process** `transferType === "in"`.
-4. **Correct account:** `accountNumber` must equal `shops.bank_account_number`.
+4. **Correct account:** `shops.bank_account_number` must equal `accountNumber` or `subAccount` (the virtual account, VA). Some banks only report transfers made to a VA, with the main account in `accountNumber`; such a shop saves its VA.
 5. **Find the order:** by `code`; if `code` is null, regex-match `payment_code` in `content`. Not found → `match_status = NO_ORDER` (for the shop owner to assign manually).
 6. **The order must be `AWAITING_PAYMENT`.** If an already `PAID` order receives more money → flag it for the shop owner to check.
 7. **Correct amount:** `transferAmount >= orders.total`. Short → `UNDERPAID`, message the customer to transfer the remainder.
