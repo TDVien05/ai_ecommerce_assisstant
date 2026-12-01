@@ -98,8 +98,9 @@ const ask = async (shop, patch, options) => {
   const chat = await say(shop, 'Shop lên đơn cho em 2 áo size L màu trắng, giao về 12 Phố Huế, Hà Nội, sđt 0912345678', options)
   return { chat, result: await turn(shop, chat, quoteCall(shop, patch)) }
 }
+// "Được" is not a plain agreement, so these turns go through the model and its create_order call.
 const agree = async (shop, psid) => {
-  const chat = await say(shop, 'Đồng ý', { psid })
+  const chat = await say(shop, 'Được, lấy cho mình nhé', { psid })
   return { chat, result: await turn(shop, chat, call('create_order')) }
 }
 
@@ -391,4 +392,47 @@ dbTest('hộp thư và thông báo chủ động đếm đơn chờ xác nhận 
   await rejectOrderRequest(shop.owner, pending.id)
   assert.equal(await waiting(), 0)
   assert.equal(orderRequestNotice(await pendingSummary(shop.id), { now: new Date() }), null)
+})
+
+dbTest('khách nhắn "Đồng ý": máy chủ tạo đơn mà không gọi mô hình, kể cả khi mô hình trả rỗng', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const sent = mockMeta(t)
+  const { chat } = await ask(shop)
+  const confirm = await say(shop, 'Ok đồng ý', { psid: chat.psid })
+  let modelCalls = 0
+  let refunded = 0
+  const result = await answerCustomer({ shopId: shop.id, ...confirm,
+    reservation: { commit: () => assert.fail('no model turn to charge'), refund: () => { refunded += 1 } },
+    runAi: async () => { modelCalls += 1; return { text: '', toolCalls: [], stopReason: 'answer' } } })
+  assert.deepEqual([result.reason, modelCalls, refunded], ['order_created', 0, 1])
+  assert.equal((await rows('orders', shop)).length, 1)
+  assert.equal(sent.length, 3)
+})
+
+dbTest('"Đồng ý" khi chờ duyệt thành yêu cầu chờ; không có báo giá hoặc báo giá chưa gửi thì để mô hình trả lời', async (t) => {
+  const manual = await makeShop(t, { messenger_auto_send: true, messenger_auto_send_payment: true })
+  mockMeta(t)
+  const { chat } = await ask(manual)
+  const confirm = await say(manual, 'Đồng ý', { psid: chat.psid })
+  assert.equal((await turn(manual, confirm)).reason, 'order_pending')
+  assert.equal((await listOrderRequests(manual.id, chat.conversationId))[0].status, 'PENDING')
+
+  const idle = await makeShop(t, { messenger_auto_order: true })
+  const nothing = await say(idle, 'Đồng ý')
+  const answered = await turn(idle, nothing)
+  assert.equal(answered.draft.content, MODEL_TEXT)
+  assert.equal(await isPaused(nothing), false)
+
+  const moved = await makeShop(t, { messenger_auto_order: true })
+  const quoted = await ask(moved)
+  await messages.create(moved.id, { conversationId: quoted.chat.conversationId, mid: randomUUID(), role: 'assistant', content: 'Bạn muốn xem thêm áo khoác không?' })
+  const other = await say(moved, 'Đồng ý', { psid: quoted.chat.psid })
+  assert.equal((await turn(moved, other)).draft.content, MODEL_TEXT)
+  assert.equal((await rows('orders', moved)).length, 0)
+
+  const drafts = await makeShop(t)
+  const unsent = await ask(drafts)
+  const early = await say(drafts, 'Đồng ý', { psid: unsent.chat.psid })
+  assert.equal((await turn(drafts, early)).draft.content, MODEL_TEXT)
+  assert.equal((await rows('orders', drafts)).length, 0)
 })

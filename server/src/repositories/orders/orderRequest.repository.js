@@ -129,3 +129,13 @@ export async function pendingSummary(shopId, db) {
   )
   return rows[0] ?? null
 }
+
+/** The quote text of the conversation's open quote or request, or null. */
+export async function openQuoteMessage(shopId, conversationId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT quote_message FROM order_requests WHERE shop_id = $1 AND conversation_id = $2 AND status IN ('QUOTED', 'PENDING')`,
+    [shopId, conversationId], db,
+  )
+  return rows[0]?.quote_message ?? null
+}

@@ -4,8 +4,9 @@ import * as shopRepo from '../../repositories/shop/shop.repository.js'
 import { runToolLoop, loadPrompt, wrapUntrusted, isAiUnavailable } from '../ai/index.js'
 import { sendAutomaticBotDraft, sendOrderFlowDraft, sendOrderMessages, sendingPage } from './send.service.js'
 import { env } from '../../config/env.js'
-import { orderMessageKeys } from '../orders/order-request.service.js'
-import { orderTools } from './tools/order.tools.js'
+import { openQuoteMessage, orderMessageKeys } from '../orders/order-request.service.js'
+import { createOrderTool, orderTools } from './tools/order.tools.js'
+import { isOrderAgreement } from './order-agreement.js'
 import { botDedupeKey, MAX_MESSENGER_TEXT_LENGTH, stageBotDraft } from './draft.service.js'
 import { botTools } from './tools/bot.tools.js'
 import { logger } from '../../lib/logger.js'
@@ -35,6 +36,26 @@ export function buildBotMessages({ shopName, history, ordering = false }) {
 
 export const FALLBACK_REPLY = 'Shop đang bận một chút, bạn chờ shop kiểm tra rồi trả lời ngay nhé.'
 const HANDOVER_DRAFT = 'Shop đã nhận được tin nhắn của bạn. Chủ shop sẽ kiểm tra và phản hồi.'
+
+/**
+ * Confirm the open quote when it is the last thing the customer received and their latest message
+ * plainly agrees to it. All the checks of create_order still apply. False leaves the turn to the
+ * model: no open quote, another message came after it, or the quote must be redone.
+ */
+async function confirmedWithoutModel({ shopId, conversationId, inboundMid, history, turn }) {
+  const latest = history.findLast((row) => row.role === 'user')
+  if (!isOrderAgreement(latest?.content)) return false
+  // "Đồng ý" may answer a later question from the shop; only an answer to the quote counts here.
+  const quote = await openQuoteMessage(shopId, conversationId)
+  if (!quote || history.findLast((row) => row.role === 'assistant')?.content !== quote) return false
+  try {
+    await createOrderTool.run({}, { shopId, conversationId, inboundMid, turn })
+  } catch (error) {
+    if (error.code !== 'CONFLICT') throw error
+    return false
+  }
+  return Boolean(turn.order)
+}
 
 /** Prepare a single owner-reviewable draft. Only sent messages appear in the bot history. */
 export async function answerCustomer({
@@ -69,14 +90,20 @@ export async function answerCustomer({
   let model
   let handover = false
   try {
-    const result = await runAi({
-      role: 'bot', messages, tools: ordering ? [...botTools, ...orderTools] : botTools,
-      ctx: { shopId, psid, conversationId, inboundMid, turn },
-    })
-    content = String(result.text ?? '').replaceAll('\0', '').trim()
-    handover = Boolean(result.toolCalls?.some((call) => call.name === 'handover_to_human' && call.ok))
-    if (typeof result.text === 'string' && content === result.text.trim()) model = result
-    reservation?.commit()
+    if (ordering && await confirmedWithoutModel({ shopId, conversationId, inboundMid, history, turn })) {
+      // No model call was made, so the turn does not use the daily allowance.
+      reservation?.refund()
+      content = ''
+    } else {
+      const result = await runAi({
+        role: 'bot', messages, tools: ordering ? [...botTools, ...orderTools] : botTools,
+        ctx: { shopId, psid, conversationId, inboundMid, turn },
+      })
+      content = String(result.text ?? '').replaceAll('\0', '').trim()
+      handover = Boolean(result.toolCalls?.some((call) => call.name === 'handover_to_human' && call.ok))
+      if (typeof result.text === 'string' && content === result.text.trim()) model = result
+      reservation?.commit()
+    }
   } catch (error) {
     reservation?.refund()
     if (isAiUnavailable(error)) {
