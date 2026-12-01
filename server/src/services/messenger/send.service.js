@@ -151,9 +151,15 @@ export async function sendAutomaticBotDraft(shopId, { draft, inboundMid, model }
       if (!await checkAutomaticReply({
         shopId, customerId: conversation.customer_id, incoming: latest.content, content: row.content,
         model, allowMoney: shop.messenger_auto_send_payment,
-      }, db)) return null
+      }, db)) {
+        logger.info({ shopId, draftId: row.id }, 'automatic Messenger reply failed the content check')
+        return null
+      }
       const counts = await outbox.countDailyAutoAttempts(shopId, row.conversation_id, db)
-      if (counts.shop_count >= AUTO_REPLY_LIMITS.shop || counts.conversation_count >= AUTO_REPLY_LIMITS.conversation) return null
+      if (counts.shop_count >= AUTO_REPLY_LIMITS.shop || counts.conversation_count >= AUTO_REPLY_LIMITS.conversation) {
+        logger.info({ shopId, draftId: row.id }, 'automatic Messenger reply reached the daily limit')
+        return null
+      }
       const claimed = await outbox.claimAutomaticDraft(shopId, row.id, db)
       return claimed && { row: claimed, recipient: row.psid }
     })

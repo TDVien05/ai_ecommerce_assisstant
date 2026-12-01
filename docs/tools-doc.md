@@ -7,7 +7,7 @@ Tài liệu này giới thiệu ngắn gọn các công cụ mà trợ lý AI tr
 - Trợ lý chỉ làm việc với dữ liệu của chính cửa hàng đang đăng nhập.
 - Công cụ **xem** thì chạy ngay và không thay đổi gì.
 - Công cụ **thay đổi** chỉ tạo ra một thẻ đề xuất. Chủ shop bấm duyệt thì mới có thay đổi, và phần lớn thay đổi có thể hoàn tác.
-- Trợ lý không tự tính tiền, không đánh dấu đơn đã thanh toán và không tự gửi tin cho khách. Kế hoạch tự gửi chỉ dành cho bot Messenger, xem mục cuối.
+- Trợ lý không tự tính tiền, không đánh dấu đơn đã thanh toán và không tự gửi tin cho khách. Chế độ tự gửi chỉ dành cho bot Messenger, xem mục cuối.
 
 ## Nhóm xem số liệu
 
@@ -57,4 +57,4 @@ Trợ lý chuyển sang chế độ cơ bản: chỉ trả lời được các c
 
 ## Kế hoạch cho bot Messenger (chưa có)
 
-Sắp tới, bot Messenger sẽ tự gửi **tin tư vấn** đã qua kiểm tra và **tin thanh toán kèm mã QR**. Khiếu nại, hoàn tiền, yêu cầu huỷ, thiếu hàng và những tin không qua kiểm tra vẫn chờ bạn xử lý. Tin bạn nhờ trợ lý trong khung chat soạn vẫn cần bạn duyệt. Chi tiết ở [tools.md](tools.md).
+Khi bạn bật **Tự gửi**, bot Messenger tự gửi **tin tư vấn** đã qua kiểm tra. **Tin thanh toán kèm mã QR** sẽ có sau. Khiếu nại, hoàn tiền, yêu cầu huỷ, thiếu hàng và những tin không qua kiểm tra vẫn chờ bạn xử lý. Tin bạn nhờ trợ lý trong khung chat soạn vẫn cần bạn duyệt. Chi tiết ở [tools.md](tools.md).

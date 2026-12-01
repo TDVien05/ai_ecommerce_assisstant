@@ -365,7 +365,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                           <div className={`flex flex-wrap items-center gap-x-1.5 px-1 text-xs text-muted-foreground ${incoming ? '' : 'justify-end'}`}>
                             <span className={incoming ? 'sr-only' : 'font-medium'}>{sender}</span>
                             <time dateTime={line.createdAt}>{time(line.createdAt)}</time>
-                            {line.status && <span className={line.status === 'FAILED' ? 'text-risk-high' : undefined}>· {line.source === 'bot_auto' && line.status === 'SENT' ? 'Đã tự gửi' : statusLabels[line.status]}</span>}
+                            {line.status && <><span aria-hidden="true">·</span><span className={line.status === 'FAILED' ? 'text-risk-high' : undefined}>{line.source === 'bot_auto' && line.status === 'SENT' ? 'Đã tự gửi' : statusLabels[line.status]}</span></>}
                           </div>
                           {line.failureMessage && <p className="m-0 px-1 text-sm text-muted-foreground">{line.failureMessage}</p>}
                           {line.status === 'UNKNOWN' && <p className="m-0 px-1 text-sm text-muted-foreground">Kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại.</p>}

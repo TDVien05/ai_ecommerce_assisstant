@@ -135,7 +135,7 @@ Proposes 1 to 20 changes for the owner to approve (`tools/change.js` and the `ch
 - Write or run SQL.
 - Send messages in bulk or without approval.
 
-This list describes the **owner's assistant** and stays true after the planned Messenger auto-send: a `customer_message` the owner asks for still needs approval. The planned auto-send applies only to the Messenger bot's advice and payment messages. It is not in the code yet; see [tools.md](tools.md), section 2.1.
+This list describes the **owner's assistant** and stays true with Messenger auto-send: a `customer_message` the owner asks for still needs approval. Auto-send applies only to the Messenger bot: checked advice is in the code, the payment message is not yet; see [tools.md](tools.md), section 2.1.
 
 ## When the AI is unavailable
 

@@ -8,6 +8,8 @@ process.env.LOG_LEVEL = 'fatal'
 process.env.JWT_SECRET = randomUUID()
 process.env.APP_ENCRYPTION_KEY = randomUUID()
 process.env.MESSENGER_AUTO_SEND_ENABLED = 'true'
+process.env.MESSENGER_AUTO_SEND_CONVERSATION_LIMIT = '3'
+process.env.MESSENGER_AUTO_SEND_SHOP_LIMIT = '30'
 process.env.AI_MOCK = 'true'
 process.env.AI_MOCK_SCRIPT = ''
 process.env.PROACTIVE_ENABLED = 'false'
@@ -115,7 +117,7 @@ test('webhook trùng chỉ gọi Meta một lần và ghi nguồn tự gửi', a
   assert.equal(saved.approved_by, null)
 })
 
-test('mặc định, khiếu nại, hoàn tiền, hủy, thiếu hàng, tiêm lệnh và câu ngoài mẫu giữ nháp', async (t) => {
+test('mặc định, khiếu nại, hoàn tiền, hủy, thiếu hàng, tiêm lệnh và nội dung không đạt kiểm tra giữ nháp', async (t) => {
   if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
   const autoShop = await makeShop(t, { messenger_auto_send: true, messenger_auto_send_payment: true })
   const defaultShop = await makeShop(t)
@@ -132,6 +134,22 @@ test('mặc định, khiếu nại, hoàn tiền, hủy, thiếu hàng, tiêm l�
     assert.equal((await outbox.findByDedupeKey(shop.id, attempt.draft.dedupe_key)).status, 'DRAFT')
   }
   assert.equal(calls.callCount(), 0)
+})
+
+test('tin tư vấn đạt kiểm tra được tự gửi', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop(t, { messenger_auto_send: true })
+  const calls = mockMeta(t)
+  for (const [incoming, content] of [
+    ['Hi', greeting],
+    ['Bạn có sản phẩm gì', 'Shop có áo thun và quần jean. Bạn đang tìm món nào?'],
+  ]) {
+    const attempt = await prepare(shop, incoming, content)
+    assert.equal((await sendAutomaticBotDraft(shop.id, attempt)).status, 'SENT')
+  }
+  const failedTool = await prepare(shop, 'Bạn có sản phẩm gì', 'Shop có áo thun.')
+  assert.equal(await sendAutomaticBotDraft(shop.id, { ...failedTool, model: model([{ ok: false, name: 'search_products' }]) }), null)
+  assert.equal(calls.callCount(), 2)
 })
 
 test('AI lỗi và bàn giao giữ nháp, hội thoại tạm dừng hoặc tin cũ chặn tự gửi', async (t) => {

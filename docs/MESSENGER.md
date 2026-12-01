@@ -13,6 +13,7 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 | Máy chủ | `GRAPH_API_VERSION` | Phiên bản Graph API được ứng dụng Meta hỗ trợ |
 | Máy chủ | `AI_DAILY_RUN_LIMIT`, `PROACTIVE_ENABLED` | Giới hạn lượt soạn của bot và bật nhắc nháp trong chat trung tâm |
 | Máy chủ | `MESSENGER_AUTO_SEND_ENABLED` | Mặc định `false`. Khi bản chạy có giá trị `false`, mọi tin bot chờ duyệt dù cửa hàng đã bật tự gửi |
+| Máy chủ | `MESSENGER_AUTO_SEND_CONVERSATION_LIMIT`, `MESSENGER_AUTO_SEND_SHOP_LIMIT` | Số tin tự gửi tối đa mỗi ngày cho một hội thoại (mặc định 3) và một cửa hàng (mặc định 30). Số nguyên từ 0; để trống dùng mặc định, 0 thì không tự gửi. Đổi giá trị cần khởi động lại máy chủ |
 | Frontend | `VITE_MOCK_API` không gồm `conversations` | Hộp thư Messenger mặc định dùng API thật |
 | Cài đặt cửa hàng | Page ID và Page access token | Kết nối của cửa hàng đã đăng ký |
 
@@ -26,9 +27,11 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 
 - **Duyệt trước khi gửi** là mặc định tại **Cài đặt cửa hàng → Cấu hình Facebook**. **Tự gửi** cần xác nhận mật khẩu và có nhật ký người đổi, thời gian, giá trị trước và sau. Chủ cửa hàng có thể tắt mà không nhập lại mật khẩu. Cửa hàng dùng thử giữ chế độ duyệt.
 - **Tự gửi cả tin thanh toán** mặc định tắt và chỉ bật được sau khi lưu chế độ **Tự gửi**. Bật công tắc cần xác nhận lại mật khẩu. Khi tắt chế độ tự gửi, công tắc thanh toán cũng tắt.
-- Máy chủ chỉ tự gửi câu chào theo mẫu, xác nhận còn hàng theo tồn kho hiện tại, và khi bật công tắc tiền có thể gửi giá hoặc tổng tiền của đơn đang chờ thanh toán thuộc đúng khách. Máy chủ đối chiếu nội dung với dữ liệu mới nhất. Yêu cầu chuyển khoản, QR, số tài khoản và nội dung có liên kết vẫn cần chủ cửa hàng xem xét.
+- Máy chủ tự gửi tin tư vấn do AI viết khi tin qua bước kiểm tra. Tin giữ làm nháp nếu dài quá 500 ký tự, có liên kết hoặc dãy từ 6 chữ số, nói về thanh toán hay tạo đơn, hứa hẹn (giảm giá, tặng, bảo hành, đổi trả, thời gian giao) hoặc nói về tồn kho ngoài mẫu. Giá và tổng tiền cần bật công tắc tiền và phải chép đúng số công cụ trả về trong lượt đó.
+- Câu hỏi còn hàng hoặc giá của đúng một sản phẩm, và tổng tiền theo mã đơn, chỉ được tự gửi khi câu trả lời đúng mẫu và khớp dữ liệu mới nhất. Yêu cầu chuyển khoản, QR và số tài khoản vẫn cần chủ cửa hàng xem xét.
+- Bước kiểm tra dựa trên mẫu chữ nên không bắt được mọi câu sai, ví dụ giá có trong kết quả công cụ nhưng gán nhầm sản phẩm. Khách có thể nhận câu sai trước khi chủ cửa hàng xem.
 - Khiếu nại, hoàn tiền, hủy đơn, thiếu hàng, tin có dấu hiệu tiêm lệnh, lỗi AI và nội dung chưa kiểm chứng luôn chờ duyệt. Hội thoại đã tạm dừng chỉ lưu tin khách. Nếu chính lượt bot vừa bàn giao cho người thật, lượt đó vẫn có thể để lại một nháp chờ chủ cửa hàng duyệt.
-- Giới hạn tự gửi mỗi ngày theo giờ Việt Nam là 3 lần mỗi hội thoại và 30 lần mỗi cửa hàng. Hệ thống tính các lần đã bắt đầu gửi, kể cả kết quả lỗi hoặc chưa rõ, để tránh vượt hạn mức khi có nhiều yêu cầu đồng thời.
+- Giới hạn tự gửi mỗi ngày theo giờ Việt Nam mặc định là 3 lần mỗi hội thoại và 30 lần mỗi cửa hàng, đổi bằng `MESSENGER_AUTO_SEND_CONVERSATION_LIMIT` và `MESSENGER_AUTO_SEND_SHOP_LIMIT`. Hệ thống tính các lần đã bắt đầu gửi, kể cả kết quả lỗi hoặc chưa rõ, để tránh vượt hạn mức khi có nhiều yêu cầu đồng thời.
 
 ## Nhận, duyệt và gửi
 
@@ -47,11 +50,9 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 | `UNKNOWN` | Kết quả chưa xác nhận, ví dụ mất kết nối hoặc thiếu mã tin |
 | `REJECTED`, `EXPIRED` | Đã từ chối, bị thay bởi bản mới hoặc quá cửa sổ trả lời |
 
-### Kế hoạch tự gửi (chưa có trong mã)
+### Phần tự gửi chưa có trong mã
 
-Quyết định ngày 30/11/2026: **tin tư vấn cho khách** và **tin thanh toán kèm mã QR** sẽ được gửi mà không chờ chủ cửa hàng duyệt. Tin tư vấn phải qua bước kiểm tra của máy chủ; không đạt hoặc không kiểm được thì vẫn là bản nháp. Khiếu nại, hoàn tiền, yêu cầu huỷ, thiếu hàng và câu trả lời dự phòng vẫn do chủ cửa hàng xử lý. Phạm vi, bước kiểm tra, điều kiện gửi và công tắc tắt nằm ở mục 2.1 của [tools.md](tools.md).
-
-Cho đến khi tính năng này được triển khai, mọi mô tả "duyệt rồi mới gửi" trong tài liệu này vẫn đúng.
+**Tin thanh toán kèm mã QR** do máy chủ dựng chưa được triển khai. Phạm vi và điều kiện nằm ở mục 2.1 của [tools.md](tools.md).
 
 ## Tên và ảnh đại diện khách hàng
 
