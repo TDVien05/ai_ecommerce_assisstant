@@ -10,7 +10,7 @@ import { logger } from '../../lib/logger.js'
 import { requestProactiveScan } from '../assistant/proactive.service.js'
 import { env } from '../../config/env.js'
 import { canSetReplyMode } from './reply-mode.service.js'
-import { AUTO_REPLY_LIMITS, checkAutomaticReply } from './auto-reply-policy.js'
+import { AUTO_REPLY_LIMITS, automaticReplyHoldReason } from './auto-reply-policy.js'
 import { publishMessengerChange } from './inbox-events.js'
 
 export async function sendingPage(shopId, db) {
@@ -148,11 +148,13 @@ export async function sendAutomaticBotDraft(shopId, { draft, inboundMid, model }
       if (row.status !== 'DRAFT' || row.source !== 'bot') return null
       const latest = await messages.latestMessengerInbound(shopId, row.conversation_id, row.page_id, db)
       if (!latest?.within_window || latest.mid !== inboundMid) return null
-      if (!await checkAutomaticReply({
+      const held = await automaticReplyHoldReason({
         shopId, customerId: conversation.customer_id, incoming: latest.content, content: row.content,
         model, allowMoney: shop.messenger_auto_send_payment,
-      }, db)) {
-        logger.info({ shopId, draftId: row.id }, 'automatic Messenger reply failed the content check')
+      }, db)
+      if (held) {
+        // The reason is a fixed label: it carries no message text and no customer data.
+        logger.info({ shopId, draftId: row.id, reason: held }, 'automatic Messenger reply failed the content check')
         return null
       }
       const counts = await outbox.countDailyAutoAttempts(shopId, row.conversation_id, db)
