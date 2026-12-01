@@ -200,7 +200,7 @@ export async function deleteById(shopId, db) {
   await query('DELETE FROM shops WHERE id = $1', [shopId], db)
 }
 
-const settingsColumns = 'id, name, bank_code, bank_account_number, bank_account_name'
+const settingsColumns = 'id, name, bank_code, bank_account_number, bank_account_name, dispatch_province'
 
 export async function findShop(id, { client, lock = false } = {}) {
   const { rows } = await query(`SELECT ${settingsColumns} FROM shops WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id], client)
@@ -209,8 +209,9 @@ export async function findShop(id, { client, lock = false } = {}) {
 
 export async function saveShop(id, settings, client) {
   const { rows } = await query(
-    `UPDATE shops SET name = $2, bank_code = $3, bank_account_number = $4, bank_account_name = $5 WHERE id = $1 RETURNING ${settingsColumns}`,
-    [id, settings.name, settings.bankCode, settings.bankAccountNumber, settings.bankAccountName], client,
+    `UPDATE shops SET name = $2, bank_code = $3, bank_account_number = $4, bank_account_name = $5,
+        dispatch_province = $6 WHERE id = $1 RETURNING ${settingsColumns}`,
+    [id, settings.name, settings.bankCode, settings.bankAccountNumber, settings.bankAccountName, settings.dispatchProvince], client,
   )
   return rows[0] ?? null
 }

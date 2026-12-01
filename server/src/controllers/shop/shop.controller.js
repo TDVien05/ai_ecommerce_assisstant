@@ -47,6 +47,10 @@ export const getShop = async (req, res) => {
   res.json({ shop: await shopService.getShopSettings(req.auth.shopId) })
 }
 
+export const listProvinces = (req, res) => {
+  res.json({ provinces: shopService.listProvinces() })
+}
+
 export const updateShop = async (req, res) => {
   res.json({ shop: await shopService.updateOwnSettings(req.auth, req.body) })
 }

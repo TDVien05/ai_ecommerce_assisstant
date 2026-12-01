@@ -9,6 +9,7 @@ import type { ShopApi } from './types'
  */
 export const httpShop: ShopApi = {
   get: () => api.get('/shop'),
+  provinces: () => api.get('/shop/provinces'),
   update: (body) => api.put('/shop', body),
   verifyPassword: async (password) => { await api.post('/shop/verify-password', { password }) },
 }
