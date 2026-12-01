@@ -23,7 +23,8 @@ export const quoteOrderTool = {
   name: 'quote_order',
   description:
     'Báo giá khi khách muốn mua. Truyền mã sản phẩm lấy từ công cụ tìm sản phẩm, số lượng, size, màu và ' +
-    'thông tin nhận hàng khách đã cho. Thiếu gì cứ bỏ trống, máy chủ sẽ hỏi khách. Chỉ điền tỉnh khi khách đã nói rõ. ' +
+    'thông tin nhận hàng khách đã cho. Máy chủ nhớ phần đã truyền ở lượt trước, nên chỉ cần truyền phần mới hoặc thay đổi; ' +
+    'để `items` rỗng thì giữ giỏ đang soạn. Thiếu gì cứ bỏ trống, máy chủ sẽ hỏi khách. Chỉ điền tỉnh khi khách đã nói rõ. ' +
     'Máy chủ tính tiền và gửi bản báo giá cho khách.',
   schema: z.object({
     items: z.array(z.object({

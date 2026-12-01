@@ -52,6 +52,7 @@ function metaFailure(error, fallback) {
 }
 
 export function deliveryFailureMessage(reason) {
+  if (reason === 'MODEL_ORDER_TEXT') return 'AI đã tự viết báo giá nên tin đó bị bỏ. Hội thoại được chuyển cho bạn; kiểm tra yêu cầu đặt hàng của khách.'
   if (reason === 'WINDOW_CLOSED') return 'Đã quá 24 giờ kể từ tin cuối của khách.'
   if (reason === 'TOKEN_UNAVAILABLE') return 'Mã truy cập của Trang không dùng được. Hãy nhập lại trong Cấu hình Facebook.'
   const match = /^META_(\d+)(?:\/(\d+))?$/.exec(reason ?? '')

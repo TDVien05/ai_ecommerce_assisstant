@@ -10,7 +10,7 @@ export function botDedupeKey(shopId, inboundMid) {
   return `bot:${shopId}:${inboundMid}`
 }
 
-export async function stageBotDraft({ shopId, conversationId, pageId, inboundMid, content, handover = false }) {
+export async function stageBotDraft({ shopId, conversationId, pageId, inboundMid, content, handover = false, holdReason = null }) {
   const dedupeKey = botDedupeKey(shopId, inboundMid)
   const result = await withTransaction(async (db) => {
     const conversation = await conversations.lockById(shopId, conversationId, db)
@@ -22,7 +22,7 @@ export async function stageBotDraft({ shopId, conversationId, pageId, inboundMid
     // A slower AI completion must never replace a draft for a more recent customer message.
     if (!inboundMid || latest?.mid !== inboundMid) return { drafted: false, reason: 'stale_inbound' }
     await outbox.supersedeDraft(shopId, conversationId, db)
-    const draft = await outbox.createBotDraft(shopId, { conversationId, pageId, content, dedupeKey }, db)
+    const draft = await outbox.createBotDraft(shopId, { conversationId, pageId, content, dedupeKey, holdReason }, db)
     return { drafted: true, draft }
   })
   if (result.drafted) publishMessengerChange(shopId, conversationId, 'draft')

@@ -229,10 +229,10 @@ dbTest('hỏi lại khi thiếu size, thiếu tỉnh, tỉnh cũ, tỉnh khách 
   const sent = mockMeta(t)
   for (const [text, patch, expected] of [
     ['Lấy 1 áo, giao Hà Nội', { items: [{ productId: shop.productId, quantity: 1 }] }, 'size: M, L'],
-    ['Giao Hà Nội', { province: undefined }, 'tỉnh, thành phố hiện tại'],
-    ['Giao về Bình Dương', { province: 'Bình Dương' }, 'tỉnh, thành phố hiện tại'],
-    ['Giao 12 Lê Lợi nhé', { address: '12 Lê Lợi', province: 'Đà Nẵng' }, 'tỉnh, thành phố hiện tại'],
-    ['Giao 12 Lê Lợi nha', { address: '12 Lê Lợi, Đà Nẵng', province: 'Đà Nẵng' }, 'tỉnh, thành phố hiện tại'],
+    ['Giao Hà Nội', { province: undefined }, 'tỉnh, thành phố nhận hàng (ví dụ:'],
+    ['Giao về Bình Dương', { address: '12 Lê Lợi, Bình Dương', province: 'Bình Dương' }, 'bạn nhận hàng ở TP. Hồ Chí Minh đúng không'],
+    ['Giao 12 Lê Lợi nhé', { address: '12 Lê Lợi', province: 'Đà Nẵng' }, 'tỉnh, thành phố nhận hàng (ví dụ:'],
+    ['Giao 12 Lê Lợi nha', { address: '12 Lê Lợi, Đà Nẵng', province: 'Đà Nẵng' }, 'tỉnh, thành phố nhận hàng (ví dụ:'],
     ['Giao Hà Nội', { phone: '123' }, 'số điện thoại'],
     ['Giao Hà Nội', { items: [{ productId: shop.productId, quantity: 6, size: 'M', color: 'trắng' }] }, 'chỉ còn 5'],
   ]) {
@@ -503,4 +503,112 @@ dbTest('xin gửi lại khi không còn đơn chờ trả tiền thì không g�
   assert.equal(sent.length, count + 1)
   assert.ok(sent.at(-1).text.includes('không còn đơn nào chờ thanh toán'))
   assert.ok(!sent.at(-1).text.includes(shop.bank_account_number))
+})
+
+const noModel = async () => assert.fail('the server answers this itself')
+const reply = async (shop, psid, text, runAi = noModel) => {
+  const chat = await say(shop, text, { psid })
+  return { chat, result: await answerCustomer({ shopId: shop.id, ...chat, runAi }) }
+}
+/** The real tool loop with a fixed list of model replies; an Error in the list is thrown. */
+const scripted = (...replies) => async (options) => runToolLoop({ ...options, chat: async () => {
+  const next = replies.shift() ?? { content: 'hết kịch bản' }
+  if (next instanceof Error) throw next
+  return { message: { role: 'assistant', content: null, ...next } }
+} })
+
+dbTest('giỏ tạm giữ thông tin qua các lượt; hỏi xác nhận tỉnh, khách nhắn "Đúng" rồi "Đồng ý" là lên đơn', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const sent = mockMeta(t)
+  const first = await say(shop, 'Lấy 2 áo size L trắng, giao Vinhome Grandpark, Quận 9, sđt 0912345678, tên Minh Anh')
+  await turn(shop, first, quoteCall(shop, { address: 'Vinhome Grandpark, Quận 9', province: undefined }))
+  assert.ok(sent.at(-1).text.includes('bạn nhận hàng ở TP. Hồ Chí Minh đúng không'))
+  assert.equal((await rows('order_requests', shop)).length, 0)
+
+  const confirmed = await reply(shop, first.psid, 'Đúng rồi')
+  assert.ok(sent.at(-1).text.startsWith('Shop gửi bạn thông tin đơn để kiểm tra:'))
+  assert.ok(sent.at(-1).text.includes('2 × 150.000 ₫') && sent.at(-1).text.includes('Vinhome Grandpark, Quận 9, TP. Hồ Chí Minh'))
+  assert.equal(confirmed.result.delivery.status, 'SENT')
+
+  assert.equal((await reply(shop, first.psid, 'Đồng ý')).result.reason, 'order_created')
+  const [order] = await rows('orders', shop)
+  assert.equal(order.shipping_zone, 'Z1')
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM order_carts WHERE shop_id = $1', [shop.id])).rows[0].n, 0)
+})
+
+dbTest('mô hình được cho trạng thái đơn, không có số điện thoại hay địa chỉ, và chỉ cần truyền phần mới', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const sent = mockMeta(t)
+  const first = await say(shop, 'Lấy 2 áo size L trắng, sđt 0912345678, địa chỉ 12 Phố Huế, tên Minh Anh')
+  await turn(shop, first, quoteCall(shop, { province: undefined }))
+  assert.ok(sent.at(-1).text.includes('tỉnh, thành phố nhận hàng'))
+
+  let system
+  const run = scripted(call('quote_order', { province: 'Hà Nội' }), { content: 'xong' })
+  await reply(shop, first.psid, 'Mình ở Hà Nội', async (options) => {
+    system = options.messages[0].content
+    return run(options)
+  })
+  for (const part of ['2 × Áo thun trắng', shop.productId, 'size: L', 'Còn thiếu: tỉnh, thành phố đã xác minh']) assert.ok(system.includes(part), part)
+  assert.ok(!system.includes('0912345678') && !system.includes('Phố Huế'), 'no phone or address in the system prompt')
+  assert.ok(sent.at(-1).text.includes('Tổng cộng: 345.000 ₫') && sent.at(-1).text.includes('0912345678'))
+})
+
+dbTest('"Đúng" trả lời câu khác thì không điền tỉnh', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  mockMeta(t)
+  const first = await say(shop, 'Lấy 2 áo size L trắng, giao Quận 9')
+  await turn(shop, first, quoteCall(shop, { address: 'Quận 9', province: undefined }))
+  await messages.create(shop.id, { conversationId: first.conversationId, mid: randomUUID(), role: 'assistant', content: 'Bạn muốn xem thêm áo khoác không?' })
+  const answer = await say(shop, 'Đúng', { psid: first.psid })
+  assert.equal((await turn(shop, answer)).draft.content, MODEL_TEXT)
+  assert.equal((await rows('order_requests', shop)).length, 0)
+})
+
+const FAKE = 'Báo giá cho đơn mới:\n- Tổng cộng: 210.000 ₫\nBạn nhắn "Đồng ý" để đặt đơn nhé!'
+
+dbTest('báo giá giả: yêu cầu gọi lại công cụ; mô hình sửa thì gửi báo giá thật', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const sent = mockMeta(t)
+  const chat = await say(shop, 'Lấy 2 áo size L trắng giao 12 Phố Huế, Hà Nội, 0912345678')
+  const result = await answerCustomer({ shopId: shop.id, ...chat, runAi: scripted({ content: FAKE }, quoteCall(shop), { content: 'xong' }) })
+  assert.equal(result.delivery.status, 'SENT')
+  assert.ok(sent.at(-1).text.startsWith('Shop gửi bạn thông tin đơn để kiểm tra:'))
+  assert.ok(!(await rows('messenger_outbox', shop)).some((row) => row.content.includes('210.000')))
+})
+
+dbTest('báo giá giả hai lần, lượt sau lỗi, hoặc sau khi chuyển chủ shop: không bản nháp nào chứa nó', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const sent = mockMeta(t)
+  const noFake = async () => assert.ok(!(await rows('messenger_outbox', shop)).some((row) => row.content.includes('210.000')))
+
+  const chat = await say(shop, 'Đặt cho mình 1 áo')
+  const result = await answerCustomer({ shopId: shop.id, ...chat, runAi: scripted({ content: FAKE }, { content: FAKE }) })
+  assert.ok(result.draft.content.includes('Chủ shop sẽ kiểm tra'))
+  assert.equal(await isPaused(chat), true)
+  const [draft] = await rows('messenger_outbox', shop)
+  assert.deepEqual([draft.status, draft.failure_reason], ['DRAFT', 'MODEL_ORDER_TEXT'])
+  await noFake()
+
+  const crashed = await say(shop, 'Đặt cho mình 1 áo')
+  const fallback = await answerCustomer({ shopId: shop.id, ...crashed, runAi: scripted({ content: FAKE }, new Error('offline')) })
+  assert.equal(fallback.draft.status, 'DRAFT')
+  await noFake()
+
+  const handed = await say(shop, 'Đặt cho mình 1 áo')
+  await answerCustomer({ shopId: shop.id, ...handed, runAi: scripted(call('handover_to_human', { reason: 'cần chủ shop' }), { content: FAKE }) })
+  await noFake()
+  assert.equal(sent.length, 0)
+})
+
+dbTest('lịch sử gửi cho mô hình không còn báo giá cũ để chép', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  mockMeta(t)
+  const { chat } = await ask(shop)
+  let history
+  await reply(shop, chat.psid, 'Cho mình hỏi thêm', async (options) => {
+    history = JSON.stringify(options.messages.slice(1))
+    return { text: 'Dạ bạn hỏi nhé.', toolCalls: [], stopReason: 'answer' }
+  })
+  assert.ok(!history.includes('Shop gửi bạn thông tin đơn') && history.includes('[Shop đã gửi báo giá.'))
 })

@@ -348,7 +348,8 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                           const { draft } = await inbox.reject(line.id)
                           if (draft.status === 'REJECTED') clearEdit(line.id)
                         })}
-                        extra={
+                        extra={<>
+                          {line.failureMessage && <p className="m-0 text-sm text-muted-foreground">{line.failureMessage}</p>}
                           <label className="flex flex-col gap-2 text-sm">
                             Nội dung nháp
                             <textarea
@@ -363,7 +364,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                               }}
                             />
                           </label>
-                        }
+                        </>}
                       />
                     ) : (
                       <div className={`flex items-start gap-2 ${incoming ? '' : 'justify-end'}`}>

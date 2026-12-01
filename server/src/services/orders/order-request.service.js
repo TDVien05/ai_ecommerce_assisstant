@@ -5,6 +5,7 @@ import { appError, notFound } from '../../errors/index.js'
 import { generatePaymentCode, paymentDeadline, vietQrUrl } from '../../lib/payment.js'
 import { MAX_SHIPPING_ITEMS, quoteShipping } from '../../lib/shipping/fee.js'
 import { findProvince, provinceMentioned } from '../../lib/shipping/provinces.js'
+import { suggestProvince } from '../../lib/shipping/placeHints.js'
 import { normalizeProductText } from '../../lib/productText.js'
 import { withTransaction } from '../../repositories/database.js'
 import * as shopRepo from '../../repositories/shop/shop.repository.js'
@@ -15,6 +16,7 @@ import * as outbox from '../../repositories/messenger/messengerOutbox.repository
 import * as orderRepo from '../../repositories/orders/order.repository.js'
 import * as requestRepo from '../../repositories/orders/orderRequest.repository.js'
 import * as productRepo from '../../repositories/products/product.repository.js'
+import * as cartRepo from '../../repositories/orders/orderCart.repository.js'
 import { addAmount, priceItems } from './pricing.service.js'
 import { missingSetup } from './order-setup.js'
 import { connectedPage } from '../messenger/connection.service.js'
@@ -109,8 +111,39 @@ async function lockContext(shopId, conversationId, db) {
   return { shop, conversation }
 }
 
-/** Bot step 1. Saves a quote and returns the server-built message for the customer. */
-export async function quoteOrder({ shopId, conversationId, inboundMid }, input) {
+/** How many of the customer's latest messages may point to a province the server asks about. */
+const HINT_MESSAGES = 3
+
+const sameText = (left, right) => normalizeProductText(left ?? '') === normalizeProductText(right ?? '')
+
+/**
+ * What the order has so far: this call's input over the saved cart over the customer's profile.
+ * The province counts only when the customer named it, saved it, or confirmed the server's question.
+ */
+function collect(input, cart, customer, said, confirmedProvince) {
+  const address = input.address ?? cart?.recipient_address ?? customer.address ?? null
+  const recipient = {
+    recipientName: input.recipientName ?? cart?.recipient_name ?? customer.name ?? null,
+    recipientPhone: phoneNumber(input.phone) ?? cart?.recipient_phone ?? phoneNumber(customer.phone),
+    recipientAddress: address,
+    province: confirmedProvince ?? null,
+  }
+  if (!recipient.province) {
+    const named = findProvince(input.province)
+    // Only the customer's own words and saved address count; the address in `input` comes from the model.
+    if (named && provinceMentioned([...said, customer.address ?? ''], named)) recipient.province = named
+    // A new address may be in another province, so the saved one only follows the saved address.
+    else if (cart?.province && (!input.address || sameText(input.address, cart.recipient_address))) recipient.province = cart.province
+  }
+  return recipient
+}
+
+/**
+ * Bot step 1. Keeps what is known in the cart, then either asks for what is missing or saves a quote
+ * and returns the server-built message for the customer.
+ * `confirmedProvince` is set only by the server, after the customer agreed to its question.
+ */
+export async function quoteOrder({ shopId, conversationId, inboundMid }, input, { confirmedProvince } = {}) {
   return withTransaction(async (db) => {
     const { shop, conversation } = await lockContext(shopId, conversationId, db)
     const blocked = conversation.ai_paused ? 'ai_paused' : await blocker(shopId, shop, db)
@@ -122,29 +155,39 @@ export async function quoteOrder({ shopId, conversationId, inboundMid }, input) 
     if (open) return { reply: texts.awaitingOrder(open.payment_code) }
 
     const customer = await customerRepo.findById(shopId, conversation.customer_id, db)
-    const recipient = {
-      recipientName: input.recipientName ?? customer.name ?? null,
-      recipientPhone: phoneNumber(input.phone ?? customer.phone),
-      recipientAddress: input.address ?? customer.address ?? null,
-      province: findProvince(input.province),
+    const cart = await cartRepo.findFresh(shopId, conversationId, db)
+    const history = await messageRepo.listByConversation(shopId, conversationId, { limit: 20 }, db)
+    const said = history.filter((row) => row.role === 'user').map((row) => row.content)
+    const items = input.items?.length ? input.items : cart?.items ?? []
+    // An unknown product id goes back to the model before anything is saved.
+    for (const item of items) {
+      const product = await productRepo.findById(shopId, item.productId, db)
+      if (!product?.is_active) throw appError('PRODUCT_NOT_FOUND', 'Không tìm thấy sản phẩm đang bán. Hãy tìm lại sản phẩm.')
     }
-    // The model must not guess the province: the customer has to have named it.
-    if (recipient.province) {
-      const history = await messageRepo.listByConversation(shopId, conversationId, { limit: 20 }, db)
-      const said = history.filter((row) => row.role === 'user').map((row) => row.content)
-      // Only the customer's own words and saved address count; the address in `input` comes from the model.
-      if (!provinceMentioned([...said, customer.address ?? ''], recipient.province)) recipient.province = null
-    }
+    const recipient = collect(input, cart, customer, said, confirmedProvince)
     const missing = [
-      !input.items.length && 'items', !recipient.recipientName && 'name', !recipient.recipientPhone && 'phone',
+      !items.length && 'items', !recipient.recipientName && 'name', !recipient.recipientPhone && 'phone',
       !recipient.recipientAddress && 'address', !recipient.province && 'province',
     ].filter(Boolean)
+    // Asked on its own, so that a plain "đúng" can only be answering this question.
+    const askedProvince = missing.length === 1 && missing[0] === 'province'
+      ? suggestProvince([...said.slice(-HINT_MESSAGES), recipient.recipientAddress]) : null
+    await cartRepo.save(shopId, conversationId, { ...recipient, items, askedProvince }, db)
+    if (askedProvince) return { reply: texts.confirmProvince(askedProvince) }
     if (missing.length) return { reply: texts.askMissing(missing) }
 
-    const built = await buildQuote(shopId, shop, { items: input.items, recipient }, db)
+    const built = await buildQuote(shopId, shop, { items, recipient }, db)
     if (!built.quote) return built
     return saveQuote(shopId, { conversation, pageId: shop.fb_page_id, inboundMid }, built.quote, db)
   })
+}
+
+/** The province the server is waiting for the customer to confirm, or null. */
+export async function askedProvinceQuestion(shopId, conversationId) {
+  const cart = await cartRepo.findFresh(shopId, conversationId)
+  return cart?.asked_province
+    ? { province: cart.asked_province, message: texts.confirmProvince(cart.asked_province) }
+    : null
 }
 
 async function saveQuote(shopId, { conversation, pageId, inboundMid }, quote, db) {
@@ -193,6 +236,7 @@ async function placeOrder(shopId, shop, request, quote, decision, db) {
   if (!await requestRepo.markOrdered(shopId, request.id, { ...decision, orderId: order.id }, db)) {
     throw appError('CONFLICT', 'Yêu cầu đặt hàng đã thay đổi.')
   }
+  await cartRepo.remove(shopId, request.conversation_id, db)
   const customer = await customerRepo.findById(shopId, request.customer_id, db)
   await customerRepo.update(shopId, customer.id, {
     name: customer.name ? undefined : quote.recipientName,
@@ -397,6 +441,7 @@ export async function rejectOrderRequest({ shopId, userId }, requestId) {
   const found = await requestRepo.findById(shopId, requestId)
   if (!found) throw notFound('Không tìm thấy yêu cầu đặt hàng.')
   const rejected = await requestRepo.markRejected(shopId, requestId, userId)
+  if (rejected) await cartRepo.remove(shopId, rejected.conversation_id)
   if (!rejected) {
     if (found.status === 'REJECTED') return { request: view(found) }
     throw appError('CONFLICT', 'Yêu cầu đặt hàng không còn chờ duyệt.')

@@ -70,6 +70,9 @@ The schema is defined by the SQL files in `server/src/db/migrations/`. Each tabl
 | risk_level | text | `LOW` / `MEDIUM` / `HIGH` — set by the hard-rule fraud check |
 | created_at | timestamptz | |
 
+### `order_carts`
+What the bot has collected for an order before it can quote it: `items` (jsonb), recipient name, phone and address, the verified `province`, and `asked_province` while the server waits for the customer to confirm a suggestion. One row per conversation; ignored after 24 hours and deleted when the order is made or the owner rejects the request.
+
 ### `order_requests`
 A quote shown to a Messenger customer, and what became of it. At most one `QUOTED` or `PENDING` row per conversation.
 
