@@ -3,8 +3,9 @@ import { FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { paymentConfigApi, type PaymentConfig } from '@/lib/payments/config'
+import { cta, eyebrow, eyebrowMuted, subTitle } from '@/lib/typography'
+import { FormField, StatusItem } from '@/components/flowy'
 
 /**
  * Cấu hình thanh toán của chính cửa hàng (mô hình nhiều shop).
@@ -100,86 +101,85 @@ export function PaymentSettings() {
   if (!config) return <p className="text-sm text-muted-foreground">Đang tải cấu hình thanh toán…</p>
 
   return (
-    <div className="flex max-w-xl flex-col gap-5">
-      <section className="flex flex-col gap-3 border border-border p-3">
-        <h2 className="m-0 text-[14px] font-semibold">Trạng thái xác thực webhook</h2>
-        <p className="m-0 text-sm">
+    <div className="flex max-w-2xl flex-col gap-6">
+      <section className="flex flex-col gap-4 border border-border p-5" aria-labelledby="webhook-status-title">
+        <header className="flex flex-col gap-1">
+          <p className={`m-0 ${eyebrow}`}>SePay</p>
+          <h2 id="webhook-status-title" className={`m-0 ${subTitle}`}>Trạng thái xác thực webhook</h2>
+        </header>
+        <ul role="status" className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
           {config.hasSecret ? (
-            <>
-              Đã cấu hình. Secret đang lưu: <span className="tabular-nums">{config.secretMask}</span>
-            </>
+            <StatusItem tone="good">
+              <span>Đã cấu hình. Secret đang lưu: <span className="tabular-nums">{config.secretMask}</span></span>
+            </StatusItem>
           ) : (
-            <span className="text-risk-mid">Chưa cấu hình. Cửa hàng chưa nhận được thanh toán tự động.</span>
+            <StatusItem tone="warn"><span>Chưa cấu hình. Cửa hàng chưa nhận được thanh toán tự động.</span></StatusItem>
           )}
-        </p>
+        </ul>
 
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
+        <div className="flex flex-col gap-2 border-t border-border pt-4">
+          <span className={eyebrowMuted}>
             Đường dẫn webhook dán vào SePay
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <code className="border border-border px-2 py-1 text-xs">{config.webhookPath}</code>
+            <code className="border border-border px-2 py-1 text-xs break-all">{config.webhookPath}</code>
             <Button variant="outline" size="sm" onClick={() => copy(config.webhookPath)}>
               Sao chép đường dẫn
             </Button>
           </div>
           <p className="m-0 text-xs text-muted-foreground">
-            Trên SePay, tạo webhook với URL đầy đủ là <code>https://&lt;tên-miền-máy-chủ&gt;{config.webhookPath}</code>{' '}
+            Trên SePay, tạo webhook với URL đầy đủ là <code className="break-all">https://&lt;tên-miền-máy-chủ&gt;{config.webhookPath}</code>{' '}
             và chọn xác thực HMAC-SHA256.
           </p>
         </div>
 
         {!config.encryptionConfigured && (
-          <p className="m-0 border border-dashed border-risk-high bg-risk-high-soft px-3 py-2 text-xs text-risk-high">
+          <p className="m-0 border border-risk-high px-3 py-2 text-sm text-risk-high">
             Máy chủ chưa có APP_ENCRYPTION_KEY nên chưa lưu được secret. Báo người quản trị máy chủ.
           </p>
         )}
       </section>
 
-      <form className="flex flex-col gap-3" onSubmit={submit}>
-        <div className="flex flex-col gap-2 text-sm">
-          <span>Secret key của webhook SePay</span>
-          <span className="flex items-center gap-2">
-            <Input
-              type="password"
-              autoComplete="off"
-              placeholder="Dán secret SePay cấp khi tạo webhook"
-              value={secret}
-              onChange={(event) => setSecret(event.target.value)}
-            />
-            <Button type="button" variant="ghost" size="icon" aria-label="Hướng dẫn lấy webhook secret trên SePay" title="Hướng dẫn lấy webhook secret trên SePay" onClick={() => setHelpOpen(true)}>
-              <FileText />
-            </Button>
-          </span>
+      <form className="flex flex-col gap-4 border border-border p-5" onSubmit={submit}>
+        <FormField
+          label="Secret key của webhook SePay"
+          secret="secret"
+          autoComplete="off"
+          placeholder="Dán secret SePay cấp khi tạo webhook"
+          value={secret}
+          onChange={setSecret}
+          hint="Secret được mã hoá trước khi lưu và không hiển thị lại. Nếu quên, tạo secret mới trên SePay rồi dán lại vào đây."
+        />
+        <div>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setHelpOpen(true)}>
+            <FileText />
+            Hướng dẫn lấy webhook secret trên SePay
+          </Button>
         </div>
-        <p className="m-0 text-xs text-muted-foreground">
-          Secret được mã hoá trước khi lưu và không hiển thị lại. Nếu quên, tạo secret mới trên SePay
-          rồi dán lại vào đây.
-        </p>
         {error && (
-          <p role="alert" className="m-0 text-sm text-risk-high">
+          <p role="alert" className="m-0 border border-risk-high p-3 text-sm text-risk-high">
             {error}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" size="lg" className={cta} disabled={busy}>
             Lưu secret
           </Button>
           {config.hasSecret && (
-            <Button type="button" variant="outline" disabled={busy} onClick={clear}>
+            <Button type="button" variant="destructive" disabled={busy} onClick={clear}>
               Xoá secret
             </Button>
           )}
         </div>
       </form>
 
-      <section className="flex flex-col gap-2 border border-border p-3">
-        <h2 className="m-0 text-[14px] font-semibold">Tài khoản nhận tiền</h2>
+      <section className="flex flex-col gap-2 border border-border p-5" aria-labelledby="receiving-account-title">
+        <h2 id="receiving-account-title" className={`m-0 ${subTitle}`}>Tài khoản nhận tiền</h2>
         <p className="m-0 text-sm">
           Số tài khoản: <span className="tabular-nums">{config.bankAccountNumber ?? 'chưa đặt'}</span>
         </p>
         <p className="m-0 text-xs text-muted-foreground">
-          Số tài khoản và mã ngân hàng dùng để tạo mã VietQR cho khách. Sửa ở phần tài khoản nhận tiền phía trên.
+          Số tài khoản và mã ngân hàng dùng để tạo mã VietQR cho khách. Sửa ở phần thông tin chuyển khoản phía trên.
         </p>
       </section>
 

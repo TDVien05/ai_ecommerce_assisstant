@@ -5,6 +5,7 @@ import { toastDone } from '@/components/flowy'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { shopApi, type ShopSettings as ShopData } from '@/lib/shop'
+import { cta } from '@/lib/typography'
 
 /** Tab "Cấu hình cửa hàng": shop name and dispatch province. Bank and Facebook live in their own tabs. */
 export function ShopSettings() {
@@ -52,7 +53,7 @@ export function ShopSettings() {
         </select>
         <span className="text-sm text-muted-foreground">Dùng để tính phí giao hàng giả lập. Đây không phải bảng giá của GHN hay đơn vị vận chuyển nào.</span>
       </label>
-      <div><Button type="submit" disabled={busy}>Lưu cài đặt</Button></div>
+      <div><Button type="submit" size="lg" className={cta} disabled={busy}>Lưu cài đặt</Button></div>
     </form>}
   </div>
 }

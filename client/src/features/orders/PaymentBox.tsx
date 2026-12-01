@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Money } from '@/components/flowy'
 import { Button } from '@/components/ui/button'
 import type { PaymentInstructions } from '@/lib/payments/config'
+import { eyebrowMuted } from '@/lib/typography'
 
 /**
  * Khung hướng dẫn chuyển khoản: mã đơn, số tiền, hạn 30 phút và ảnh VietQR.
@@ -39,7 +40,7 @@ export function PaymentBox({
     <div className="flex flex-col gap-3 border border-border p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-col gap-1">
-          <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <span className={eyebrowMuted}>
             Số tiền cần chuyển
           </span>
           <span className="text-[22px] font-semibold tabular-nums">

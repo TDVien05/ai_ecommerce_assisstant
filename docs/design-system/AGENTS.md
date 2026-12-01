@@ -11,7 +11,7 @@
 
 ## Giao diện ứng dụng (từ 29/11/2026)
 
-Theo yêu cầu và ảnh mẫu của người dùng, khung ứng dụng (`AppShell`), trang chức năng, Cài đặt và hộp thoại của chúng dùng thẻ bo góc, bóng nhẹ, nền nhuộm xanh và nút chính màu xanh. Đọc README mục "Giao diện ứng dụng" trước. Ở phạm vi đó, các quy tắc dưới đây về trắng đen, bo góc 2px và không bóng được thay bằng mục này. Từ 30/11/2026, theo yêu cầu của người dùng, trang công khai (`/`, `/login`, `/register`, `/terms`) cũng dùng kiểu thẻ này. Tin nhắn và khối AI trong chat, kể cả trong khung chat minh họa, giữ quy tắc cũ; ô chat theo kiểu mới. Chỉ màn chat có ô chat. Ngoại lệ từ 01/12/2026, theo yêu cầu của người dùng: lịch sử hội thoại ở trang Bot Messenger trình bày kiểu Messenger (xem README mục "Giao diện ứng dụng"). Đổi kiểu không được thêm hay bớt tính năng của trang. Gradient và mascot vẫn bị cấm.
+Theo yêu cầu và ảnh mẫu của người dùng, khung ứng dụng (`AppShell`), trang chức năng, Cài đặt và hộp thoại của chúng dùng thẻ bo góc, bóng nhẹ, nền nhuộm xanh và nút chính màu xanh. Đọc README mục "Giao diện ứng dụng" trước. Ở phạm vi đó, các quy tắc dưới đây về trắng đen, bo góc 2px và không bóng được thay bằng mục này. Từ 30/11/2026, theo yêu cầu của người dùng, trang công khai (`/`, `/login`, `/register`, `/terms`) cũng dùng kiểu thẻ này; từ 02/12/2026 chúng chuyển sang kiểu tối giản của trang giới thiệu (xem README mục "Trang công khai"). Kiểu chữ và cỡ nút của trang giới thiệu dùng chung với trang chức năng qua `client/src/lib/typography.ts`; thẻ, bóng và tin nhắn trong chat giữ nguyên. Tin nhắn và khối AI trong chat, kể cả trong khung chat minh họa, giữ quy tắc cũ; ô chat theo kiểu mới. Chỉ màn chat có ô chat. Ngoại lệ từ 01/12/2026, theo yêu cầu của người dùng: lịch sử hội thoại ở trang Bot Messenger trình bày kiểu Messenger (xem README mục "Giao diện ứng dụng"). Đổi kiểu không được thêm hay bớt tính năng của trang. Gradient và mascot vẫn bị cấm.
 
 ## Bắt buộc
 
@@ -26,7 +26,7 @@ Theo yêu cầu và ảnh mẫu của người dùng, khung ứng dụng (`AppSh
 - Mức rủi ro luôn có chữ (`RiskBadge`), không chỉ là màu hay chấm.
 - Icon lucide-react 16px, nét 1.75. Không emoji trang trí, không mascot.
 - Văn bản giao diện tiếng Việt, AI xưng "mình", gọi người dùng "bạn", câu ngắn, không dấu chấm than, không "Thành công!". Nút là động từ cụ thể, không "OK" hay "Xác nhận" trơn.
-- Hỗ trợ `prefers-reduced-motion` (đã có sẵn trong theme và component); đừng thêm animation mới ngoài trạng thái "AI đang làm". Ngoại lệ duy nhất cho trang công khai: `useSmoothScroll`, `RevealText` và `RevealBlock` (xem [README.md](./README.md), mục "Trạng thái và chuyển động").
+- Hỗ trợ `prefers-reduced-motion` (đã có sẵn trong theme và component); đừng thêm animation mới ngoài trạng thái "AI đang làm". Ngoại lệ duy nhất cho trang công khai: `useSmoothScroll`, `RevealText`, `RevealBlock` và cảnh 3D theo cuộn của trang giới thiệu (xem [README.md](./README.md), mục "Trạng thái và chuyển động").
 - Focus bàn phím phải thấy rõ; không bỏ outline.
 
 ## Cấm

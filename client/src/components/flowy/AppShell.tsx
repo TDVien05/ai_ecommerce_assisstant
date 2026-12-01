@@ -3,7 +3,6 @@ import { MessageSquare, Settings } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FlowyMark } from './FlowyMark'
 import { SkipLink } from './SkipLink'
-import { ThreadList, type ThreadItem } from './ThreadList'
 import { ChatHistoryList, type ChatHistoryItem } from './ChatHistoryList'
 
 export type FeatureNavItem = { id: string; label: string; icon: LucideIcon }
@@ -12,7 +11,6 @@ type AppShellProps = {
   shopName: string
   /** Số việc đang chờ người dùng ở Chat trung tâm. */
   hubPending?: number
-  threads: ThreadItem[]
   /** Các phiên chat trung tâm, mới nhất trước. */
   sessions?: ChatHistoryItem[]
   onDeleteSession?: (id: string) => Promise<void>
@@ -29,11 +27,11 @@ type AppShellProps = {
 }
 
 /**
- * Khung ứng dụng: đầu trang, sidebar (Chat trung tâm, Lịch sử chat, Luồng việc, Chức năng, Cài đặt) và vùng chính.
+ * Khung ứng dụng: đầu trang, sidebar (Chat trung tâm, Lịch sử chat, Chức năng, Cài đặt) và vùng chính.
  * Mở app luôn vào một phiên mới của Chat trung tâm (activeId="hub").
  */
 export function AppShell(props: AppShellProps) {
-  const { shopName, hubPending = 0, threads, sessions = [], features, activeId, onNavigate } = props
+  const { shopName, hubPending = 0, sessions = [], features, activeId, onNavigate } = props
   const settingsActive = activeId === 'settings'
   return (
     <div className={cn('grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-app-surface text-foreground', props.className)}>
@@ -75,13 +73,6 @@ export function AppShell(props: AppShellProps) {
                 <p className="px-2 text-sm text-muted-foreground">Chưa có phiên chat nào.</p>
               )}
             </SidebarGroup>
-            <SidebarGroup label="Luồng việc">
-              {threads.length > 0 ? (
-                <ThreadList threads={threads} activeId={activeId} onSelect={onNavigate} />
-              ) : (
-                <p className="px-2 text-sm text-muted-foreground">Chưa có luồng việc.</p>
-              )}
-            </SidebarGroup>
             <SidebarGroup label="Chức năng" className="mt-auto hidden pt-4 md:flex">
               {features.map((f) => (
                 <NavButton key={f.id} icon={f.icon} active={activeId === f.id} onClick={() => onNavigate(f.id)}>
@@ -101,7 +92,6 @@ export function AppShell(props: AppShellProps) {
           <MobileButton active={activeId === 'hub'} onClick={() => onNavigate('hub')}>Chat trung tâm</MobileButton>
           {features.map((f) => <MobileButton key={f.id} active={activeId === f.id} onClick={() => onNavigate(f.id)}>{f.label}</MobileButton>)}
           <MobileButton active={settingsActive} onClick={() => onNavigate('settings')}>Cài đặt cửa hàng</MobileButton>
-          {threads.map((thread) => <MobileButton key={thread.id} active={activeId === thread.id} onClick={() => onNavigate(thread.id)}>{thread.title}</MobileButton>)}
           {sessions.slice(0, 8).map((session) => <MobileButton key={session.id} active={activeId === session.id} onClick={() => onNavigate(session.id)}>{session.title}</MobileButton>)}
         </nav>
 
@@ -122,7 +112,7 @@ export function PageTitle({ icon: Icon, title, subtitle }: { icon: LucideIcon; t
         <Icon className="size-5" strokeWidth={1.75} />
       </span>
       <div className="min-w-0 leading-tight">
-        <b className="block truncate font-semibold">{title}</b>
+        <b className="block truncate text-lg font-light tracking-tight">{title}</b>
         {subtitle && <span className="block truncate text-xs text-muted-foreground max-[639px]:hidden">{subtitle}</span>}
       </div>
     </div>
@@ -132,7 +122,7 @@ export function PageTitle({ icon: Icon, title, subtitle }: { icon: LucideIcon; t
 function SidebarGroup({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
     <div className={cn('flex flex-col gap-1 px-3 py-1', className)}>
-      <h4 className="mx-2 mt-1 mb-1 text-xs leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+      <h4 className="mx-2 mt-1 mb-1 text-xs leading-4 font-semibold tracking-[0.14em] text-muted-foreground uppercase">
         {label}
       </h4>
       {children}

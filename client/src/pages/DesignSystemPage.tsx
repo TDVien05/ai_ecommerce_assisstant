@@ -47,7 +47,6 @@ export default function DesignSystemPage() {
     <AppShell
       shopName="Lan Closet"
       hubPending={2}
-      threads={THREADS}
       sessions={SESSIONS}
       onDeleteSession={async () => {}}
       features={FEATURES}
@@ -76,7 +75,7 @@ export default function DesignSystemPage() {
       {active === 't-ledger' && <LedgerThread />}
       {active === 't-1042' && <FraudThread />}
       {(active === 't-week' || active === 't-remind') && <SimpleThread title={thread!.title} />}
-      {feature && <FeaturePlaceholder label={feature.label} onAsk={() => setActive('hub')} />}
+      {feature && <FeaturePlaceholder label={feature.label} />}
     </AppShell>
   )
 }
@@ -248,7 +247,7 @@ function SimpleThread({ title }: { title: string }) {
   )
 }
 
-function FeaturePlaceholder({ label, onAsk }: { label: string; onAsk: () => void }) {
+function FeaturePlaceholder({ label }: { label: string }) {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-5 py-8">
       <h1 className="m-0 text-[22px] leading-7 font-semibold tracking-tight">{label}</h1>
@@ -263,11 +262,6 @@ function FeaturePlaceholder({ label, onAsk }: { label: string; onAsk: () => void
         <RevealBlock className="grid gap-3 sm:grid-cols-3">
           {['Một', 'Hai', 'Ba'].map((label) => <div key={label} className="border p-3">{label}</div>)}
         </RevealBlock>
-      </div>
-      <div>
-        <Button variant="outline" onClick={onAsk}>
-          Hỏi AI về trang này
-        </Button>
       </div>
     </div>
   )

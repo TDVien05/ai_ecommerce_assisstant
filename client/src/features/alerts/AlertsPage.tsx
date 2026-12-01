@@ -7,6 +7,7 @@ import { OrderDialog } from '@/features/orders/OrderDialog'
 import { alertsApi, type Alert } from '@/lib/alerts'
 import { paymentsApi, type Payment } from '@/lib/payments'
 import { isReal } from '@/lib/realApi'
+import { subTitle } from '@/lib/typography'
 
 export function AlertsPage() {
   const [alerts, setAlerts] = useState<Alert[] | null>(null)
@@ -34,7 +35,7 @@ export function AlertsPage() {
       <TabsContent value="open" className="flex flex-col gap-4">
         {open.length === 0 && <p className="text-muted-foreground">Không có cảnh báo đang mở.</p>}
         {open.map((alert) => <div key={alert.id} className="flex flex-col gap-2"><RiskAlert title={alert.title} level={alert.level} reasons={alert.reasons} safeActionLabel={isReal('alerts') ? 'Tạm giữ cảnh báo' : 'Giữ đơn, chưa giao'} onSafeAction={() => action(alert.id, 'hold')} onView={alert.orderId && (!isReal('alerts') || isReal('orders')) ? () => setSelected(alert.orderId) : undefined} detectedNote={`Phát hiện ${new Date(alert.detectedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}${isReal('alerts') ? '' : ' · dữ liệu mẫu'}`} /><div><Button variant="ghost" onClick={() => action(alert.id, 'dismiss')}>Bỏ qua cảnh báo</Button></div></div>)}
-        {!isReal('alerts') && <div className="border border-border p-4"><h2 className="font-semibold">Giao dịch cần xử lý</h2><p className="mt-2 text-muted-foreground">{payments.length} giao dịch chưa có đơn hoặc thiếu tiền.</p><Button className="mt-3" variant="outline" onClick={() => navigate('/pages/ledger')}>Xem giao dịch</Button></div>}
+        {!isReal('alerts') && <div className="border border-border p-4"><h2 className={subTitle}>Giao dịch cần xử lý</h2><p className="mt-2 text-muted-foreground">{payments.length} giao dịch chưa có đơn hoặc thiếu tiền.</p><Button className="mt-3" variant="outline" onClick={() => navigate('/pages/ledger')}>Xem giao dịch</Button></div>}
       </TabsContent>
       <TabsContent value="resolved" className="flex flex-col gap-3">{resolved.length === 0 ? <p className="text-muted-foreground">Chưa có cảnh báo đã xử lý.</p> : resolved.map((alert) => <div key={alert.id} className="flex flex-wrap items-center gap-3 border border-border p-4"><span className="font-semibold">{alert.title}</span><RiskBadge level={alert.level} /><span className="text-muted-foreground">{alert.status === 'HELD' ? (isReal('alerts') ? 'Đã tạm giữ cảnh báo' : 'Đã giữ đơn') : 'Đã bỏ qua'}</span></div>)}</TabsContent>
     </Tabs>}

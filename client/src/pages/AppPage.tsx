@@ -58,7 +58,6 @@ function DemoApp() {
     <AppShell
       shopName={session?.shop.name ?? state.shopName}
       hubPending={state.threads.filter((t) => t.status === 'alert' || t.status === 'waiting').length}
-      threads={state.threads}
       sessions={state.sessions}
       onDeleteSession={deleteSession}
       features={FEATURES}
@@ -74,11 +73,6 @@ function DemoApp() {
           )}
           <span className="flex-1" />
           {thread && <StateLabel muted={thread.status === 'done'}>{THREAD_STATUS_LABEL[thread.status]}</StateLabel>}
-          {feature && (
-            <Button variant="outline" onClick={() => go(HUB)}>
-              Hỏi AI về trang này
-            </Button>
-          )}
         </>
       }
     >
@@ -117,7 +111,7 @@ function EmptyApp() {
   const featureId = useMatch('/pages/:id')?.params.id
   const feature = FEATURES.find((item) => item.id === featureId) ?? (featureId === 'settings' ? SETTINGS : undefined)
   const go = (id: string) => navigate(id === HUB ? '/app' : `/pages/${id}`)
-  return <AppShell shopName={session?.shop.name ?? ''} hubPending={0} threads={[]} features={FEATURES} activeId={feature?.id ?? HUB} onNavigate={go}
+  return <AppShell shopName={session?.shop.name ?? ''} hubPending={0} features={FEATURES} activeId={feature?.id ?? HUB} onNavigate={go}
     userActions={<UserActions onLogout={logout} />}
     topbar={<PageTitle {...pageHeading(feature)} subtitle={feature && !(feature.id === 'settings' || feature.id === 'sources') ? undefined : pageHeading(feature).subtitle} />}>
     {feature && (feature.id === 'settings' || feature.id === 'sources' || (feature.id === 'messenger' && isReal('conversations'))) ? (

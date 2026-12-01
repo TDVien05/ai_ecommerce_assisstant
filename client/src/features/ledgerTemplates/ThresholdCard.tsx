@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ResultCard } from '@/components/flowy'
 import { ledgerTemplatesApi, type Threshold } from '@/lib/ledgerTemplates'
+import { subTitle } from '@/lib/typography'
 
 export function ThresholdCard() {
   const [data, setData] = useState<Threshold | null>(null)
@@ -12,7 +13,7 @@ export function ThresholdCard() {
     const unsubscribe = ledgerTemplatesApi.subscribe(load)
     return () => { active = false; unsubscribe() }
   }, [])
-  return <section className="flex flex-col gap-3 border border-border p-4"><h2 className="text-base font-semibold">Doanh thu lũy kế năm</h2>
+  return <section className="flex flex-col gap-3 border border-border p-4"><h2 className={subTitle}>Doanh thu lũy kế năm</h2>
     {error && <p role="alert">{error}</p>}
     {!data && !error && <p>Đang tải doanh thu…</p>}
     {data && <ResultCard metrics={[{ label: `Doanh thu kinh doanh năm ${data.year}`, value: data.revenue }]} source={data.source} updatedAt={new Date(data.updatedAt).toLocaleString('vi-VN')} how={[{ label: 'Doanh thu kinh doanh đã ghi trong năm', value: data.revenue, total: true }]} />}

@@ -1,13 +1,15 @@
 import { Link, Navigate } from 'react-router-dom'
-import { ArrowRight, BookOpen, ChartNoAxesCombined, Check, MessageSquare, ShieldAlert } from 'lucide-react'
-import { AgentStep, AssistantMessage, Block, BlockBody, ResultCard, RevealBlock, RevealText, RiskBadge, UserMessage } from '@/components/flowy'
+import { ArrowRight, BookOpen, ChartNoAxesCombined, MessageSquare, ShieldAlert } from 'lucide-react'
+import { AgentStep, AssistantMessage, Block, BlockBody, ResultCard, RevealText, RiskBadge, UserMessage } from '@/components/flowy'
 import { buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { localFixture } from '@/lib/mockServer/localFixture'
 import { cn } from '@/lib/utils'
+import { cta as ctaClass, eyebrow, sectionTitle } from '@/lib/typography'
 import { brandButton } from './publicStyles'
 import { PublicShell } from './PublicPages'
 import { useAuth } from './useAuth'
+import { SlideStage } from './landing3d/SlideStage'
 
 const promises = [
   'Bạn duyệt trước mọi thay đổi do AI đề xuất',
@@ -34,8 +36,8 @@ const features = [
   { icon: ShieldAlert, title: 'Cảnh báo đơn hàng', body: 'Nhắc kiểm tra dấu hiệu bất thường.' },
 ]
 
-const ctaClass = 'h-11 gap-2 px-4'
-const sectionTitle = 'text-[22px] font-semibold tracking-tight'
+/** Tên các mục, theo thứ tự trong SlideStage; mỗi mục ứng với một hình của cảnh 3D. */
+const slideLabels = ['Giới thiệu', 'Hỏi hoặc giao việc', 'Xem đề xuất', 'Bạn quyết định', 'Các việc Flowy hỗ trợ', 'Minh họa chat', 'Con số', 'Bắt đầu']
 
 /** Dữ liệu minh họa, không kết nối cửa hàng hay thực hiện thay đổi. */
 function ChatPreview() {
@@ -92,75 +94,63 @@ export function LandingPage() {
   if (!loading && session) return <Navigate to="/app" replace />
 
   return (
-    <PublicShell brand>
-      <main id="main" tabIndex={-1} className="flex w-full flex-1 flex-col">
-        <div>
-        <div className="mx-auto grid w-full max-w-6xl items-center gap-8 px-5 py-8 min-[860px]:grid-cols-2 min-[860px]:py-12 lg:gap-12">
+    <PublicShell brand fixed>
+      <main id="main" tabIndex={-1} className="flex min-h-0 w-full flex-1 flex-col outline-none">
+        <SlideStage labels={slideLabels}>
           <div className="app-surface">
-            <p className="inline-flex items-center gap-2 rounded-control bg-brand-soft px-3 py-1.5 text-brand text-xs font-semibold tracking-[0.06em] uppercase">
-              <span className="size-2 rounded-xs bg-brand" />Flowy · Trợ lý cho hộ kinh doanh
-            </p>
-            <h1 className="mt-4 text-[28px] leading-tight font-semibold tracking-tight text-balance min-[860px]:text-[40px]">Quản lý dòng tiền, <span className="text-brand">rõ từng việc mỗi ngày</span></h1>
-            <RevealText className="mt-4 max-w-md text-base text-muted-foreground" text="Flowy giúp bạn theo dõi giao dịch, đơn hàng và sổ thu chi trong một nơi. Mọi thay đổi do AI đề xuất đều chờ bạn duyệt." />
-            <div className="mt-6 flex flex-wrap gap-2">
+            <p className={eyebrow}>Flowy · Trợ lý cho hộ kinh doanh</p>
+            <h1 className="mt-5 text-[34px] leading-[1.12] font-light tracking-tight text-balance min-[860px]:text-[48px]">Quản lý dòng tiền, <span className="text-brand">rõ từng việc mỗi ngày</span></h1>
+            <RevealText className="mt-6 max-w-md text-base leading-7 text-muted-foreground" text="Flowy giúp bạn theo dõi giao dịch, đơn hàng và sổ thu chi trong một nơi. Mọi thay đổi do AI đề xuất đều chờ bạn duyệt." />
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link to="/register" className={cn(buttonVariants({ size: 'lg', className: ctaClass }), brandButton)}>Tạo tài khoản<ArrowRight strokeWidth={1.75} /></Link>
-              <Link to="/login" className={cn(buttonVariants({ size: 'lg', variant: 'outline', className: ctaClass }))}>Đăng nhập</Link>
+              <Link to="/login" className={cn(buttonVariants({ size: 'lg', variant: 'ghost', className: ctaClass }))}>Đăng nhập</Link>
             </div>
-            <ul className="mt-6 space-y-2 border-t pt-4 text-base">
+            <ul className="mt-8 max-w-md text-sm text-muted-foreground">
               {promises.map((text) => (
-                <li key={text} className="flex items-start gap-2"><Check className="mt-1 size-4 shrink-0 text-brand" strokeWidth={1.75} />{text}</li>
+                <li key={text} className="border-t py-2.5">{text}</li>
               ))}
             </ul>
           </div>
-          <ChatPreview />
-        </div>
-        </div>
 
-        <div className="app-surface mx-auto flex w-full max-w-6xl flex-col gap-12 px-5 py-12">
-
-        <RevealBlock delay={0.1} className="grid overflow-hidden rounded-card bg-brand-panel text-brand-panel-foreground shadow-card sm:grid-cols-3">
-          {facts.map(({ value, label }) => (
-            <div key={label} className="flex items-baseline gap-3 border-b border-brand-panel-muted/30 p-4 last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0">
-              <strong className="text-[28px] leading-none font-semibold text-brand-highlight tabular-nums">{value}</strong>
-              <span className="text-base text-brand-panel-muted">{label}</span>
+          {steps.map(({ title, body }, index) => (
+            <div key={title}>
+              <p className={eyebrow}>Bạn luôn là người quyết định</p>
+              <span aria-hidden="true" className="mt-8 block text-[56px] leading-none font-extralight text-brand tabular-nums">0{index + 1}</span>
+              <h2 className={cn(sectionTitle, 'mt-6')}>{title}</h2>
+              <p className="mt-3 max-w-sm text-base leading-7 text-muted-foreground">{body}</p>
             </div>
           ))}
-        </RevealBlock>
 
-        <section aria-labelledby="how-title">
-          <h2 id="how-title" className={sectionTitle}>Bạn luôn là người quyết định</h2>
-          <ol className="mt-4 grid gap-3 min-[860px]:grid-cols-3">
-            {steps.map(({ title, body }, index) => (
-              <li key={title} className="rounded-card border bg-app-surface p-5 shadow-card">
-                <span aria-hidden="true" className="grid size-10 place-items-center rounded-control bg-brand text-sm font-semibold text-brand-foreground">{index + 1}</span>
-                <h3 className="mt-3 text-base font-semibold">{title}</h3>
-                <p className="mt-1 text-base text-muted-foreground">{body}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
+          <section aria-labelledby="features-title">
+            <h2 id="features-title" className={sectionTitle}>Các việc Flowy hỗ trợ</h2>
+            <ul className="mt-8 grid sm:grid-cols-2 sm:gap-x-8">
+              {features.map(({ icon: Icon, title, body }) => (
+                <li key={title} className="border-t py-4">
+                  <Icon className="size-5 text-brand" strokeWidth={1.5} />
+                  <h3 className="mt-3 text-base font-semibold">{title}</h3>
+                  <p className="mt-1 text-base leading-7 text-muted-foreground">{body}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-        <section aria-labelledby="features-title">
-          <h2 id="features-title" className={sectionTitle}>Các việc Flowy hỗ trợ</h2>
-          <RevealBlock delay={0.2} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {features.map(({ icon: Icon, title, body }) => (
-              <div key={title} className="border p-5">
-                <span className="grid size-12 place-items-center rounded-control bg-brand-soft text-brand"><Icon className="size-5" strokeWidth={1.75} /></span>
-                <h3 className="mt-3 text-base font-semibold">{title}</h3>
-                <p className="mt-1 text-base text-muted-foreground">{body}</p>
+          <ChatPreview />
+
+          <dl>
+            {facts.map(({ value, label }) => (
+              <div key={label} className="flex items-baseline gap-5 border-t py-6">
+                <dd className="order-1 m-0 w-16 text-[56px] leading-none font-extralight text-brand tabular-nums">{value}</dd>
+                <dt className="order-2 text-base text-muted-foreground">{label}</dt>
               </div>
             ))}
-          </RevealBlock>
-        </section>
+          </dl>
 
-        <section aria-labelledby="start-title" className="flex flex-wrap items-center justify-between gap-4 rounded-card bg-brand-panel p-6 text-brand-panel-foreground shadow-card">
-          <div>
+          <section aria-labelledby="start-title" className="app-surface">
             <h2 id="start-title" className={sectionTitle}>Bắt đầu với cửa hàng của bạn</h2>
-            <p className="mt-1 text-base text-brand-panel-muted">Tạo tài khoản, rồi xem các nguồn dữ liệu của cửa hàng.</p>
-          </div>
-          <Link to="/register" className={cn(buttonVariants({ size: 'lg', className: ctaClass }), 'bg-brand-highlight text-brand-highlight-foreground hover:bg-brand-highlight/90', 'focus-visible:outline-brand-panel-foreground')}>Tạo tài khoản<ArrowRight strokeWidth={1.75} /></Link>
-        </section>
-        </div>
+            <p className="mt-3 max-w-md text-base leading-7 text-muted-foreground">Tạo tài khoản, rồi xem các nguồn dữ liệu của cửa hàng.</p>
+            <Link to="/register" className={cn(buttonVariants({ size: 'lg', className: cn(ctaClass, 'mt-6') }), brandButton)}>Tạo tài khoản<ArrowRight strokeWidth={1.75} /></Link>
+          </section>
+        </SlideStage>
       </main>
     </PublicShell>
   )
