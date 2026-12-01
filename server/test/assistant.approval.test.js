@@ -33,7 +33,7 @@ test('agent changes require approval, isolate shops and undo atomically', { skip
       if (name === 'update_shop_settings') changes.push({ entity:'shop', action:'update', data:input })
     }
     setMockReplies([{ tool_calls: [toolCall('propose_change', { changes })] }, { content: 'Đã chuẩn bị.' }])
-    assert.equal((await post('/assistant/messages', { conversationId: 'hub', text: 'Thử đề xuất', attachments: [] })).status, 204)
+    assert.equal((await post('/assistant/messages', { conversationId: 'hub', text: 'Thử đề xuất', attachments: [] })).status, 200)
     for (let i = 0; i < 100; i++) {
       const rows = await pool.query('SELECT * FROM assistant_steps WHERE shop_id=$1 ORDER BY created_at DESC', [shop])
       if (rows.rowCount > before.rows[0].n) return rows.rows[0]

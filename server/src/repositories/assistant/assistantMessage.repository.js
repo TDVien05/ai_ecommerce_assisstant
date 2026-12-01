@@ -18,8 +18,10 @@ export async function unansweredConversations(client) {
   return rows
 }
 
+/** Updates a thread's summary card and returns the session it sits in, or null when there is none. */
 export async function setSummary(shopId,id,message,client) {
-  await query('UPDATE assistant_messages SET body=$3,updated_at=now() WHERE shop_id=$1 AND id=$2',[shopId,id,message], client)
+  const {rows}=await query('UPDATE assistant_messages SET body=$3,updated_at=now() WHERE shop_id=$1 AND id=$2 RETURNING conversation_id',[shopId,id,message], client)
+  return rows[0]?.conversation_id ?? null
 }
 
 export async function updateMessage(shopId,id,message,client) { const {rowCount}=await query('UPDATE assistant_messages SET body=$3,updated_at=now() WHERE shop_id=$1 AND id=$2',[shopId,id,message], client); return rowCount>0 }

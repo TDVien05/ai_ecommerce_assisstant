@@ -170,8 +170,9 @@ These tables are separate from Messenger `conversations` and `messages`. Every q
 
 | Table | Key columns | Purpose |
 |---|---|---|
+| `assistant_sessions` | `(shop_id, id)`; `title`, `created_at`, `updated_at`, `deleted_at` | Sessions of the central chat. `deleted_at` hides a session from the history; its messages are kept. |
 | `assistant_threads` | `(shop_id, id)`; `title`, `status`, `scope`, `created_at`, `updated_at` | Owner work threads; `status` is `alert`, `waiting`, `running` or `done`. |
-| `assistant_messages` | `(shop_id, id)`; `conversation_id`, `role`, `body jsonb`, `seq`, timestamps | Owner and assistant messages; `conversation_id` is `hub` or a thread ID, not a Messenger ID. Updates retain the same message ID and sequence. |
+| `assistant_messages` | `(shop_id, id)`; `conversation_id`, `role`, `body jsonb`, `seq`, timestamps | Owner and assistant messages; `conversation_id` is a session ID, a thread ID, `alerts` (alert notices pinned in every session) or `proactive`, not a Messenger ID. Updates retain the same message ID and sequence. |
 | `assistant_steps` | `id`, `shop_id`, `conversation_id`, `message_id`, `state`, `view jsonb`, `actions jsonb`, `created_at`, `decided_at` | Proposed actions and their view; the message reference is scoped to the same shop. States: `working`, `waiting`, `done`, `undone`, `failed`. |
 | `assistant_action_log` | `id`, `shop_id`, `step_id`, `user_id`, `tool`, `before`, `after`, `applied_at`, `undone_at` | Snapshots for applied actions and undo; the step reference is scoped to the same shop. |
 | `assistant_files` | `id`, `shop_id`, `name`, `mime`, `size`, `content`, `created_at` | Uploaded content, limited to 2 MiB; the stored size must match the byte count. |
@@ -179,7 +180,7 @@ These tables are separate from Messenger `conversations` and `messages`. Every q
 
 `assistant_action_log` and `assistant_alerts` serve only the owner assistant and are independent of `changes`, `agent_runs` and `fraud_checks`. The team will decide later whether to consolidate them.
 
-`assistant_messages`, `assistant_steps` and `assistant_threads` use text conversation IDs so `hub` can exist without a thread row. Services validate thread and message ownership and consistency. Approval and action logging must share one transaction; state transitions and undo require concurrency checks as described in [ai-interface.md](ai-interface.md).
+`assistant_messages`, `assistant_steps` and `assistant_threads` use text conversation IDs because they point at either a session or a thread. Services validate ownership and consistency. Approval and action logging must share one transaction; state transitions and undo require concurrency checks as described in [ai-interface.md](ai-interface.md).
 
 ## Order state machine
 

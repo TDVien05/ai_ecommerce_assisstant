@@ -29,9 +29,9 @@ test('assistant messages enforce the same per-shop quota', {skip:!process.env.TE
   try {
     await pool.query('INSERT INTO shops (id,name) VALUES ($1,$2),($3,$4)',[shop,'A',other,'B'])
     await pool.query('INSERT INTO users (id,shop_id,email,password_hash) VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',[user,shop,`${user}@example.invalid`,'x',otherUser,other,`${otherUser}@example.invalid`,'x'])
-    assert.equal((await send(shop,user)).status,204);await wait(shop)
-    assert.equal((await send(shop,user)).status,204);await wait(shop)
+    assert.equal((await send(shop,user)).status,200);await wait(shop)
+    assert.equal((await send(shop,user)).status,200);await wait(shop)
     const limited=await send(shop,user);assert.equal(limited.status,429);assert.equal((await limited.json()).error.code,'AI_DAILY_LIMIT')
-    assert.equal((await send(other,otherUser)).status,204);await wait(other)
+    assert.equal((await send(other,otherUser)).status,200);await wait(other)
   } finally {await new Promise((resolve)=>server.close(resolve));await pool.end()}
 })

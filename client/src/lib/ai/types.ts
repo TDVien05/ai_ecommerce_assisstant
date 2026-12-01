@@ -3,8 +3,18 @@
 import type { MessengerUpdate } from '@/lib/conversations/types'
 
 export type ConversationId = string
-/** Id của chat trung tâm. Mọi id khác là id luồng việc. */
+/** Phiên chat trung tâm mới, chưa lưu. Gửi tin vào đây thì máy chủ tạo phiên và trả id. */
 export const HUB: ConversationId = 'hub'
+/** Nơi chứa nhắc nhở cảnh báo; chúng được ghim ở mọi phiên chat trung tâm. */
+export const ALERTS: ConversationId = 'alerts'
+
+export type Session = {
+  id: ConversationId
+  /** Lấy từ câu hỏi đầu tiên của phiên. */
+  title: string
+  createdAt: string
+  updatedAt: string
+}
 
 export type ThreadStatus = 'alert' | 'waiting' | 'running' | 'done'
 export type RiskLevel = 'low' | 'mid' | 'high'
@@ -111,6 +121,8 @@ export type Message =
 
 export type Snapshot = {
   shopName: string
+  /** Mới hoạt động nhất ở trước. */
+  sessions: Session[]
   threads: Thread[]
   conversations: Record<ConversationId, Message[]>
   proactive?: ProactiveView
@@ -124,6 +136,9 @@ export type AIEvent =
   | { type: 'message'; conversationId: ConversationId; message: Message }
   /** Thêm mới, hoặc thay luồng cũ cùng id. */
   | { type: 'thread'; thread: Thread }
+  /** Thêm mới, hoặc thay phiên chat cùng id. */
+  | { type: 'session'; session: Session }
+  | { type: 'sessionRemoved'; sessionId: ConversationId }
   | { type: 'typing'; conversationId: ConversationId; value: boolean }
   | { type: 'proactive'; proactive: ProactiveView }
   | MessengerUpdate
@@ -132,6 +147,8 @@ export type AIEvent =
 export type Attachment = { fileId: string; name: string }
 
 export type SendRequest = { conversationId: ConversationId; text: string; attachments: Attachment[] }
+/** `session` có khi tin được gửi trong chat trung tâm. */
+export type SendResult = { conversationId: ConversationId; session?: Session }
 
 export type AnswerRequest = { stepId: string; questionId: string; option: string }
 
@@ -143,7 +160,9 @@ export interface FlowyAI {
   subscribe(listener: (event: AIEvent) => void, onConnection?: (state: AIConnection) => void): () => void
   /** Hàm duy nhất không gửi JSON: bản thật gửi multipart. */
   upload(file: File): Promise<Attachment>
-  send(request: SendRequest): Promise<void>
+  send(request: SendRequest): Promise<SendResult>
+  /** Ẩn phiên khỏi lịch sử. */
+  deleteSession(sessionId: ConversationId): Promise<void>
   answer(request: AnswerRequest): Promise<void>
   /** Trả về câu thông báo đã ghi gì, ở thì quá khứ, có số. */
   approve(stepId: string, password?: string): Promise<ApproveResponse>

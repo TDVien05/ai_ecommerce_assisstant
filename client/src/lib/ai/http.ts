@@ -1,6 +1,6 @@
 import { api, ApiError } from '@/lib/api'
 import { readSse } from './sse'
-import type { AIConnection, AIEvent, AnswerRequest, ApproveResponse, Attachment, FlowyAI, SendRequest } from './types'
+import type { AIConnection, AIEvent, AnswerRequest, ApproveResponse, Attachment, FlowyAI, SendRequest, SendResult } from './types'
 
 const delays = [1000, 2000, 5000, 10000]
 export class HttpFlowyAI implements FlowyAI {
@@ -17,7 +17,7 @@ export class HttpFlowyAI implements FlowyAI {
             if (!payload || typeof payload !== 'object') return
             const value = payload as Record<string, unknown>
             const type = frame.event === 'message' && typeof value.type === 'string' ? value.type : frame.event
-            if (!['snapshot', 'message', 'thread', 'typing', 'proactive', 'messenger'].includes(type)) return
+            if (!['snapshot', 'message', 'thread', 'session', 'sessionRemoved', 'typing', 'proactive', 'messenger'].includes(type)) return
             if (type === 'snapshot') { attempt = 0; onConnection?.('connected') }
             listener({ ...value, type } as AIEvent)
           } catch { /* Bỏ qua khung không hợp lệ; kết nối tiếp tục. */ }
@@ -35,7 +35,8 @@ export class HttpFlowyAI implements FlowyAI {
     return () => { controller.abort(); if (timer) clearTimeout(timer) }
   }
   upload(file: File): Promise<Attachment> { return api.upload('/assistant/files', file) }
-  send(request: SendRequest): Promise<void> { return api.post('/assistant/messages', request) }
+  send(request: SendRequest): Promise<SendResult> { return api.post('/assistant/messages', request) }
+  deleteSession(sessionId: string): Promise<void> { return api.delete(`/assistant/sessions/${encodeURIComponent(sessionId)}`) }
   answer({ stepId, questionId, option }: AnswerRequest): Promise<void> { return api.post(`/assistant/steps/${encodeURIComponent(stepId)}/answers`, { questionId, option }) }
   approve(stepId: string, password?: string): Promise<ApproveResponse> { return api.post(`/assistant/steps/${encodeURIComponent(stepId)}/approve`, password ? {password} : {}) }
   undo(stepId: string, password?: string): Promise<void> { return api.post(`/assistant/steps/${encodeURIComponent(stepId)}/undo`, password ? {password} : {}) }

@@ -23,7 +23,10 @@ test('CSV import scopes files, asks for classification, approves and undoes', {s
     const second=await upload(text); assert.equal(second.status,201); const duplicate=await second.json()
     assert.equal((await post('/messages',{conversationId:'hub',text:'Nhập sao kê',attachments:[attachment]},other,otherUser)).status,404)
     const submissions=await Promise.all([attachment,duplicate].map((file)=>post('/messages',{conversationId:'hub',text:'Nhập sao kê',attachments:[file]})))
-    assert.deepEqual(submissions.map((result)=>result.status).sort(),[204,409])
+    assert.deepEqual(submissions.map((result)=>result.status).sort(),[200,409])
+    const started=await submissions.find((result)=>result.status===200).json()
+    assert.equal(started.session.title,'Nhập sao kê')
+    // The same file from another session is still a duplicate (every 'hub' post below opens a new one).
     const blocked=await submissions.find((result)=>result.status===409).json(); assert.ok(blocked.error.details.threadId)
     assert.equal((await post('/messages',{conversationId:'hub',text:'Nhập sao kê',attachments:[attachment]})).status,409)
     let step
@@ -60,25 +63,25 @@ test('CSV import scopes files, asks for classification, approves and undoes', {s
     assert.equal((await pool.query('SELECT amount FROM ledger_entries WHERE shop_id = $1 AND id = $2', [shop, written.id])).rows[0].amount, written.amount)
     assert.equal((await post(`/steps/${step.id}/undo`)).status,204)
     assert.equal((await pool.query('SELECT count(*)::int n FROM ledger_entries WHERE shop_id=$1',[shop])).rows[0].n,0)
-    const summaries=await pool.query("SELECT body FROM assistant_messages WHERE shop_id=$1 AND conversation_id='hub' AND id LIKE 'summary-%'",[shop]); assert.equal(summaries.rowCount,1); assert.equal(summaries.rows[0].body.blocks[0].status,'done')
-    assert.equal((await post('/messages',{conversationId:'hub',text:'Nhập lại',attachments:[duplicate]})).status,204)
+    const summaries=await pool.query("SELECT conversation_id,body FROM assistant_messages WHERE shop_id=$1 AND id LIKE 'summary-%'",[shop]); assert.equal(summaries.rowCount,1); assert.equal(summaries.rows[0].body.blocks[0].status,'done'); assert.equal(summaries.rows[0].conversation_id,started.conversationId,'the summary stays in the session that sent the file')
+    assert.equal((await post('/messages',{conversationId:'hub',text:'Nhập lại',attachments:[duplicate]})).status,200)
     for (let i=0;i<100;i++) { const count=await pool.query('SELECT count(*)::int n FROM assistant_steps WHERE shop_id=$1',[shop]); if(count.rows[0].n===3) break; await new Promise((resolve)=>setTimeout(resolve,30)) }
     const invalidFile=await (await upload('bad header only')).json()
-    assert.equal((await post('/messages',{conversationId:'hub',text:'Sai',attachments:[invalidFile]})).status,204)
+    assert.equal((await post('/messages',{conversationId:'hub',text:'Sai',attachments:[invalidFile]})).status,200)
     for (let i=0;i<100;i++) { const state=await pool.query("SELECT count(*)::int n FROM assistant_threads WHERE shop_id=$1 AND status='running'",[shop]); if(!state.rows[0].n) break; await new Promise((resolve)=>setTimeout(resolve,30)) }
-    assert.equal((await post('/messages',{conversationId:'hub',text:'Thử lại tệp lỗi',attachments:[invalidFile]})).status,204)
+    assert.equal((await post('/messages',{conversationId:'hub',text:'Thử lại tệp lỗi',attachments:[invalidFile]})).status,200)
     for (let i=0;i<100;i++) { const state=await pool.query("SELECT count(*)::int n FROM assistant_threads WHERE shop_id=$1 AND status='running'",[shop]); if(!state.rows[0].n) break; await new Promise((resolve)=>setTimeout(resolve,30)) }
     const interrupted=await (await upload('interrupted test')).json(), thread=randomUUID()
     await pool.query("INSERT INTO assistant_threads (id,shop_id,title,status,scope) VALUES ($1,$2,'test','done','test')",[thread,shop])
     await pool.query("INSERT INTO assistant_messages (id,shop_id,conversation_id,role,body) VALUES ($1,$2,'hub','user',$3)",[randomUUID(),shop,{id:randomUUID(),role:'user',text:'',attachmentIds:[interrupted.fileId],threadId:thread}])
-    assert.equal((await post('/messages',{conversationId:'hub',text:'Thử lại sau gián đoạn',attachments:[interrupted]})).status,204)
+    assert.equal((await post('/messages',{conversationId:'hub',text:'Thử lại sau gián đoạn',attachments:[interrupted]})).status,200)
     for (let i=0;i<100;i++) { const state=await pool.query("SELECT count(*)::int n FROM assistant_threads WHERE shop_id=$1 AND status='running'",[shop]); if(!state.rows[0].n) break; await new Promise((resolve)=>setTimeout(resolve,30)) }
     const triggerName=`test_failure_${randomUUID().replaceAll('-','')}`
-    await pool.query(`CREATE FUNCTION ${triggerName}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.shop_id='${shop}'::uuid AND NEW.role='assistant' AND NEW.conversation_id<>'hub' THEN RAISE EXCEPTION 'test'; END IF; RETURN NEW; END $$`)
+    await pool.query(`CREATE FUNCTION ${triggerName}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.shop_id='${shop}'::uuid AND NEW.role='assistant' AND NOT EXISTS(SELECT 1 FROM assistant_sessions WHERE shop_id=NEW.shop_id AND id=NEW.conversation_id) THEN RAISE EXCEPTION 'test'; END IF; RETURN NEW; END $$`)
     await pool.query(`CREATE TRIGGER ${triggerName} BEFORE INSERT ON assistant_messages FOR EACH ROW EXECUTE FUNCTION ${triggerName}()`)
     try {
       const broken=await (await upload('force failure')).json()
-      assert.equal((await post('/messages',{conversationId:'hub',text:'Lỗi thử',attachments:[broken]})).status,204)
+      assert.equal((await post('/messages',{conversationId:'hub',text:'Lỗi thử',attachments:[broken]})).status,200)
       const {typingFor}=await import('../src/services/assistant/events.js')
       for(let i=0;i<100 && typingFor(shop).length;i++) await new Promise((resolve)=>setTimeout(resolve,30))
       assert.equal(typingFor(shop).length,0)

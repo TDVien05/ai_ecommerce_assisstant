@@ -10,7 +10,9 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
   hubPending={2}
   threads={threads}          // ThreadItem[]
   features={features}        // { id, label, icon }[]
-  activeId={active}          // "hub" | id luồng | id trang chức năng
+  sessions={sessions}        // ChatHistoryItem[]: { id, title, updatedAt }, mới nhất trước
+  onDeleteSession={remove}   // trả Promise; ném lỗi thì hộp thoại hiện lý do
+  activeId={active}          // "hub" (phiên mới) | id phiên | id luồng | id trang chức năng
   onNavigate={setActive}
   topbar={<b className="font-semibold">Chat trung tâm</b>}
 >
@@ -19,7 +21,8 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 </AppShell>
 ```
 
-- `AppShell`: sidebar 232px (Chat trung tâm, Luồng việc, Chức năng) và vùng chính. Mở app luôn vào `activeId="hub"`.
+- `AppShell`: sidebar 232px (Chat trung tâm, Lịch sử chat, Luồng việc, Chức năng) và vùng chính. Mở app luôn vào `activeId="hub"`, một phiên mới chưa lưu.
+- `ChatHistoryList`: lịch sử phiên chat trong sidebar, hiện 8 phiên đầu và nút "Xem thêm". Nút xóa mở hộp thoại nói rõ đề xuất chưa duyệt sẽ bị bỏ. `AppShell` đã dùng sẵn.
 - `SkipLink`: liên kết "Bỏ qua đến nội dung chính", chỉ hiện khi được focus; trang cần có `<main id="main" tabIndex={-1}>`. `AppShell` và đầu trang công khai đã có sẵn; xem `/design-system` (bấm Tab khi vừa mở trang).
 - `ChatFeed`, `ChatFooter`: vùng cuộn và đáy khung chat. Cột chat tối đa 680px.
 - `ThreadBreadcrumb`, `ThreadScope`: đường dẫn "Chat trung tâm / tên luồng" ở thanh trên và dòng phạm vi đầu luồng.

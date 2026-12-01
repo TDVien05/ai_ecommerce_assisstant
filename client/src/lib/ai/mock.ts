@@ -4,6 +4,7 @@ import { applyEvent } from './reduce'
 import { mockFinance } from '@/lib/finance/mock'
 import { range } from '@/lib/finance/period'
 import {
+  ALERTS,
   HUB,
   type AIEvent,
   type AnswerRequest,
@@ -12,6 +13,8 @@ import {
   type FlowyAI,
   type Message,
   type SendRequest,
+  type SendResult,
+  type Session,
   type Snapshot,
   type Thread,
 } from './types'
@@ -29,6 +32,8 @@ export class MockFlowyAI implements FlowyAI {
   private started = false
   private seq = 0
   private uploads = 0
+  /** Luồng việc được giao từ phiên chat nào; tóm tắt của nó quay về đúng phiên đó. */
+  private origins = new Map<ConversationId, ConversationId>()
 
   subscribe(listener: (event: AIEvent) => void) {
     this.listeners.add(listener)
@@ -43,23 +48,44 @@ export class MockFlowyAI implements FlowyAI {
     return { fileId: this.nextId('f'), name: file.name }
   }
 
-  async send({ conversationId, text: value, attachments }: SendRequest) {
+  async send({ conversationId: target, text: value, attachments }: SendRequest): Promise<SendResult> {
+    const session = this.openSession(target, value || attachments[0]?.name || '')
+    const conversationId = session?.id ?? target
     this.post(conversationId, {
       id: this.nextId('u'),
       role: 'user',
       text: value,
       files: attachments.length ? attachments.map((a) => a.name) : undefined,
     })
+    this.answerText(conversationId, value, attachments.length, Boolean(session))
+    return { conversationId, ...(session ? { session } : {}) }
+  }
+
+  async deleteSession(sessionId: ConversationId) {
+    this.emit({ type: 'sessionRemoved', sessionId })
+  }
+
+  private openSession(target: ConversationId, firstText: string): Session | undefined {
+    const now = new Date().toISOString()
+    const existing = this.state.sessions.find((item) => item.id === target)
+    if (target !== HUB && !existing) return undefined
+    const session = existing ? { ...existing, updatedAt: now } : { id: this.nextId('s'), title: firstText.slice(0, 60), createdAt: now, updatedAt: now }
+    this.emit({ type: 'session', session })
+    return session
+  }
+
+  private answerText(conversationId: ConversationId, value: string, files: number, central: boolean) {
     const q = value.toLowerCase()
-    if (conversationId === HUB && (attachments.length > 0 || q.includes('sao kê'))) {
-      if (attachments.length === 0) return this.reply(HUB, text('Bạn đính kèm file sao kê (nút kẹp giấy) rồi gửi nhé.'))
-      return this.openLedgerThread()
+    if (central && (files > 0 || q.includes('sao kê'))) {
+      if (files === 0) return this.reply(conversationId, text('Bạn đính kèm file sao kê (nút kẹp giấy) rồi gửi nhé.'))
+      return this.openLedgerThread(conversationId)
     }
     if (q.includes('lãi') || q.includes('lỗ') || q.includes('doanh thu') || q.includes('tình hình kinh doanh')) {
       const period = q.includes('hôm nay') ? 'today' : q.includes('tuần') ? 'calendar-week' : 'month'
-      const summary = await mockFinance.summary(range(period))
-      const note = summary.netProfit === null ? 'Dữ liệu mẫu chưa đủ để tính lãi.' : 'Đây là báo cáo tạm tính từ dữ liệu mẫu.'
-      return this.reply(conversationId, text(note), profitResult(summary))
+      return void mockFinance.summary(range(period)).then((summary) => {
+        const note = summary.netProfit === null ? 'Dữ liệu mẫu chưa đủ để tính lãi.' : 'Đây là báo cáo tạm tính từ dữ liệu mẫu.'
+        this.reply(conversationId, text(note), profitResult(summary))
+      })
     }
     if (q.includes('chưa thanh toán')) {
       return this.reply(conversationId, text('Đơn #1042 đang chờ thanh toán. Ngân hàng chưa báo tiền vào.'))
@@ -113,10 +139,10 @@ export class MockFlowyAI implements FlowyAI {
   }
 
   async dismissNotice(noticeId: string) {
-    const message = this.state.conversations[HUB].find((m) => m.id === `notice-${noticeId}`)
+    const message = this.state.conversations[ALERTS]?.find((m) => m.id === `notice-${noticeId}`)
     const notice = message?.role === 'assistant' ? message.blocks[0] : undefined
     if (notice?.type !== 'proactiveNotice') return
-    this.post(HUB, say(`notice-${noticeId}`, text(`Đã bỏ qua cảnh báo: ${notice.headline} Đơn vẫn được giữ.`)))
+    this.post(ALERTS, say(`notice-${noticeId}`, text(`Đã bỏ qua cảnh báo: ${notice.headline} Đơn vẫn được giữ.`)))
     const thread = this.state.threads.find((t) => t.id === notice.threadId)
     // Bỏ qua cảnh báo chỉ tắt nhắc nhở, không giao đơn và không đổi trạng thái thanh toán.
     if (thread) this.emit({ type: 'thread', thread: { ...thread, status: 'done', updatedAt: clock() } })
@@ -160,7 +186,7 @@ export class MockFlowyAI implements FlowyAI {
       }),
     )
     this.post(
-      HUB,
+      ALERTS,
       say('notice-n-1051', {
         type: 'proactiveNotice',
         noticeId: 'n-1051',
@@ -173,8 +199,9 @@ export class MockFlowyAI implements FlowyAI {
     )
   }
 
-  private openLedgerThread() {
+  private openLedgerThread(sessionId: ConversationId) {
     const id = this.nextId('t')
+    this.origins.set(id, sessionId)
     this.uploads += 1
     const title = `Ghi sổ sao kê ${today()} (file ${this.uploads})`
     const thread: Thread = {
@@ -186,7 +213,7 @@ export class MockFlowyAI implements FlowyAI {
     }
     this.emit({ type: 'thread', thread })
     this.emit({ type: 'typing', conversationId: id, value: true })
-    this.post(HUB, say(this.nextId('m'), text(`Mình đã mở luồng "${title}", đọc xong sẽ báo lại ở đây.`)))
+    this.post(sessionId, say(this.nextId('m'), text(`Mình đã mở luồng "${title}", đọc xong sẽ báo lại ở đây.`)))
     setTimeout(() => {
       this.emit({ type: 'typing', conversationId: id, value: false })
       this.post(id, say(this.nextId('m'), text('Mình đã đọc file. Còn 2 dòng cần bạn chọn.'), ledgerStep(`s-${id}`)))
@@ -202,14 +229,16 @@ export class MockFlowyAI implements FlowyAI {
     }, REPLY_DELAY)
   }
 
-  /** Đổi trạng thái luồng và cập nhật (không thêm mới) thẻ tóm tắt ở chat trung tâm. */
+  /** Đổi trạng thái luồng và cập nhật (không thêm mới) thẻ tóm tắt ở phiên đã giao việc. */
   private setThread(id: ConversationId, status: 'waiting' | 'done', summary: string) {
     const current = this.state.threads.find((t) => t.id === id)
     if (!current) return
     const thread: Thread = { ...current, status, updatedAt: clock() }
     this.emit({ type: 'thread', thread })
+    const origin = this.origins.get(id) ?? 's-sample'
+    if (!this.state.sessions.some((item) => item.id === origin)) return
     this.post(
-      HUB,
+      origin,
       say(`summary-${id}`, {
         type: 'threadSummary',
         threadId: id,

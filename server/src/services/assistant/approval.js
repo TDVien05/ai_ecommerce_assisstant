@@ -143,7 +143,7 @@ export async function approve(auth, id, { password, messageDraft } = {}) {
       : `Đã thực hiện ${count} thay đổi.`
     const view = { ...step.view, state: 'done', doneText: description, steps: step.view.steps.map((item) => ({ ...item, status: 'done' })) }
     const message = await store.saveStepAndMessage(step, view, client)
-    const update = step.conversation_id === 'hub' ? null : await updateThread(auth.shopId,step.conversation_id,'done','Sao kê đã được duyệt và ghi sổ.',client)
+    const update = await updateThread(auth.shopId,step.conversation_id,'done','Sao kê đã được duyệt và ghi sổ.',client)
     return { step, message, description, update, events }
   })
   if (result.delivery) return finishMessageApproval(auth, result)
@@ -175,7 +175,7 @@ export async function undo(auth, id, { password } = {}) {
       await store.markUndone(auth.shopId, id, client)
       const view = { ...step.view, state: 'undone', doneText: 'Đã hoàn tác thay đổi.', steps: step.view.steps.map((item) => ({ ...item, status: 'skipped' })) }
       const message = await store.saveStepAndMessage(step, view, client)
-      const update = step.conversation_id === 'hub' ? null : await updateThread(auth.shopId,step.conversation_id,'done','Đã hoàn tác các khoản từ sao kê.',client)
+      const update = await updateThread(auth.shopId,step.conversation_id,'done','Đã hoàn tác các khoản từ sao kê.',client)
       return { step, message, update, events }
     })
   } catch (error) {

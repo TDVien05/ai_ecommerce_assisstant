@@ -43,7 +43,11 @@ export async function dismissProactiveNotice(req, res) {
 }
 
 export async function send(req, res) {
-  await assistant.sendMessage(req.auth, req.body)
+  res.json(await assistant.sendMessage(req.auth, req.body))
+}
+
+export async function removeSession(req, res) {
+  await assistant.deleteSession(req.auth.shopId, req.params.id)
   res.sendStatus(204)
 }
 
