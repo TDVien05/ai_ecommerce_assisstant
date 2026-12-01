@@ -32,7 +32,7 @@ export const shortStock = (name, stock) => stock > 0
   ? `${clip(name)} chỉ còn ${stock} sản phẩm. Bạn muốn lấy mấy cái?`
   : `${clip(name)} đã hết hàng. Bạn chọn giúp shop sản phẩm khác nhé.`
 
-export const awaitingOrder = (paymentCode) => `Bạn đang có đơn ${paymentCode} chờ thanh toán. Bạn thanh toán hoặc chờ đơn hết hạn rồi đặt đơn mới nhé.`
+export const awaitingOrder = (paymentCode) => `Bạn đang có đơn ${paymentCode} chờ thanh toán. Bạn nhắn "gửi lại mã QR" nếu cần, hoặc chờ đơn hết hạn rồi đặt đơn mới nhé.`
 
 /** The summary the customer must receive before an order can be made. */
 export function quoteText(quote) {
@@ -46,15 +46,18 @@ export function quoteText(quote) {
   ].join('\n')
 }
 
-export function paymentText({ quote, paymentCode, expiresAt, bankCode, accountNumber, accountName }) {
+export const NO_AWAITING_ORDER = 'Hiện bạn không còn đơn nào chờ thanh toán. Bạn muốn đặt lại thì cho shop biết sản phẩm nhé.'
+
+export function paymentText({ quote, paymentCode, expiresAt, bankCode, accountNumber, accountName, resent = false }) {
   return [
+    ...(resent ? ['Shop gửi lại thông tin chuyển khoản mới nhất. Bạn bỏ qua mã QR cũ nhé.'] : []),
     `Mã đơn của bạn: ${paymentCode}`,
     ...amounts(quote),
     `Ngân hàng: ${bankCode}`,
     `Số tài khoản: ${accountNumber}`,
     ...(accountName ? [`Chủ tài khoản: ${accountName}`] : []),
     `Nội dung chuyển khoản: ${paymentCode}`,
-    `Vui lòng thanh toán trong ${PAYMENT_WINDOW_MINUTES} phút (trước ${deadline.format(expiresAt)}). Shop gửi mã QR ngay sau tin này.`,
+    `Vui lòng thanh toán trước ${deadline.format(expiresAt)} (${PAYMENT_WINDOW_MINUTES} phút kể từ khi tạo đơn). Shop gửi mã QR ngay sau tin này.`,
   ].join('\n')
 }
 

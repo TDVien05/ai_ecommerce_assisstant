@@ -19,11 +19,12 @@ The bot uses the [Messenger prompt](../server/src/services/ai/prompts/bot.md) to
 | `check_payment_status` | `{ paymentCode? }` | Looks up a specific order for the current customer and shop. |
 | `handover_to_human` | `{ reason }` | Pauses the bot so the shop owner can take over. |
 
-With `MESSENGER_AUTO_ORDER_ENABLED=true` the bot also gets two ordering tools. Neither takes an amount, and neither can mark an order as paid.
+With `MESSENGER_AUTO_ORDER_ENABLED=true` the bot also gets three ordering tools. None takes an amount or an account, and none can mark an order as paid. Account details are removed from the chat history the model reads.
 
 | Tool | Input | Behavior |
 |---|---|---|
 | `quote_order` | products, quantities, size, colour, recipient details | The server checks and prices the basket, adds the mock shipping fee, saves a quote and writes the message for the customer. |
+| `resend_payment_info` | none | Sends the transfer details and QR of the unpaid order again, built from the shop's current receiving account. |
 | `create_order` | none | Uses the open quote, only after the customer received it unchanged and sent a new message. Makes an `AWAITING_PAYMENT` order, or a request for the owner to approve. |
 
 The server writes every message of this flow and drops the model's text. See [tools.md](tools.md), section 2.1. The owner approves waiting requests in the Messenger inbox.

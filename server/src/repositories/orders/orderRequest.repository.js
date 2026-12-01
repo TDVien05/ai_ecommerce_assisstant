@@ -139,3 +139,16 @@ export async function openQuoteMessage(shopId, conversationId, db) {
   )
   return rows[0]?.quote_message ?? null
 }
+
+/** The request behind the unpaid, unexpired bot order of a conversation, with that order. */
+export async function findAwaitingRequest(shopId, conversationId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT r.id, r.page_id, r.subtotal, r.shipping_fee, r.total, o.payment_code, o.expires_at
+       FROM order_requests r JOIN orders o ON o.id = r.order_id AND o.shop_id = r.shop_id
+      WHERE r.shop_id = $1 AND r.conversation_id = $2 AND o.status = 'AWAITING_PAYMENT' AND o.expires_at > now()
+      ORDER BY o.created_at DESC LIMIT 1`,
+    [shopId, conversationId], db,
+  )
+  return rows[0] ?? null
+}

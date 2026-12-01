@@ -4,7 +4,7 @@
 // No tool takes an amount, and none can mark an order as paid.
 import { z } from 'zod'
 import * as gate from '../gate.service.js'
-import { confirmOrder, quoteOrder } from '../../orders/order-request.service.js'
+import { confirmOrder, quoteOrder, resendPayment } from '../../orders/order-request.service.js'
 import { logger } from '../../../lib/logger.js'
 
 async function conclude(outcome, ctx) {
@@ -53,4 +53,15 @@ export const createOrderTool = {
   },
 }
 
-export const orderTools = [quoteOrderTool, createOrderTool]
+export const resendPaymentTool = {
+  name: 'resend_payment_info',
+  description:
+    'Gửi lại tin chuyển khoản và mã QR của đơn đang chờ thanh toán, theo tài khoản nhận tiền hiện tại của shop. ' +
+    'Dùng khi khách hỏi lại số tài khoản, thông tin chuyển khoản hoặc mã QR. Không tạo đơn mới và không xác nhận thanh toán.',
+  schema: z.object({}).strict(),
+  async run(_input, ctx) {
+    return conclude(await resendPayment(ctx), ctx)
+  },
+}
+
+export const orderTools = [quoteOrderTool, createOrderTool, resendPaymentTool]

@@ -199,19 +199,56 @@ async function placeOrder(shopId, shop, request, quote, decision, db) {
     phone: quote.recipientPhone, address: `${quote.recipientAddress}, ${quote.province}`,
   }, db)
 
-  const account = { bankCode: shop.bank_code, accountNumber: shop.bank_account_number, accountName: shop.bank_account_name }
-  const [textKey, qrKey] = orderMessageKeys(request.id)
   // A pending draft was written before the order existed, so it is out of date now.
   await outbox.supersedeDraft(shopId, request.conversation_id, db)
-  const base = { conversationId: request.conversation_id, pageId: request.page_id, ownerId: decision.decidedBy ?? null }
+  await queuePaymentMessages(shopId, shop, {
+    conversationId: request.conversation_id, pageId: request.page_id, ownerId: decision.decidedBy ?? null,
+    keys: orderMessageKeys(request.id), quote, paymentCode, expiresAt,
+  }, db)
+  return order
+}
+
+/** The transfer details and the QR, built from the account the shop has right now. */
+async function queuePaymentMessages(shopId, shop, { conversationId, pageId, ownerId, keys, quote, paymentCode, expiresAt, resent = false }, db) {
+  const account = { bankCode: shop.bank_code, accountNumber: shop.bank_account_number, accountName: shop.bank_account_name }
+  const [textKey, qrKey] = keys
+  const base = { conversationId, pageId, ownerId }
   await outbox.createOrderMessage(shopId, {
-    ...base, dedupeKey: textKey, content: texts.paymentText({ quote, paymentCode, expiresAt, ...account }),
+    ...base, dedupeKey: textKey, content: texts.paymentText({ quote, paymentCode, expiresAt, resent, ...account }),
   }, db)
   await outbox.createOrderMessage(shopId, {
     ...base, dedupeKey: qrKey, content: texts.qrCaption(paymentCode),
     imageUrl: vietQrUrl({ ...account, amount: quote.total, addInfo: paymentCode }),
   }, db)
-  return order
+}
+
+/**
+ * The customer asks for the transfer details again. Messages already sent keep the old account, so
+ * they are built again from the current one. Keyed by the customer's message: one resend each.
+ * @returns {{ resend: string[] } | { reply: string } | { handover: string }}
+ */
+export async function resendPayment({ shopId, conversationId, inboundMid }) {
+  return withTransaction(async (db) => {
+    const { shop, conversation } = await lockContext(shopId, conversationId, db)
+    const blocked = conversation.ai_paused ? 'ai_paused' : await blocker(shopId, shop, db)
+    if (blocked) return { handover: blocked }
+    const latest = await messageRepo.latestMessengerInbound(shopId, conversationId, shop.fb_page_id, db)
+    if (!inboundMid || latest?.mid !== inboundMid || !latest.within_window) return { handover: 'stale_or_closed' }
+    const open = await requestRepo.findAwaitingRequest(shopId, conversationId, db)
+    if (!open) return { reply: texts.NO_AWAITING_ORDER }
+    if (open.page_id !== shop.fb_page_id) return { handover: 'page_changed' }
+
+    const keys = orderMessageKeys(open.id).map((key) => `${key}:${inboundMid}`)
+    if (!await outbox.findByDedupeKey(shopId, keys[0], db)) {
+      await outbox.supersedeDraft(shopId, conversationId, db)
+      await queuePaymentMessages(shopId, shop, {
+        conversationId, pageId: open.page_id, ownerId: null, keys, resent: true,
+        quote: { subtotal: Number(open.subtotal), shippingFee: Number(open.shipping_fee), total: Number(open.total) },
+        paymentCode: open.payment_code, expiresAt: open.expires_at,
+      }, db)
+    }
+    return { resend: keys }
+  })
 }
 
 /** A payment code collision aborts the transaction, so the whole step is retried. */

@@ -19,7 +19,7 @@ Cập nhật ngày 30/11/2026, đối chiếu với mã trên nhánh `main` (com
 
 ## 1. Công cụ hiện có
 
-Có 17 công cụ luôn bật: 12 cho trợ lý của chủ shop và 5 cho bot Messenger. Khi `MESSENGER_AUTO_ORDER_ENABLED=true`, bot có thêm `quote_order` và `create_order` (mục 2.1).
+Có 17 công cụ luôn bật: 12 cho trợ lý của chủ shop và 5 cho bot Messenger. Khi `MESSENGER_AUTO_ORDER_ENABLED=true`, bot có thêm `quote_order`, `create_order` và `resend_payment_info` (mục 2.1).
 
 ### 1.1. Trợ lý của chủ shop (12)
 
@@ -83,6 +83,7 @@ Khi cờ đặt hàng tắt, bot **không được** tạo đơn, yêu cầu chu
 > - Máy chủ dựng mọi tin của luồng đặt hàng. Chữ của mô hình bị bỏ.
 > - Công tắc **Tự động tạo đơn** bật: tạo đơn và gửi tin chuyển khoản rồi ảnh VietQR. Tắt: yêu cầu chờ chủ shop duyệt, khách không nhận tin nào cho đến khi được duyệt; từ chối cũng không nhắn.
 > - Tạo đơn cần: shop không phải shop thử, có tài khoản nhận tiền, tỉnh gửi hàng, cấu hình SePay, Trang đã kết nối, còn trong 24 giờ. Thiếu thì chuyển chủ shop. Hội thoại tạm dừng AI chặn bot nhưng không chặn chủ shop duyệt.
+> - Tin đã gửi giữ tài khoản nhận tiền lúc đó. Trước khi gửi lịch sử cho mô hình, máy chủ lược bỏ mọi thông tin tài khoản. Khách hỏi lại thì mô hình gọi `resend_payment_info` (không tham số): máy chủ gửi lại tin chuyển khoản và QR của đơn đang chờ theo **tài khoản hiện tại**, mỗi tin khách một lần, không cần duyệt vì đơn đã được tạo. Đổi tài khoản **không** tự gửi lại cho khách và QR cũ vẫn quét được; tiền vào tài khoản cũ không khớp đơn.
 > - Giá, phí và tồn được tính lại khi tạo đơn. Mỗi hội thoại tối đa một đơn bot đang chờ trả tiền. Quá `MESSENGER_AUTO_ORDER_SHOP_LIMIT` đơn tự động trong ngày thì đơn chờ duyệt.
 > - Báo giá và câu hỏi còn thiếu được gửi ngay khi công tắc Tự động tạo đơn bật, hoặc khi đã bật cả Tự gửi và Tự gửi cả tin thanh toán; nếu không thì là bản nháp.
 
