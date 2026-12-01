@@ -69,18 +69,20 @@ export async function findShopByPaymentCode(paymentCode, db) {
   return rows[0] ?? null
 }
 
-/** Create the order and its items in one transaction. */
-export async function create(shopId, order, items) {
+/** Create the order and its items in one transaction: the caller's `db` when given. */
+export async function create(shopId, order, items, db) {
   requireShopId(shopId)
-  return withTransaction(async (client) => {
+  const insert = async (client) => {
     const { rows } = await query(
       `INSERT INTO orders (shop_id, customer_id, payment_code, status, risk_level, subtotal,
-                           shipping_fee, total, shipping_name, shipping_phone, shipping_address, expires_at)
-       VALUES ($1, $2, $3, COALESCE($4, 'AWAITING_PAYMENT'), COALESCE($5, 'LOW'), $6, $7, $8, $9, $10, $11, $12)
+                           shipping_fee, total, shipping_name, shipping_phone, shipping_address, expires_at,
+                           shipping_zone, shipping_fee_version)
+       VALUES ($1, $2, $3, COALESCE($4, 'AWAITING_PAYMENT'), COALESCE($5, 'LOW'), $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING ${columns}`,
       [shopId, order.customerId, order.paymentCode, order.status ?? null, order.riskLevel ?? null,
         order.subtotal, order.shippingFee ?? 0, order.total, order.shippingName ?? null,
-        order.shippingPhone ?? null, order.shippingAddress ?? null, order.expiresAt ?? null], client,
+        order.shippingPhone ?? null, order.shippingAddress ?? null, order.expiresAt ?? null,
+        order.shippingZone ?? null, order.shippingFeeVersion ?? null], client,
     )
     const created = rows[0]
     const stored = []
@@ -94,7 +96,8 @@ export async function create(shopId, order, items) {
       stored.push(result.rows[0])
     }
     return { ...created, items: stored }
-  })
+  }
+  return db ? insert(db) : withTransaction(insert)
 }
 
 export async function setStatus(shopId, id, status, { paidAt } = {}, db) {

@@ -25,6 +25,7 @@ export const disconnectMessenger = validate(
 export const changeMessengerReplyMode = validate(z.object({
   autoSend: z.boolean(),
   autoSendPayment: z.boolean(),
+  autoOrder: z.boolean().optional(),
   password: ownerPassword.optional(),
 }).strict(), 'body', 'Chế độ trả lời Messenger không hợp lệ.')
 

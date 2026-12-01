@@ -42,6 +42,11 @@ const schema = z.object({
   MESSENGER_AUTO_SEND_CONVERSATION_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().nonnegative().default(3)),
   MESSENGER_AUTO_SEND_SHOP_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().nonnegative().default(30)),
 
+  // Ordering through the Messenger bot. Off: the bot has no ordering tools at all.
+  MESSENGER_AUTO_ORDER_ENABLED: z.preprocess((v) => v === '' || v === undefined ? 'false' : v, z.enum(['true', 'false'])).transform((v) => v === 'true'),
+  // Orders made without the owner, per shop and Vietnam day; past it, orders wait for approval.
+  MESSENGER_AUTO_ORDER_SHOP_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().nonnegative().default(30)),
+
   // SePay (required from M4)
   SEPAY_WEBHOOK_API_KEY: optional,
   // HMAC-SHA256 secret for SePay webhooks (recommended over the API key).

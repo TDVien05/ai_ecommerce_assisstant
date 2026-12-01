@@ -14,6 +14,7 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 | Máy chủ | `AI_DAILY_RUN_LIMIT`, `PROACTIVE_ENABLED` | Giới hạn lượt soạn của bot và bật nhắc nháp trong chat trung tâm |
 | Máy chủ | `MESSENGER_AUTO_SEND_ENABLED` | Mặc định `false`. Khi bản chạy có giá trị `false`, mọi tin bot chờ duyệt dù cửa hàng đã bật tự gửi |
 | Máy chủ | `MESSENGER_AUTO_SEND_CONVERSATION_LIMIT`, `MESSENGER_AUTO_SEND_SHOP_LIMIT` | Số tin tự gửi tối đa mỗi ngày cho một hội thoại (mặc định 3) và một cửa hàng (mặc định 30). Số nguyên từ 0; để trống dùng mặc định, 0 thì không tự gửi. Đổi giá trị cần khởi động lại máy chủ |
+| Máy chủ | `MESSENGER_AUTO_ORDER_ENABLED`, `MESSENGER_AUTO_ORDER_SHOP_LIMIT` | Cho bot nhận đơn (mặc định `false`) và số đơn tự tạo tối đa mỗi cửa hàng mỗi ngày (mặc định 30) |
 | Frontend | `VITE_MOCK_API` không gồm `conversations` | Hộp thư Messenger mặc định dùng API thật |
 | Cài đặt cửa hàng | Page ID và Page access token | Kết nối của cửa hàng đã đăng ký |
 
@@ -32,6 +33,15 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 - Bước kiểm tra dựa trên mẫu chữ nên không bắt được mọi câu sai, ví dụ giá có trong kết quả công cụ nhưng gán nhầm sản phẩm. Khách có thể nhận câu sai trước khi chủ cửa hàng xem.
 - Khiếu nại, hoàn tiền, hủy đơn, thiếu hàng, tin có dấu hiệu tiêm lệnh, lỗi AI và nội dung chưa kiểm chứng luôn chờ duyệt. Hội thoại đã tạm dừng chỉ lưu tin khách. Nếu chính lượt bot vừa bàn giao cho người thật, lượt đó vẫn có thể để lại một nháp chờ chủ cửa hàng duyệt.
 - Giới hạn tự gửi mỗi ngày theo giờ Việt Nam mặc định là 3 lần mỗi hội thoại và 30 lần mỗi cửa hàng, đổi bằng `MESSENGER_AUTO_SEND_CONVERSATION_LIMIT` và `MESSENGER_AUTO_SEND_SHOP_LIMIT`. Hệ thống tính các lần đã bắt đầu gửi, kể cả kết quả lỗi hoặc chưa rõ, để tránh vượt hạn mức khi có nhiều yêu cầu đồng thời.
+
+## Đặt hàng qua bot
+
+Chỉ chạy khi `MESSENGER_AUTO_ORDER_ENABLED=true`. **Giao diện duyệt đơn chưa có, nên giữ cờ này `false`.** Luồng và điều kiện nằm ở mục 2.1 của [tools.md](tools.md).
+
+- Tin báo giá, câu hỏi thông tin còn thiếu, tin chuyển khoản và ảnh QR đi qua outbox với nguồn `order`. Chúng không qua bộ lọc tin tư vấn và không tính vào hạn mức tin tư vấn.
+- Ảnh QR chỉ được gửi sau khi tin chuyển khoản đã `SENT`. Tin lỗi hoặc chưa gửi nằm lại trong hộp thư để chủ cửa hàng gửi tiếp; đơn vẫn giữ nguyên.
+- API cho chủ cửa hàng: `GET /api/messenger/conversations/:id/order-requests`, `POST /api/messenger/order-requests/:id/approve` và `/reject`.
+- Bot lưu tên, số điện thoại và địa chỉ khách cung cấp. Không ghi các dữ liệu này vào nhật ký.
 
 ## Nhận, duyệt và gửi
 

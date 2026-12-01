@@ -63,7 +63,8 @@ export async function countWithWebhookSecret(db) {
 
 const messengerConnectionColumns = `id, fb_page_id, fb_page_token, is_demo,
   fb_page_token_state, fb_page_token_expires_at, fb_page_webhook_state, fb_page_webhook_error`
-const messengerReplyModeColumns = `id, is_demo, fb_page_id, messenger_auto_send, messenger_auto_send_payment`
+const messengerReplyModeColumns = `id, is_demo, fb_page_id, messenger_auto_send, messenger_auto_send_payment,
+  messenger_auto_order, bank_code, bank_account_number, dispatch_province, sepay_webhook_secret`
 
 export async function findMessengerReplyMode(shopId, { lock = false } = {}, db) {
   requireShopId(shopId)
@@ -71,12 +72,21 @@ export async function findMessengerReplyMode(shopId, { lock = false } = {}, db) 
   return rows[0] ?? null
 }
 
-export async function saveMessengerReplyMode(shopId, { autoSend, autoSendPayment }, db) {
+/** Everything ordering depends on, locked so limits and settings cannot change mid-order. Server only. */
+export async function lockForOrdering(shopId, db) {
   requireShopId(shopId)
   const { rows } = await query(
-    `UPDATE shops SET messenger_auto_send = $2, messenger_auto_send_payment = $3
+    `SELECT ${messengerReplyModeColumns}, bank_account_name FROM shops WHERE id = $1 FOR UPDATE`, [shopId], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function saveMessengerReplyMode(shopId, { autoSend, autoSendPayment, autoOrder }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE shops SET messenger_auto_send = $2, messenger_auto_send_payment = $3, messenger_auto_order = $4
       WHERE id = $1 AND NOT is_demo RETURNING ${messengerReplyModeColumns}`,
-    [shopId, autoSend, autoSendPayment], db,
+    [shopId, autoSend, autoSendPayment, autoOrder], db,
   )
   return rows[0] ?? null
 }

@@ -77,6 +77,15 @@ Bot hiện **không được** tạo đơn, yêu cầu chuyển tiền hoặc g�
 
 ### 2.1. Luồng đặt hàng
 
+> **Quyết định ngày 01/12/2026, thay thiết kế "yêu cầu thanh toán" ngày 30/11 mô tả bên dưới.** Đơn `AWAITING_PAYMENT` được tạo khi khách xác nhận, trước khi trả tiền; SePay đối soát rồi mới chuyển `PAID`. Những đoạn bên dưới nói đơn chỉ được tạo khi tiền khớp không còn áp dụng. Phần máy chủ đã có trong mã, giao diện duyệt đơn chưa có, nên cờ `MESSENGER_AUTO_ORDER_ENABLED` phải giữ `false` cho đến khi có.
+>
+> - Bot có thêm `quote_order` và `create_order` khi cờ máy chủ bật. `create_order` không nhận tham số: máy chủ dùng báo giá đang mở của hội thoại, và chỉ khi khách **đã nhận đúng nguyên văn** báo giá rồi nhắn tin mới. Máy chủ không chứng minh được tin đó là đồng ý; phần này do mô hình hiểu.
+> - Máy chủ dựng mọi tin của luồng đặt hàng. Chữ của mô hình bị bỏ.
+> - Công tắc **Tự động tạo đơn** bật: tạo đơn và gửi tin chuyển khoản rồi ảnh VietQR. Tắt: yêu cầu chờ chủ shop duyệt, khách không nhận tin nào cho đến khi được duyệt; từ chối cũng không nhắn.
+> - Tạo đơn cần: shop không phải shop thử, có tài khoản nhận tiền, tỉnh gửi hàng, cấu hình SePay, Trang đã kết nối, còn trong 24 giờ. Thiếu thì chuyển chủ shop. Hội thoại tạm dừng AI chặn bot nhưng không chặn chủ shop duyệt.
+> - Giá, phí và tồn được tính lại khi tạo đơn. Mỗi hội thoại tối đa một đơn bot đang chờ trả tiền. Quá `MESSENGER_AUTO_ORDER_SHOP_LIMIT` đơn tự động trong ngày thì đơn chờ duyệt.
+> - Báo giá và câu hỏi còn thiếu được gửi ngay khi công tắc Tự động tạo đơn bật, hoặc khi đã bật cả Tự gửi và Tự gửi cả tin thanh toán; nếu không thì là bản nháp.
+
 Muốn nhận và đối soát tiền, máy chủ lưu một **yêu cầu thanh toán** trước, gồm mã chuyển khoản, sản phẩm theo size và màu, giá, phí giao hàng và hạn trả. Yêu cầu này chưa phải là đơn hàng. Đơn chỉ được tạo khi tiền khớp. Hiện trong mã, mã chuyển khoản và QR vẫn gắn với một đơn `AWAITING_PAYMENT`.
 
 1. Bot gọi `quote_order` để lấy tổng tiền từ máy chủ và hỏi thông tin còn thiếu.

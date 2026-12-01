@@ -2,7 +2,10 @@ import * as messageRepo from '../../repositories/messenger/message.repository.js
 import * as outbox from '../../repositories/messenger/messengerOutbox.repository.js'
 import * as shopRepo from '../../repositories/shop/shop.repository.js'
 import { runToolLoop, loadPrompt, wrapUntrusted, isAiUnavailable } from '../ai/index.js'
-import { sendAutomaticBotDraft, sendingPage } from './send.service.js'
+import { sendAutomaticBotDraft, sendOrderFlowDraft, sendOrderMessages, sendingPage } from './send.service.js'
+import { env } from '../../config/env.js'
+import { orderMessageKeys } from '../orders/order-request.service.js'
+import { orderTools } from './tools/order.tools.js'
 import { botDedupeKey, MAX_MESSENGER_TEXT_LENGTH, stageBotDraft } from './draft.service.js'
 import { botTools } from './tools/bot.tools.js'
 import { logger } from '../../lib/logger.js'
@@ -20,9 +23,12 @@ export function toChatMessages(rows) {
     }))
 }
 
-export function buildBotMessages({ shopName, history }) {
+const NO_ORDERING_RULE = 'Nếu khách muốn đặt hàng, ghi nhận sản phẩm và số lượng họ muốn để chủ shop kiểm tra. Không tạo đơn, yêu cầu chuyển tiền, cung cấp mã QR hoặc nói rằng đã tạo đơn hay gửi mã. Không nói đã chuyển thông tin cho chủ shop nếu chưa gọi công cụ chuyển hội thoại.'
+const ORDERING_RULE = 'Khi khách muốn mua, tìm sản phẩm rồi gọi `quote_order`, kể cả khi còn thiếu thông tin. Chỉ gọi `create_order` khi khách đã nhận báo giá và tin mới nhất đồng ý đặt. Máy chủ tự soạn tin báo giá, tin thanh toán và mã QR: không tự viết số tiền, số tài khoản hay mã đơn, và không nói đã tạo đơn.'
+
+export function buildBotMessages({ shopName, history, ordering = false }) {
   return [
-    { role: 'system', content: loadPrompt('bot', { shop_name: shopName }) },
+    { role: 'system', content: loadPrompt('bot', { shop_name: shopName, order_rule: ordering ? ORDERING_RULE : NO_ORDERING_RULE }) },
     ...toChatMessages(history),
   ]
 }
@@ -54,13 +60,19 @@ export async function answerCustomer({
   }
 
   const history = await messageRepo.listByConversation(shopId, conversationId, { limit: HISTORY_LIMIT })
-  const messages = buildBotMessages({ shopName: shop.name, history })
+  const ordering = env.MESSENGER_AUTO_ORDER_ENABLED
+  const messages = buildBotMessages({ shopName: shop.name, history, ordering })
+  // The ordering tools leave their result here, so it holds even if the model fails afterwards.
+  const turn = {}
 
   let content
   let model
   let handover = false
   try {
-    const result = await runAi({ role: 'bot', messages, tools: botTools, ctx: { shopId, psid, conversationId } })
+    const result = await runAi({
+      role: 'bot', messages, tools: ordering ? [...botTools, ...orderTools] : botTools,
+      ctx: { shopId, psid, conversationId, inboundMid, turn },
+    })
     content = String(result.text ?? '').replaceAll('\0', '').trim()
     handover = Boolean(result.toolCalls?.some((call) => call.name === 'handover_to_human' && call.ok))
     if (typeof result.text === 'string' && content === result.text.trim()) model = result
@@ -75,6 +87,19 @@ export async function answerCustomer({
     content = FALLBACK_REPLY
   }
 
+  const order = turn.order
+  // The order exists or waits for the owner: the model's text is dropped. In the waiting case the
+  // customer is told nothing.
+  if (order?.payment || order?.pending) {
+    const deliveries = order.payment ? await sendOrderMessages(shopId, orderMessageKeys(order.payment)) : []
+    return { drafted: false, reason: order.payment ? 'order_created' : 'order_pending', deliveries }
+  }
+  if (order?.handover) {
+    handover = true
+    content = HANDOVER_DRAFT
+  } else if (order?.reply) {
+    content = order.reply
+  }
   if (!content && handover) content = HANDOVER_DRAFT
   if (!content) return { drafted: false, reason: 'empty_reply' }
   const draft = await stageBotDraft({
@@ -83,7 +108,9 @@ export async function answerCustomer({
     handover,
   })
   if (!draft.drafted) return draft
-  const delivery = model && !handover && await sendAutomaticBotDraft(shopId, { draft: draft.draft, inboundMid, model })
+  let delivery = null
+  if (!handover && order?.reply) delivery = await sendOrderFlowDraft(shopId, { draft: draft.draft, inboundMid })
+  else if (!handover && model) delivery = await sendAutomaticBotDraft(shopId, { draft: draft.draft, inboundMid, model })
   requestProactiveScan(shopId, { force: true })
   return delivery ? { ...draft, draft: { ...draft.draft, status: delivery.status, source: delivery.source }, delivery } : draft
 }
