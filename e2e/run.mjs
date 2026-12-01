@@ -314,7 +314,7 @@ try {
   const approveMode = replyMode.getByRole('button', { name: 'Duyệt trước khi gửi', exact: true })
   const autoMode = replyMode.getByRole('button', { name: 'Tự gửi', exact: true })
   const saveMode = replyMode.getByRole('button', { name: 'Lưu chế độ trả lời' })
-  const modePassword = replyMode.getByLabel('Mật khẩu để bật tự gửi')
+  const modePassword = replyMode.getByLabel('Mật khẩu để bật tự gửi hoặc tự tạo đơn')
   await approveMode.waitFor()
   assert.equal(await approveMode.getAttribute('aria-pressed'), 'true')
   await autoMode.click()
@@ -380,6 +380,86 @@ try {
   await approveMode.click()
   assert.equal(await modePassword.count(), 0)
   assert.equal((await submitMode()).autoSend, false)
+
+  // Ordering. The shop first lacks what it needs, so the switch is locked.
+  const autoOrder = replyMode.getByLabel('Tự động tạo đơn', { exact: true })
+  assert.equal(await autoOrder.isDisabled(), true)
+  await replyMode.getByText('Để bot nhận đơn, bạn còn thiếu', { exact: false }).waitFor()
+  const { rows: [{ id: orderShopId }] } = await db.query(`UPDATE shops SET bank_code = 'MB', bank_account_number = '1017588888',
+    bank_account_name = 'SHOP E2E', sepay_webhook_secret = 'e2e-presence-only' WHERE fb_page_id = $1 RETURNING id`, [testPageId])
+  await db.query(`INSERT INTO products (id, shop_id, name, price, stock, variants)
+    VALUES ($1, $2, 'Áo đặt hàng', 150000, 10, '{"size":["M","L"]}')`, [data.productId, orderShopId])
+  await page.getByRole('tab', { name: 'Cấu hình cửa hàng' }).click()
+  await page.getByLabel('Tỉnh, thành phố gửi hàng').selectOption('TP. Hồ Chí Minh')
+  await page.getByRole('button', { name: 'Lưu cài đặt' }).click()
+  await page.getByText('Đã lưu cài đặt cửa hàng.', { exact: true }).waitFor()
+
+  const sentMessages = async () => {
+    try { return (await readFile(metaLog, 'utf8')).trim().split('\n').map((line) => JSON.parse(line).message) } catch { return [] }
+  }
+  async function waitFor(check, failure) {
+    for (let i = 0; i < 150; i++) {
+      if (await check()) return
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+    assert.fail(failure)
+  }
+  const customerSays = (customer, text) => deliverMessengerEvent(JSON.stringify({ object: 'page', entry: [{ id: testPageId, messaging: [{
+    sender: { id: customer }, recipient: { id: testPageId }, timestamp: Date.now(), message: { mid: randomUUID(), text },
+  }] }] }))
+  const orderCount = async () => (await db.query("SELECT count(*)::int AS n FROM orders WHERE shop_id = $1 AND shipping_fee_version = 'mock-v1'", [orderShopId])).rows[0].n
+  const newCustomer = () => String(BigInt(`0x${randomUUID().replaceAll('-', '').slice(0, 14)}`))
+  const order = 'Shop lên đơn 2 áo size L, giao 12 Phố Huế, Hà Nội, sđt 0912345678'
+  await unlink(metaLog).catch(() => {})
+
+  // Owner approval: the quote is a draft, then the confirmed order waits for the owner.
+  const first = newCustomer()
+  await customerSays(first, order)
+  await waitFor(async () => (await db.query("SELECT 1 FROM messenger_outbox WHERE page_id = $1 AND status = 'DRAFT' AND content LIKE 'Shop gửi bạn thông tin đơn%'", [testPageId])).rowCount === 1, 'No quote draft')
+  await page.getByRole('button', { name: 'Bot Messenger', exact: true }).click()
+  await page.getByRole('button', { name: /Shop lên đơn 2 áo.*nháp chờ duyệt/ }).click()
+  await page.getByRole('button', { name: 'Duyệt và gửi', exact: true }).click()
+  await waitFor(async () => (await sentMessages()).length === 1, 'The approved quote was not sent')
+  await customerSays(first, 'Đồng ý')
+  const pendingConversation = page.getByRole('button', { name: /đơn chờ xác nhận/ })
+  await pendingConversation.waitFor()
+  assert.equal((await sentMessages()).length, 1, 'Nothing is sent while the order waits')
+  assert.equal(await orderCount(), 0)
+  await goToChat()
+  await notice.getByText('Có 1 đơn chờ bạn xác nhận', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Bot Messenger', exact: true }).click()
+  await pendingConversation.click()
+  const approveOrder = page.getByRole('button', { name: 'Duyệt và tạo đơn', exact: true })
+  await approveOrder.waitFor()
+  await timeline.getByText('Phí giao hàng giả lập', { exact: true }).waitFor()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Thẻ duyệt đơn tràn chiều ngang')
+  await approveOrder.click()
+  await page.getByText(/Đã tạo đơn DH\w+ và gửi mã QR cho khách\./).waitFor()
+  await approveOrder.waitFor({ state: 'hidden' })
+  assert.equal(await orderCount(), 1)
+  const approvedSent = await sentMessages()
+  assert.equal(approvedSent.length, 3)
+  assert.match(approvedSent[1].text, /Tổng cộng: 345\.000 ₫/)
+  assert.equal(new URL(approvedSent[2].attachment.payload.url).hostname, 'img.vietqr.io')
+  await unlink(metaLog)
+
+  // Automatic: with the switch on, the quote and the payment messages go out without the owner.
+  await goToSettings()
+  await autoOrder.check()
+  assert.equal(await saveMode.isDisabled(), true)
+  await modePassword.fill(credentials)
+  assert.equal((await submitMode()).autoOrder, true)
+  const second = newCustomer()
+  await customerSays(second, order)
+  await waitFor(async () => (await sentMessages()).length === 1, 'The quote was not sent automatically')
+  await customerSays(second, 'Đồng ý')
+  await waitFor(async () => (await sentMessages()).length === 3, 'The automatic order did not send its payment messages')
+  assert.equal(await orderCount(), 2)
+  assert.ok((await sentMessages()).every((message) => !message.text?.includes('Chữ của mô hình')))
+  await autoOrder.uncheck()
+  assert.equal((await submitMode()).autoOrder, false)
+  await unlink(metaLog)
+  console.log('Đặt hàng: chờ duyệt và tự động đều tạo đơn, gửi tin chuyển khoản và mã QR')
   await messengerSettings.getByLabel('Nhập lại mật khẩu').fill(credentials)
   await messengerSettings.getByRole('button', { name: 'Gỡ kết nối' }).click()
   await messengerSettings.getByText('Chưa kết nối Messenger', { exact: true }).waitFor()

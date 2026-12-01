@@ -16,8 +16,12 @@ export type MessengerConnection = {
 
 type ConnectionResponse = { messenger: MessengerConnection }
 type ConnectionInput = { pageId: string; accessToken: string; password: string }
-export type MessengerReplyMode = { autoSend: boolean; autoSendPayment: boolean; serverEnabled: boolean; canConfigure: boolean }
-type ReplyModeInput = Pick<MessengerReplyMode, 'autoSend' | 'autoSendPayment'> & { password?: string }
+export type OrderingRequirement = 'bank' | 'dispatch_province' | 'sepay'
+export type MessengerReplyMode = {
+  autoSend: boolean; autoSendPayment: boolean; serverEnabled: boolean; canConfigure: boolean
+  autoOrder: boolean; orderingServerEnabled: boolean; orderingMissing: OrderingRequirement[]
+}
+type ReplyModeInput = Pick<MessengerReplyMode, 'autoSend' | 'autoSendPayment' | 'autoOrder'> & { password?: string }
 type ReplyModeResponse = { replyMode: MessengerReplyMode }
 
 export const messengerConfigApi = {

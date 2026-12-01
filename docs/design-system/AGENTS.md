@@ -21,7 +21,7 @@ Theo yêu cầu và ảnh mẫu của người dùng, khung ứng dụng (`AppSh
 - Tách khối bằng viền `border`, không bằng bóng. `shadow-overlay` chỉ cho dropdown, popover, dialog, toast.
 - Chữ Geist. Số tiền dùng `<Money />` (tabular-nums, `Intl.NumberFormat('vi-VN')`, số âm dùng "−"). Tiền là số nguyên VND.
 - Chat trung tâm là màn hình chính. Việc cụ thể chạy trong luồng riêng; chat trung tâm chỉ nhận `ThreadSummary` và `ProactiveNotice`.
-- Mọi thay đổi dữ liệu do AI đề xuất phải đi qua `AgentStep` có nút Duyệt và Hoàn tác, nút Duyệt nói rõ việc ("Duyệt và ghi sổ").
+- Mọi thay đổi dữ liệu do AI đề xuất phải đi qua `AgentStep` có nút Duyệt và Hoàn tác, nút Duyệt nói rõ việc ("Duyệt và ghi sổ"). Ngoại lệ từ 01/12/2026, theo yêu cầu của người dùng: khi chủ shop bật **Tự động tạo đơn**, bot Messenger tạo đơn chờ thanh toán mà không chờ duyệt. Thẻ "Duyệt và tạo đơn" không có Hoàn tác vì tin đã gửi không thu hồi được.
 - Mọi con số AI đưa ra dùng `ResultCard` có nguồn và "Cách tính". AI không tự tính tiền (xem `docs/AI_AGENT.md`).
 - Mức rủi ro luôn có chữ (`RiskBadge`), không chỉ là màu hay chấm.
 - Icon lucide-react 16px, nét 1.75. Không emoji trang trí, không mascot.

@@ -118,3 +118,14 @@ export async function countDailyAutomatic(shopId, db) {
   )
   return rows[0].total
 }
+
+/** The oldest request waiting for the owner, with how many are waiting. */
+export async function pendingSummary(shopId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT id, (count(*) OVER ())::int AS total FROM order_requests
+      WHERE shop_id = $1 AND status = 'PENDING' ORDER BY created_at, id LIMIT 1`,
+    [shopId], db,
+  )
+  return rows[0] ?? null
+}

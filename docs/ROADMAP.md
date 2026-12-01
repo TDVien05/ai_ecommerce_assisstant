@@ -18,12 +18,12 @@
 - [ ] Pass test cases 1–2 in [AI_AGENT.md](AI_AGENT.md)
 
 ## M3 — Order creation
-Flow and rules: [tools.md](tools.md). An order is created by the server only after the money matches.
+Flow and rules: [tools.md](tools.md). Decided on 01/12/2026: the server creates an unpaid order when the customer agrees to its quote; only the payment webhook marks it paid.
 - [ ] Stock per size and color
 - [x] Mock shipping fee by region and item count (project-defined figures, not GHN prices; formula in [tools.md](tools.md), section 3.2) and the shop's dispatch province setting
-- [ ] Tools `quote_order`, `create_payment_request` (replaces `create_order`); `get_customer_profile` is already in the bot
-- [ ] Payment request with `payment_code`, a 30-minute deadline and a VietQR message the bot sends without approval (enable together with the M4 reconciliation change)
-- [ ] On a matching payment, create the paid order, write the ledger and decrement stock in one transaction; flag a stock shortage and notify the owner
+- [x] Tools `quote_order`, `create_order`, automatic or owner-approved orders and the shop's switch
+- [x] Order with `payment_code`, a 30-minute deadline, and the transfer details and VietQR image sent by the server
+- [ ] On a matching payment, flag a stock shortage and notify the owner (ledger and stock already update in one transaction)
 - [ ] Tool `cancel_order` (proposal only) for paid orders not yet shipping; manual refund: `PAID` → `CANCELLED` → `REFUNDED`
 - [ ] Auto-send advice messages only after the server checks, the shop-wide off switch and their tests exist
 - [ ] Pass test cases 3–4 and 8–12 in [AI_AGENT.md](AI_AGENT.md)

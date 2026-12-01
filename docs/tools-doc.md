@@ -55,6 +55,13 @@ Với tin nhắn khách, chọn một hội thoại, sửa nội dung và bấm 
 
 Trợ lý chuyển sang chế độ cơ bản: chỉ trả lời được các câu hỏi xem số liệu và đơn hàng đơn giản, không đề xuất thay đổi nào.
 
-## Kế hoạch cho bot Messenger (chưa có)
+## Bot Messenger
 
-Khi bạn bật **Tự gửi**, bot Messenger tự gửi **tin tư vấn** đã qua kiểm tra. **Tin thanh toán kèm mã QR** sẽ có sau. Khiếu nại, hoàn tiền, yêu cầu huỷ, thiếu hàng và những tin không qua kiểm tra vẫn chờ bạn xử lý. Tin bạn nhờ trợ lý trong khung chat soạn vẫn cần bạn duyệt. Chi tiết ở [tools.md](tools.md).
+Khi bạn bật **Tự gửi**, bot Messenger tự gửi **tin tư vấn** đã qua kiểm tra. Khiếu nại, hoàn tiền, yêu cầu huỷ, thiếu hàng và những tin không qua kiểm tra vẫn chờ bạn xử lý. Tin bạn nhờ trợ lý trong khung chat soạn vẫn cần bạn duyệt.
+
+Nếu máy chủ bật đặt hàng, bot báo giá cho khách (giá, phí giao hàng giả lập, tổng tiền). Khi khách đồng ý:
+
+- Bật **Tự động tạo đơn**: Flowy tạo đơn chờ thanh toán và gửi khách tin chuyển khoản kèm mã QR.
+- Tắt: đơn chờ bạn trong **Bot Messenger**. Bạn bấm **Duyệt và tạo đơn** thì khách mới nhận mã QR. Bạn bấm **Từ chối** thì khách không nhận tin nào.
+
+Trợ lý AI không xác nhận tiền; chỉ SePay mới chuyển đơn sang đã thanh toán. Chi tiết ở [tools.md](tools.md).

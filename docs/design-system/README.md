@@ -13,7 +13,7 @@ Mọi giao diện mới của dự án phải dựa trên tài liệu này. Khi 
 ## Nguyên tắc
 
 1. **Chat là màn hình chính.** Mở app luôn vào Chat trung tâm. Trang chức năng chỉ là nơi xem và chỉnh tay, không phải điểm bắt đầu.
-2. **AI làm, bạn duyệt.** Mọi thay đổi dữ liệu do AI đề xuất đi qua khối AgentStep có nút Duyệt, và luôn hoàn tác được.
+2. **AI làm, bạn duyệt.** Mọi thay đổi dữ liệu do AI đề xuất đi qua khối AgentStep có nút Duyệt, và luôn hoàn tác được. Ngoại lệ liên quan đơn từ Messenger nằm trong [AGENTS.md](./AGENTS.md).
 3. **Một luồng, một việc.** Mỗi việc cụ thể chạy trong một luồng riêng. Chat trung tâm chỉ nhận tóm tắt kết quả (ThreadSummary) và tin chủ động (ProactiveNotice).
 4. **Số có nguồn.** Mọi con số kèm dòng nguồn và link "Cách tính". AI không tự tính tiền, không tự xác nhận thanh toán.
 5. **Màu là tín hiệu.** Giao diện trắng đen; màu chỉ dùng cho mức rủi ro, trạng thái đơn và tiền tăng giảm. Thấy màu là có điều cần chú ý. Ngoại lệ: trang công khai (`/`, `/login`, `/register`, `/terms`) và khung ứng dụng (`AppShell`), trang chức năng, Cài đặt và hộp thoại của chúng dùng thêm màu xanh của logo; tin nhắn và khối AI trong chat giữ trắng đen.

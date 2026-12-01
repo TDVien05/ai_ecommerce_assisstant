@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { messengerConfigApi, messengerTokenLabels, messengerWebhookLabels, type MessengerConnection, type MessengerReplyMode } from '@/lib/shop/messenger'
+import { messengerConfigApi, messengerTokenLabels, messengerWebhookLabels, type MessengerConnection, type MessengerReplyMode, type OrderingRequirement } from '@/lib/shop/messenger'
+
+const requirementLabels: Record<OrderingRequirement, string> = {
+  bank: 'tài khoản nhận tiền (tab Cấu hình ngân hàng)',
+  dispatch_province: 'tỉnh, thành phố gửi hàng (tab Cấu hình cửa hàng)',
+  sepay: 'secret webhook SePay (tab Cấu hình ngân hàng)',
+}
 
 /** Tab "Cấu hình Facebook": connect or disconnect the shop's Messenger Page. */
 export function FacebookSettings() {
@@ -14,7 +20,7 @@ export function FacebookSettings() {
   const [accessToken, setAccessToken] = useState('')
   const [ownerPassword, setOwnerPassword] = useState('')
   const [replyMode, setReplyMode] = useState<MessengerReplyMode | null>(null)
-  const [modeDraft, setModeDraft] = useState<Pick<MessengerReplyMode, 'autoSend' | 'autoSendPayment'> | null>(null)
+  const [modeDraft, setModeDraft] = useState<Pick<MessengerReplyMode, 'autoSend' | 'autoSendPayment' | 'autoOrder'> | null>(null)
   const [modePassword, setModePassword] = useState('')
   const [modeError, setModeError] = useState('')
   const [modeBusy, setModeBusy] = useState(false)
@@ -22,8 +28,13 @@ export function FacebookSettings() {
   const mode = modeDraft ?? replyMode
   const needsModePassword = Boolean(mode && replyMode && (
     (mode.autoSend && !replyMode.autoSend) || (mode.autoSendPayment && !replyMode.autoSendPayment)
+    || (mode.autoOrder && !replyMode.autoOrder)
   ))
-  const hasModeChanges = mode && replyMode && (mode.autoSend !== replyMode.autoSend || mode.autoSendPayment !== replyMode.autoSendPayment)
+  const hasModeChanges = mode && replyMode && (mode.autoSend !== replyMode.autoSend
+    || mode.autoSendPayment !== replyMode.autoSendPayment || mode.autoOrder !== replyMode.autoOrder)
+  const changeMode = (patch: Partial<Pick<MessengerReplyMode, 'autoSend' | 'autoSendPayment' | 'autoOrder'>>) => {
+    if (mode) setModeDraft({ autoSend: mode.autoSend, autoSendPayment: mode.autoSendPayment, autoOrder: mode.autoOrder, ...patch })
+  }
 
   useEffect(() => {
     const request = new AbortController()
@@ -51,7 +62,7 @@ export function FacebookSettings() {
     setModeError('')
     try {
       const { replyMode: saved } = await messengerConfigApi.saveReplyMode({
-        autoSend: mode.autoSend, autoSendPayment: mode.autoSendPayment,
+        autoSend: mode.autoSend, autoSendPayment: mode.autoSendPayment, autoOrder: mode.autoOrder,
         ...(needsModePassword && { password: modePassword }),
       })
       setReplyMode(saved)
@@ -158,21 +169,36 @@ export function FacebookSettings() {
         <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void saveReplyMode() }}>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Chế độ gửi tin">
             <Button type="button" variant={mode.autoSend ? 'outline' : 'default'} aria-pressed={!mode.autoSend} disabled={modeBusy}
-              onClick={() => { setModeDraft({ autoSend: false, autoSendPayment: false }); setModePassword('') }}>Duyệt trước khi gửi</Button>
+              onClick={() => { changeMode({ autoSend: false, autoSendPayment: false }); setModePassword('') }}>Duyệt trước khi gửi</Button>
             <Button type="button" variant={mode.autoSend ? 'default' : 'outline'} aria-pressed={mode.autoSend} disabled={modeBusy}
-              onClick={() => setModeDraft({ autoSend: true, autoSendPayment: mode.autoSendPayment })}>Tự gửi</Button>
+              onClick={() => changeMode({ autoSend: true })}>Tự gửi</Button>
           </div>
           {!replyMode.serverEnabled && <p className="m-0 text-sm text-muted-foreground">Máy chủ đang tắt tự gửi. Tin nhắn vẫn chờ duyệt.</p>}
           {mode.autoSend && <>
             <p className="m-0 text-sm text-muted-foreground">Bot có thể gửi tin đủ điều kiện ngay. Tin đã gửi không thu hồi được.</p>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="size-4 accent-primary" checked={mode.autoSendPayment} disabled={modeBusy || !replyMode.autoSend}
-                onChange={(event) => setModeDraft({ autoSend: true, autoSendPayment: event.target.checked })} />
+                onChange={(event) => changeMode({ autoSendPayment: event.target.checked })} />
               Tự gửi cả tin thanh toán
             </label>
           </>}
+          <div className="flex flex-col gap-2 border-t border-border pt-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-primary" checked={mode.autoOrder} aria-describedby="auto-order-help"
+                disabled={modeBusy || (!mode.autoOrder && replyMode.orderingMissing.length > 0)}
+                onChange={(event) => changeMode({ autoOrder: event.target.checked })} />
+              Tự động tạo đơn
+            </label>
+            <p id="auto-order-help" className="m-0 text-sm text-muted-foreground">
+              Bật: khi khách đồng ý với báo giá, bot tạo đơn và gửi mã QR ngay, không phụ thuộc hai lựa chọn gửi tin ở trên. Tắt: đơn chờ bạn xác nhận trong Bot Messenger, khách chưa nhận tin nào cho đến lúc đó.
+            </p>
+            {!replyMode.orderingServerEnabled && <p className="m-0 text-sm text-muted-foreground">Máy chủ đang tắt đặt hàng qua bot, nên bot chưa nhận đơn ở cả hai chế độ.</p>}
+            {replyMode.orderingMissing.length > 0 && <p className="m-0 text-sm text-muted-foreground">
+              Để bot nhận đơn, bạn còn thiếu {replyMode.orderingMissing.map((item) => requirementLabels[item]).join(', ')}.
+            </p>}
+          </div>
           {needsModePassword && <label className="flex flex-col gap-2 text-sm">
-            Mật khẩu để bật tự gửi
+            Mật khẩu để bật tự gửi hoặc tự tạo đơn
             <Input required type="password" autoComplete="current-password" value={modePassword} disabled={modeBusy}
               onChange={(event) => setModePassword(event.target.value)} />
           </label>}
