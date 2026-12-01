@@ -17,5 +17,8 @@ export const mockConversations: ConversationsApi = {
   approve: demoSend,
   reject: demoSend,
   retry: demoSend,
+  async orderRequests(id) { find(id); return reply({ items: [] }) },
+  approveOrder: demoSend,
+  rejectOrder: demoSend,
   async update(id, body) { const conversation = find(id); conversation.aiPaused = body.aiPaused; return reply({ conversation }) },
 }

@@ -8,6 +8,7 @@ export function useFlowy() {
   useEffect(() => ai.subscribe((event) => {
     if (event.type === 'messenger') {
       window.dispatchEvent(new CustomEvent('flowy:messenger-update', { detail: event }))
+      if (event.change === 'order') window.dispatchEvent(new Event('flowy:orders-changed'))
       return
     }
     if (event.type === 'snapshot') setConnection('connected')

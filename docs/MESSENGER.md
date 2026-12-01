@@ -36,7 +36,14 @@ Flowy nhận tin nhắn từ Trang Facebook, lưu hội thoại và soạn bản
 
 ## Đặt hàng qua bot
 
-Chỉ chạy khi `MESSENGER_AUTO_ORDER_ENABLED=true`. **Giao diện duyệt đơn chưa có, nên giữ cờ này `false`.** Luồng và điều kiện nằm ở mục 2.1 của [tools.md](tools.md).
+Chỉ chạy khi `MESSENGER_AUTO_ORDER_ENABLED=true`. Luồng và điều kiện nằm ở mục 2.1 của [tools.md](tools.md). Để bật cho một cửa hàng:
+
+1. Cấu hình tài khoản nhận tiền và secret webhook SePay ở tab **Cấu hình ngân hàng**, chọn tỉnh gửi hàng ở tab **Cấu hình cửa hàng**. Thiếu một mục thì bot chuyển yêu cầu đặt hàng cho chủ cửa hàng.
+2. Kiểm tra giá, tồn kho, size và màu của sản phẩm.
+3. Trong **Cấu hình Facebook → Chế độ trả lời**, chọn **Tự động tạo đơn** (cần mật khẩu) hoặc để tắt.
+4. Khi tắt, đơn khách đã đồng ý hiện trong **Bot Messenger** với nhãn **đơn chờ xác nhận** và trong thông báo ở chat trung tâm. **Duyệt và tạo đơn** tạo đơn rồi gửi tin thanh toán; **Từ chối** không nhắn gì cho khách.
+5. Thử bằng SePay Test mode trước khi nhận khách thật.
+
 
 - Tin báo giá, câu hỏi thông tin còn thiếu, tin chuyển khoản và ảnh QR đi qua outbox với nguồn `order`. Chúng không qua bộ lọc tin tư vấn và không tính vào hạn mức tin tư vấn.
 - Ảnh QR chỉ được gửi sau khi tin chuyển khoản đã `SENT`. Tin lỗi hoặc chưa gửi nằm lại trong hộp thư để chủ cửa hàng gửi tiếp; đơn vẫn giữ nguyên.

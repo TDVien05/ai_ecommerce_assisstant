@@ -20,7 +20,7 @@ Tài liệu này áp dụng cho mọi agent AI (Claude Code, Cursor, Copilot, Co
 - bo góc tối đa 2px (`rounded-none` cho khung và thẻ, `rounded-sm` cho nút, ô nhập, huy hiệu); ngoại lệ: phần "Giao diện ứng dụng" trong `docs/design-system/README.md`;
 - tách khối bằng viền, không dùng bóng đổ ngoài lớp nổi (hộp thoại, menu, thông báo) và thẻ của giao diện ứng dụng (`shadow-card`);
 - số tiền hiển thị bằng component `Money`, là số nguyên đồng Việt Nam;
-- mọi thay đổi dữ liệu do AI đề xuất phải đi qua `AgentStep` có nút Duyệt và Hoàn tác;
+- mọi thay đổi dữ liệu do AI đề xuất phải đi qua `AgentStep` có nút Duyệt và Hoàn tác (ngoại lệ đã quyết định ngày 01/12/2026: khi chủ shop bật **Tự động tạo đơn**, bot Messenger được tạo đơn chờ thanh toán mà không chờ duyệt; thẻ duyệt đơn không có Hoàn tác vì tin đã gửi không thu hồi được);
 - mức rủi ro luôn kèm nhãn chữ;
 - văn bản giao diện bằng tiếng Việt, theo giọng văn quy định trong `docs/design-system/README.md`.
 

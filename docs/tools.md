@@ -12,14 +12,14 @@ Cập nhật ngày 30/11/2026, đối chiếu với mã trên nhánh `main` (com
 
 - AI không tự tính tiền. Giá, tổng tiền và phí giao hàng phải do máy chủ trả về.
 - AI không xác nhận đã nhận tiền. Không có công cụ đưa đơn sang `PAID`.
-- Tin gửi khách phải được chủ shop duyệt, **trừ hai ngoại lệ đã quyết định: tin tư vấn cho khách và tin thanh toán kèm mã QR** (xem mục 2.1). Hai ngoại lệ này chưa có trong mã.
+- Tin gửi khách phải được chủ shop duyệt, **trừ hai ngoại lệ đã quyết định: tin tư vấn cho khách và tin thanh toán kèm mã QR** (xem mục 2.1). Cả hai đã có trong mã; tin thanh toán chỉ tự gửi trong luồng đặt hàng ở mục 2.1.
 - Cửa hàng được xác định từ phiên đăng nhập hoặc hội thoại trên máy chủ. Mô hình không được truyền mã cửa hàng.
 - Đầu vào được kiểm tra bằng schema `zod`.
 - Không ghi token, khoá, số điện thoại đầy đủ hoặc địa chỉ đầy đủ vào log.
 
 ## 1. Công cụ hiện có
 
-Có 17 công cụ: 12 cho trợ lý của chủ shop và 5 cho bot Messenger.
+Có 17 công cụ luôn bật: 12 cho trợ lý của chủ shop và 5 cho bot Messenger. Khi `MESSENGER_AUTO_ORDER_ENABLED=true`, bot có thêm `quote_order` và `create_order` (mục 2.1).
 
 ### 1.1. Trợ lý của chủ shop (12)
 
@@ -69,15 +69,15 @@ Khai báo trong `server/src/services/messenger/tools/bot.tools.js`. Bot mặc đ
 | `check_payment_status` | Đọc | Xem trạng thái thanh toán theo mã đơn | Cần mã đơn; chỉ xem được đơn của chính khách đó |
 | `handover_to_human` | Đổi trạng thái hội thoại | Tạm dừng AI để chủ shop trả lời | Dùng khi khiếu nại, đòi hoàn tiền hoặc ngoài phạm vi |
 
-Bot hiện **không được** tạo đơn, yêu cầu chuyển tiền hoặc gửi mã QR (`server/src/services/ai/prompts/bot.md`).
+Khi cờ đặt hàng tắt, bot **không được** tạo đơn, yêu cầu chuyển tiền hoặc gửi mã QR. Khi cờ bật, bot chỉ gọi hai công cụ đặt hàng; mọi tin về tiền và mã QR do máy chủ dựng (`server/src/services/messenger/order-messages.js`).
 
 ## 2. Công cụ sẽ làm
 
-> Các công cụ dưới đây **chưa có trong mã**. Tên và phạm vi có thể đổi. Quy trình này khác với mốc M3 hiện ghi trong [ROADMAP.md](ROADMAP.md) và ca kiểm thử trong [AI_AGENT.md](AI_AGENT.md); cần cập nhật hai tài liệu đó khi triển khai.
+> Luồng đặt hàng đã có trong mã theo quyết định 01/12/2026 ở đầu mục 2.1. `cancel_order` và các việc ở mục 2.3 **chưa có trong mã**; tên và phạm vi có thể đổi.
 
 ### 2.1. Luồng đặt hàng
 
-> **Quyết định ngày 01/12/2026, thay thiết kế "yêu cầu thanh toán" ngày 30/11 mô tả bên dưới.** Đơn `AWAITING_PAYMENT` được tạo khi khách xác nhận, trước khi trả tiền; SePay đối soát rồi mới chuyển `PAID`. Những đoạn bên dưới nói đơn chỉ được tạo khi tiền khớp không còn áp dụng. Phần máy chủ đã có trong mã, giao diện duyệt đơn chưa có, nên cờ `MESSENGER_AUTO_ORDER_ENABLED` phải giữ `false` cho đến khi có.
+> **Quyết định ngày 01/12/2026, thay thiết kế "yêu cầu thanh toán" ngày 30/11 mô tả bên dưới.** Đơn `AWAITING_PAYMENT` được tạo khi khách xác nhận, trước khi trả tiền; SePay đối soát rồi mới chuyển `PAID`. Những đoạn bên dưới nói đơn chỉ được tạo khi tiền khớp không còn áp dụng. Cả máy chủ và giao diện duyệt đơn đã có trong mã; cờ `MESSENGER_AUTO_ORDER_ENABLED` mặc định `false`.
 >
 > - Bot có thêm `quote_order` và `create_order` khi cờ máy chủ bật. `create_order` không nhận tham số: máy chủ dùng báo giá đang mở của hội thoại, và chỉ khi khách **đã nhận đúng nguyên văn** báo giá rồi nhắn tin mới. Máy chủ không chứng minh được tin đó là đồng ý; phần này do mô hình hiểu.
 > - Máy chủ dựng mọi tin của luồng đặt hàng. Chữ của mô hình bị bỏ.
@@ -201,7 +201,7 @@ Trợ lý của chủ shop chưa cần công cụ AI mới. Giao diện cần hi
 
 | Vấn đề | Quyết định | Việc phải làm |
 |---|---|---|
-| Tạo đơn | **Tự động tạo khi đã thanh toán**, qua yêu cầu thanh toán lưu trước | Thêm yêu cầu thanh toán; đổi luồng đối soát; cập nhật `server/src/services/ai/prompts/bot.md` để bot được báo giá và tạo yêu cầu thanh toán |
+| Tạo đơn | Quyết định 01/12/2026 (thay 30/11): **tạo đơn chờ thanh toán khi khách đồng ý**, tự động hoặc sau khi chủ shop duyệt tùy công tắc | Đã có `quote_order`, `create_order`, giao diện duyệt. Còn thiếu: báo chủ shop khi nhận tiền mà hết hàng |
 | Tin tự gửi | **Tin tư vấn cho khách và tin thanh toán kèm mã QR**; đã xác nhận cách chia tin và bước kiểm tra | Làm theo phạm vi, bước kiểm tra và điều kiện ở mục 2.1 |
 | Trừ tồn kho | **Chỉ trừ khi đã thanh toán**, không giữ hàng trước | Trừ trong cùng giao dịch tạo đơn |
 | Trả tiền nhưng hết hàng | **Vẫn tạo đơn, đánh dấu thiếu hàng**, báo chủ shop đổi hàng hoặc hoàn tiền | Thêm dấu thiếu hàng và việc cần xử lý. Hiện mã vẫn đánh dấu `PAID` khi không trừ được tồn kho, và không báo riêng việc thiếu hàng |

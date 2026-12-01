@@ -37,7 +37,9 @@ export async function listInbox(shopId, db) {
             (SELECT m.id FROM messages m WHERE m.conversation_id = c.id AND m.role = 'user'
               ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_inbound_id,
             (SELECT count(*)::int FROM messenger_outbox o
-              WHERE o.shop_id = c.shop_id AND o.conversation_id = c.id AND o.status = 'DRAFT') AS pending_drafts
+              WHERE o.shop_id = c.shop_id AND o.conversation_id = c.id AND o.status = 'DRAFT') AS pending_drafts,
+            (SELECT count(*)::int FROM order_requests r
+              WHERE r.shop_id = c.shop_id AND r.conversation_id = c.id AND r.status = 'PENDING') AS pending_orders
        FROM conversations c
        JOIN customers u ON u.id = c.customer_id AND u.shop_id = c.shop_id
        JOIN shops s ON s.id = c.shop_id

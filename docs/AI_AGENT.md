@@ -26,7 +26,7 @@ With `MESSENGER_AUTO_ORDER_ENABLED=true` the bot also gets two ordering tools. N
 | `quote_order` | products, quantities, size, colour, recipient details | The server checks and prices the basket, adds the mock shipping fee, saves a quote and writes the message for the customer. |
 | `create_order` | none | Uses the open quote, only after the customer received it unchanged and sent a new message. Makes an `AWAITING_PAYMENT` order, or a request for the owner to approve. |
 
-The server writes every message of this flow and drops the model's text. See [tools.md](tools.md), section 2.1. The approval screen is not built yet, so the flag stays off.
+The server writes every message of this flow and drops the model's text. See [tools.md](tools.md), section 2.1. The owner approves waiting requests in the Messenger inbox.
 
 ### Auto-send
 

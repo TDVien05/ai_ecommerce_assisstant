@@ -4,6 +4,7 @@ import type { ConversationsApi } from './types'
 const base = '/messenger'
 const conversation = (id: string) => `${base}/conversations/${encodeURIComponent(id)}`
 const draft = (id: string) => `${base}/drafts/${encodeURIComponent(id)}`
+const orderRequest = (id: string) => `${base}/order-requests/${encodeURIComponent(id)}`
 
 export const httpConversations: ConversationsApi = {
   list: (signal, options) => api.get(`${base}/conversations`, options?.refreshProfiles ? { refreshProfiles: '1' } : undefined, signal),
@@ -14,4 +15,7 @@ export const httpConversations: ConversationsApi = {
   approve: (id, content) => api.post(`${draft(id)}/approve`, content === undefined ? undefined : { content }),
   reject: (id) => api.post(`${draft(id)}/reject`),
   retry: (id) => api.post(`${draft(id)}/retry`),
+  orderRequests: (id, signal) => api.get(`${conversation(id)}/order-requests`, undefined, signal),
+  approveOrder: (id) => api.post(`${orderRequest(id)}/approve`),
+  rejectOrder: (id) => api.post(`${orderRequest(id)}/reject`),
 }

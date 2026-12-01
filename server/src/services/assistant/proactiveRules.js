@@ -124,6 +124,17 @@ export function messengerDraftNotice(pending, { now }) {
   }
 }
 
+export function orderRequestNotice(pending, { now }) {
+  if (!pending) return null
+  return {
+    key: `order-request:${pending.id}`, rule: 'order_request', priority: 1,
+    headline: `Có ${pending.total} đơn chờ bạn xác nhận`,
+    detail: 'Khách đã đồng ý đặt hàng. Mở Messenger để duyệt hoặc từ chối.',
+    ...link('messenger', 'Mở Messenger'),
+    result: result(now, 'Hộp thư Messenger', [count('Đơn chờ xác nhận', pending.total)]),
+  }
+}
+
 export function revenueNotice(facts, { now, year }) {
   const { revenueThreshold, revenueReminderPercent } = PROACTIVE_LIMITS
   const revenue = safeAmount(facts.revenue)

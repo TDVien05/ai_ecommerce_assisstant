@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { SendHorizontal } from 'lucide-react'
 import { AgentStep, Block, BlockBody, CustomerAvatar } from '@/components/flowy'
+import { OrderRequestStep } from './OrderRequestStep'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { conversationsApi, type ChatLine, type Conversation, type DeliveryStatus, type MessengerUpdate } from '@/lib/conversations'
+import { conversationsApi, type ChatLine, type Conversation, type DeliveryStatus, type MessengerUpdate, type OrderRequest } from '@/lib/conversations'
 
 const statusLabels: Record<DeliveryStatus, string> = {
   DRAFT: 'Chờ duyệt',
@@ -23,7 +24,7 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
 const time = (value: string) => dateTime.format(new Date(value))
 const FALLBACK_REFRESH_MS = 12_000
 type InboxItem = Conversation & { unread?: boolean }
-type Timeline = { id: string; items: ChatLine[] }
+type Timeline = { id: string; items: ChatLine[]; requests: OrderRequest[] }
 type DraftEdit = { conversationId: string; text: string }
 
 function visibleAnchor(container: HTMLElement, retained: Set<string>) {
@@ -60,6 +61,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
   const savedAnchor = useRef<ReturnType<typeof visibleAnchor>>(null)
   const current = items?.find((item) => item.id === selected)
   const lines = history?.id === selected ? history?.items : undefined
+  const pendingRequests = history?.id === selected ? history?.requests.filter((request) => request.status === 'PENDING') ?? [] : []
   const reportedError = error || listError || (historyError?.id === selected ? historyError.message : '')
   const message = selected ? composers[selected] ?? '' : ''
   const newDraft = lines?.find((line) => line.status === 'DRAFT')
@@ -139,7 +141,12 @@ export function MessengerPage({ demo }: { demo: boolean }) {
   useEffect(() => {
     if (!selected) return
     const request = new AbortController()
-    inbox.messages(selected, request.signal).then(({ items: next }) => {
+    // A failed order lookup must not hide the conversation: keep what was last shown for it.
+    const requests = inbox.orderRequests(selected, request.signal).then(({ items: found }) => found).catch(() => {
+      if (!request.signal.aborted) setError('Không tải được đơn chờ xác nhận.')
+      return loadedHistory.current?.id === selected ? loadedHistory.current.requests : []
+    })
+    Promise.all([inbox.messages(selected, request.signal), requests]).then(([{ items: next }, found]) => {
       if (request.signal.aborted || selected !== activeId.current) return
       setHistoryError(null)
       const previous = loadedHistory.current
@@ -151,7 +158,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       } else {
         savedAnchor.current = null
       }
-      const result = { id: selected, items: next }
+      const result = { id: selected, items: next, requests: found }
       loadedHistory.current = result
       setHistory(result)
     }).catch((err: unknown) => {
@@ -274,9 +281,10 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                     <span aria-hidden="true">·</span>
                     <time className="shrink-0" dateTime={item.updatedAt}>{time(item.updatedAt)}</time>
                   </span>
-                  {(item.unread || !!item.pendingDrafts) && <span className="mt-1 flex flex-wrap gap-1">
+                  {(item.unread || !!item.pendingDrafts || !!item.pendingOrders) && <span className="mt-1 flex flex-wrap gap-1">
                     {item.unread && <Badge variant="outline">Tin chưa xem</Badge>}
                     {!!item.pendingDrafts && <Badge variant="outline">{item.pendingDrafts} nháp chờ duyệt</Badge>}
+                    {!!item.pendingOrders && <Badge variant="outline">{item.pendingOrders} đơn chờ xác nhận</Badge>}
                   </span>}
                 </span>
               </button>
@@ -317,7 +325,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                     const incoming = line.role === 'user'
                     const startsGroup = lines[index - 1]?.role !== line.role
                     const endsGroup = lines[index + 1]?.role !== line.role
-                    const sender = incoming ? 'Khách' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'
+                    const sender = incoming ? 'Khách' : line.source === 'order' ? 'Đơn hàng' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'
                     return <div key={line.id} data-message-id={line.id} className={`shrink-0 first:mt-auto ${startsGroup ? 'pt-2' : ''}`}>
                     {line.status === 'DRAFT' && !demo ? (
                       <AgentStep
@@ -376,6 +384,22 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                     )}
                   </div>
                   })}
+                  {!demo && pendingRequests.map((request) => <div key={request.id} className="shrink-0 pt-2">
+                    <OrderRequestStep
+                      request={request}
+                      disabled={busy}
+                      onApprove={() => void act(async () => {
+                        const { request: ordered, deliveries } = await inbox.approveOrder(request.id)
+                        setNotice(deliveries.length === 2 && deliveries.every((delivery) => delivery.status === 'SENT')
+                          ? `Đã tạo đơn ${ordered.paymentCode} và gửi mã QR cho khách.`
+                          : `Đã tạo đơn ${ordered.paymentCode}. Có tin thanh toán chưa gửi xong, bạn kiểm tra trong hội thoại.`)
+                      })}
+                      onReject={() => void act(async () => {
+                        await inbox.rejectOrder(request.id)
+                        setNotice('Đã từ chối đơn. Khách không nhận tin nào.')
+                      })}
+                    />
+                  </div>)}
                 </div>
                 {newMessages && <Button variant="outline" className="mb-2 self-center" onClick={() => {
                   const pane = timeline.current

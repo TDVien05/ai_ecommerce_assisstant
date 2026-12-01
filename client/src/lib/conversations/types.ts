@@ -8,12 +8,14 @@ export type Conversation = ProfileImage & {
   lastMessage: string | null
   updatedAt: string
   pendingDrafts?: number
+  /** Đơn khách đã đồng ý, đang chờ chủ shop xác nhận. */
+  pendingOrders?: number
   lastInboundId?: string | null
 }
 export type MessengerUpdate = {
   type: 'messenger'
   conversationId: string
-  change: 'inbound' | 'draft' | 'delivery' | 'pause' | 'profile'
+  change: 'inbound' | 'draft' | 'delivery' | 'pause' | 'profile' | 'order'
 }
 type DraftResponse = { draft: { status: DeliveryStatus; failureReason?: string | null } }
 export type DeliveryStatus = 'DRAFT' | 'APPROVED' | 'SENDING' | 'SENT' | 'FAILED' | 'UNKNOWN' | 'REJECTED' | 'EXPIRED'
@@ -23,12 +25,33 @@ export type ChatLine = {
   content: string
   createdAt: string
   status?: DeliveryStatus | null
-  source?: 'bot' | 'bot_auto' | 'owner' | 'assistant' | null
+  source?: 'bot' | 'bot_auto' | 'owner' | 'assistant' | 'order' | null
   failureReason?: string | null
   failureMessage?: string | null
   canRetry?: boolean
 }
+/** Yêu cầu đặt hàng qua bot. Mọi số tiền do máy chủ tính. */
+export type OrderRequest = {
+  id: string
+  status: 'PENDING' | 'ORDERED' | 'REJECTED'
+  items: { name: string; quantity: number; size: string | null; color: string | null; unitPrice: number }[]
+  recipientName: string
+  recipientPhone: string
+  recipientAddress: string
+  province: string
+  subtotal: number
+  shippingFee: number
+  total: number
+  shippingZone: string
+  shippingFeeVersion: string
+  paymentCode: string | null
+  createdAt: string
+}
 export interface ConversationsApi {
+  orderRequests(id: string, signal?: AbortSignal): Promise<{ items: OrderRequest[] }>
+  /** Tạo đơn và gửi tin thanh toán. Gọi lại không tạo thêm đơn. */
+  approveOrder(requestId: string): Promise<{ request: OrderRequest; deliveries: { status: DeliveryStatus }[] }>
+  rejectOrder(requestId: string): Promise<{ request: OrderRequest }>
   list(signal?: AbortSignal, options?: { refreshProfiles?: boolean }): Promise<{ items: Conversation[] }>
   reportImageError(id: string, version: string): Promise<void>
   messages(id: string, signal?: AbortSignal): Promise<{ items: ChatLine[] }>

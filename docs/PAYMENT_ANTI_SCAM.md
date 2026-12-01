@@ -3,16 +3,11 @@
 ## Core principle
 **The only source of truth is SePay's balance-change webhook.** Screenshots, "I've paid" messages or receipts sent by the customer are **never** used to confirm an order, because that is the most common scam (fake or edited receipts).
 
-## Planned change (not in code yet)
+## Orders from the Messenger bot
 
-The rest of this document describes the current code, where an order exists before payment. Under the plan in [tools.md](tools.md):
+Decided on 01/12/2026, replacing the earlier "payment request" plan: an `AWAITING_PAYMENT` order is created when the customer agrees to the server's quote, automatically or after the owner approves ([tools.md](tools.md), section 2.1). Everything below applies to it unchanged. The core principle also holds: only the verified webhook proves payment, and the model can neither confirm money nor mark an order as paid.
 
-- The server first stores a **payment request** (code, items, prices, shipping fee, 30-minute deadline). It is not an order.
-- The paid order is created only when a verified webhook matches the code, receiving account and amount, in **one DB transaction** with the ledger entry and the stock decrement. A repeated webhook must not create a second order.
-- Short, late or wrong-account transfers create no order; they are recorded and the owner gets a task.
-- If stock is short, the paid order is still created, flagged and reported to the owner. Stock never goes negative, and the quantity actually taken is recorded per line.
-
-The core principle above does not change: only the verified webhook proves payment, and the model can neither confirm money nor create a paid order.
+Known gap: if stock is gone when the money arrives, the order still becomes `PAID`, the stock is not reduced and the owner is not told. Planned: flag the shortage and give the owner a task.
 
 ## Payment code generation
 - Each order has a unique `payment_code`: a fixed prefix + a random string, e.g. `DH8F3K2A` (excluding easily confused characters such as `0/O`, `1/I`).
