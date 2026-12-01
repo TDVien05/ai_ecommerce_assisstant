@@ -139,6 +139,24 @@ test('shop chưa cấu hình secret: route theo shopId trả 503', async (t) => 
   }
 })
 
+test('lưu và xoá secret trả về đủ cấu hình như khi tải trang', async (t) => {
+  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
+  const { shop, account } = await seedShopWithSecret('secret-truoc-khi-doi-1234567890')
+  try {
+    const service = await import('../src/services/shop/payment.service.js')
+    const expected = { bankAccountNumber: account, webhookPath: `/webhooks/sepay/${shop.id}`, encryptionConfigured: true }
+    const saved = await service.setPaymentSecret(shop.id, { secret: 'secret-moi-cua-shop-abcd1234' })
+    assert.deepEqual(saved, { ...expected, provider: 'sepay', hasSecret: true, secretMask: '****1234' })
+    assert.deepEqual(saved, await service.getPaymentConfig(shop.id))
+    assert.doesNotMatch(JSON.stringify(saved), /secret-moi-cua-shop/)
+    const cleared = await service.clearPaymentSecret(shop.id)
+    assert.deepEqual(cleared, { ...expected, provider: null, hasSecret: false, secretMask: null })
+    assert.deepEqual(cleared, await service.getPaymentConfig(shop.id))
+  } finally {
+    await dropShops(shop.id)
+  }
+})
+
 test('shop A không đọc được secret của shop B qua API cấu hình', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const a = await seedShopWithSecret('secret-shop-A-1234567890abcdef')

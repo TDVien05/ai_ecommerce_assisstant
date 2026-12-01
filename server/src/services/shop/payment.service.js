@@ -67,12 +67,8 @@ export async function setPaymentSecret(shopId, input) {
   const encrypted = encryptSecret(parsed.data.secret)
   await shopRepo.saveWebhookSecret(shopId, encrypted, parsed.data.provider)
 
-  return {
-    provider: parsed.data.provider,
-    hasSecret: true,
-    secretMask: maskSecret(parsed.data.secret),
-    webhookPath: `/webhooks/sepay/${shopId}`,
-  }
+  // The settings page replaces its state with this, so it must be the whole configuration.
+  return getPaymentConfig(shopId)
 }
 
 /** Remove the secret: the shop stops accepting webhook deliveries until it sets a new one. */
@@ -82,5 +78,5 @@ export async function clearPaymentSecret(shopId) {
   if (!shop) throw appError('SHOP_NOT_FOUND', 'Không tìm thấy cửa hàng.')
 
   await shopRepo.saveWebhookSecret(shopId, null, null)
-  return { provider: null, hasSecret: false, secretMask: null }
+  return getPaymentConfig(shopId)
 }
