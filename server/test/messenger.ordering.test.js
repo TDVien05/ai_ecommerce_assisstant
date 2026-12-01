@@ -436,3 +436,71 @@ dbTest('"Đồng ý" khi chờ duyệt thành yêu cầu chờ; không có báo 
   assert.equal((await turn(drafts, early)).draft.content, MODEL_TEXT)
   assert.equal((await rows('orders', drafts)).length, 0)
 })
+
+const switchBank = async (shop) => {
+  const account = String(randomInt(10 ** 9, 10 ** 10))
+  await pool.query("UPDATE shops SET bank_code = 'VCB', bank_account_number = $2, bank_account_name = 'CHU MOI' WHERE id = $1", [shop.id, account])
+  return account
+}
+
+/** What the model would read on the customer's next message. */
+async function modelContext(shop, psid, text) {
+  const chat = await say(shop, text, { psid })
+  let seen
+  await answerCustomer({ shopId: shop.id, ...chat, runAi: async (options) => {
+    seen = JSON.stringify(options.messages)
+    return { text: 'Chào bạn.', toolCalls: [], stopReason: 'answer' }
+  } })
+  return seen
+}
+
+dbTest('đổi ngân hàng: mô hình không đọc được tài khoản trong tin chuyển khoản cũ', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  mockMeta(t)
+  const { chat } = await ask(shop)
+  await agree(shop, chat.psid)
+  const [order] = await rows('orders', shop)
+  await switchBank(shop)
+  const context = await modelContext(shop, chat.psid, 'Cho mình xin lại thông tin thanh toán')
+  assert.ok(!context.includes(shop.bank_account_number), 'old account number leaked to the model')
+  assert.ok(!context.includes('SHOP THU'), 'old account name leaked to the model')
+  assert.ok(context.includes(order.payment_code), 'the model still knows which order was sent')
+})
+
+dbTest('khách xin gửi lại: máy chủ gửi tin chuyển khoản và QR theo ngân hàng hiện tại, không tạo thêm đơn', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const sent = mockMeta(t)
+  const { chat } = await ask(shop)
+  await agree(shop, chat.psid)
+  const [order] = await rows('orders', shop)
+  const account = await switchBank(shop)
+  const again = await say(shop, 'Gửi lại mã QR giúp mình', { psid: chat.psid })
+  const result = await turn(shop, again, call('resend_payment_info'))
+  assert.equal(result.reason, 'payment_resent')
+  assert.equal((await rows('orders', shop)).length, 1)
+  const [text, qr] = sent.slice(-2)
+  for (const part of [order.payment_code, 'VCB', account, 'CHU MOI', 'bỏ qua mã QR cũ']) assert.ok(text.text.includes(part), part)
+  assert.ok(!text.text.includes(shop.bank_account_number))
+  const url = new URL(qr.attachment.payload.url)
+  assert.ok(url.pathname.includes(`VCB-${account}-`))
+  assert.deepEqual([url.searchParams.get('amount'), url.searchParams.get('addInfo')], ['345000', order.payment_code])
+
+  // The same customer message never sends twice.
+  const count = sent.length
+  await turn(shop, again, call('resend_payment_info'))
+  assert.equal(sent.length, count)
+})
+
+dbTest('xin gửi lại khi không còn đơn chờ trả tiền thì không gửi thông tin chuyển khoản', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const sent = mockMeta(t)
+  const { chat } = await ask(shop)
+  await agree(shop, chat.psid)
+  await pool.query("UPDATE orders SET expires_at = now() - interval '1 minute' WHERE shop_id = $1", [shop.id])
+  const count = sent.length
+  const again = await say(shop, 'Gửi lại mã QR giúp mình', { psid: chat.psid })
+  await turn(shop, again, call('resend_payment_info'))
+  assert.equal(sent.length, count + 1)
+  assert.ok(sent.at(-1).text.includes('không còn đơn nào chờ thanh toán'))
+  assert.ok(!sent.at(-1).text.includes(shop.bank_account_number))
+})

@@ -166,7 +166,7 @@ test('tắt cờ máy chủ thì bot không có công cụ đặt đơn', async 
     return { text: greeting, ...model() }
   } })
   assert.equal(seen.tools.length, 5)
-  assert.ok(!seen.tools.includes('quote_order') && !seen.tools.includes('create_order'))
+  assert.ok(!['quote_order', 'create_order', 'resend_payment_info'].some((name) => seen.tools.includes(name)))
   assert.ok(seen.system.includes('Không tạo đơn'))
 })
 

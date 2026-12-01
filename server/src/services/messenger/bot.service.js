@@ -7,6 +7,7 @@ import { env } from '../../config/env.js'
 import { openQuoteMessage, orderMessageKeys } from '../orders/order-request.service.js'
 import { createOrderTool, orderTools } from './tools/order.tools.js'
 import { isOrderAgreement } from './order-agreement.js'
+import { extractPaymentCode } from '../../lib/payment.js'
 import { botDedupeKey, MAX_MESSENGER_TEXT_LENGTH, stageBotDraft } from './draft.service.js'
 import { botTools } from './tools/bot.tools.js'
 import { logger } from '../../lib/logger.js'
@@ -14,18 +15,32 @@ import { requestProactiveScan } from '../assistant/proactive.service.js'
 
 const HISTORY_LIMIT = 20
 
+const accountDetails = /số tài khoản|chủ tài khoản|ngân hàng\s*:|nội dung chuyển khoản|(?<!\p{L})stk(?!\p{L})/iu
+const accountNumberNearBank = (text) => /tài khoản|ngân hàng|chuyển/iu.test(text) && /\d{6,}/u.test(text.replace(/(?<=\d)[ .-]+(?=\d)/g, ''))
+
+/**
+ * A sent message keeps the account that was current then. The shop may have changed it since, so the
+ * model must not read it, or it will repeat it to the customer.
+ */
+function withoutAccountDetails(content) {
+  const text = content.normalize('NFC')
+  if (!accountDetails.test(text) && !accountNumberNearBank(text)) return content
+  const code = extractPaymentCode(text)
+  return `[Shop đã gửi thông tin chuyển khoản${code ? ` của đơn ${code}` : ''}. Chi tiết đã được lược bỏ vì có thể đã đổi.]`
+}
+
 export function toChatMessages(rows) {
   return rows
     .filter((row) => row.role === 'user' || row.role === 'assistant')
     .filter((row) => typeof row.content === 'string' && row.content.trim())
     .map((row) => ({
       role: row.role,
-      content: row.role === 'assistant' ? row.content : wrapUntrusted(row.content, 'tin_nhan_khach'),
+      content: row.role === 'assistant' ? withoutAccountDetails(row.content) : wrapUntrusted(row.content, 'tin_nhan_khach'),
     }))
 }
 
 const NO_ORDERING_RULE = 'Nếu khách muốn đặt hàng, ghi nhận sản phẩm và số lượng họ muốn để chủ shop kiểm tra. Không tạo đơn, yêu cầu chuyển tiền, cung cấp mã QR hoặc nói rằng đã tạo đơn hay gửi mã. Không nói đã chuyển thông tin cho chủ shop nếu chưa gọi công cụ chuyển hội thoại.'
-const ORDERING_RULE = 'Khi khách muốn mua, tìm sản phẩm rồi gọi `quote_order`, kể cả khi còn thiếu thông tin. Chỉ gọi `create_order` khi khách đã nhận báo giá và tin mới nhất đồng ý đặt. Máy chủ tự soạn tin báo giá, tin thanh toán và mã QR: không tự viết số tiền, số tài khoản hay mã đơn, và không nói đã tạo đơn.'
+const ORDERING_RULE = 'Khi khách muốn mua, tìm sản phẩm rồi gọi `quote_order`, kể cả khi còn thiếu thông tin. Chỉ gọi `create_order` khi khách đã nhận báo giá và tin mới nhất đồng ý đặt. Máy chủ tự soạn tin báo giá, tin thanh toán và mã QR: không tự viết số tiền, số tài khoản hay mã đơn, và không nói đã tạo đơn. Khách hỏi lại thông tin chuyển khoản, số tài khoản hay mã QR thì gọi `resend_payment_info`, không trả lời bằng nội dung tin cũ.'
 
 export function buildBotMessages({ shopName, history, ordering = false }) {
   return [
@@ -117,9 +132,11 @@ export async function answerCustomer({
   const order = turn.order
   // The order exists or waits for the owner: the model's text is dropped. In the waiting case the
   // customer is told nothing.
-  if (order?.payment || order?.pending) {
-    const deliveries = order.payment ? await sendOrderMessages(shopId, orderMessageKeys(order.payment)) : []
-    return { drafted: false, reason: order.payment ? 'order_created' : 'order_pending', deliveries }
+  if (order?.payment || order?.pending || order?.resend) {
+    const keys = order.payment ? orderMessageKeys(order.payment) : order.resend
+    const deliveries = keys ? await sendOrderMessages(shopId, keys) : []
+    const reason = order.payment ? 'order_created' : order.resend ? 'payment_resent' : 'order_pending'
+    return { drafted: false, reason, deliveries }
   }
   if (order?.handover) {
     handover = true
