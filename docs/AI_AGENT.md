@@ -21,9 +21,9 @@ The bot uses the [Messenger prompt](../server/src/services/ai/prompts/bot.md) to
 
 Order proposals and QR messages are in development.
 
-### Planned change: auto-send (not in code yet)
+### Auto-send
 
-Decided on 30/11/2026. Two kinds of message will be sent without owner approval: **product advice written by the model** and the **payment message with a VietQR code built by the server**. Advice must pass server checks first; a message that fails or cannot be checked stays a draft. Complaints, refunds, cancellation requests, stock shortages and fallback replies stay with the owner. The classification, checks and sending conditions are in [tools.md](tools.md), section 2.1. Until this ships, the rule above applies: only approved text goes to Meta.
+When the shop picks auto-send and `MESSENGER_AUTO_SEND_ENABLED` is on, **product advice written by the model** is sent without owner approval if it passes the server checks in `auto-reply-policy.js`; otherwise it stays a draft. Money in a reply also needs the payment toggle. Complaints, refunds, cancellation requests, stock shortages and fallback replies stay with the owner. The **payment message with a VietQR code built by the server** is not in code yet. See [MESSENGER.md](MESSENGER.md) and [tools.md](tools.md), section 2.1.
 
 Planned bot tools: `quote_order`, `create_payment_request` and `cancel_order` (proposal only). None of them confirms a payment or creates a paid order.
 

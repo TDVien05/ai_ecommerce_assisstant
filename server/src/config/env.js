@@ -38,6 +38,9 @@ const schema = z.object({
   FB_VERIFY_TOKEN: optional,
   GRAPH_API_VERSION: z.string().default('v23.0'),
   MESSENGER_AUTO_SEND_ENABLED: z.preprocess((v) => v === '' || v === undefined ? 'false' : v, z.enum(['true', 'false'])).transform((v) => v === 'true'),
+  // Automatic replies per Vietnam day. An empty value keeps the default; 0 sends nothing automatically.
+  MESSENGER_AUTO_SEND_CONVERSATION_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().nonnegative().default(3)),
+  MESSENGER_AUTO_SEND_SHOP_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().nonnegative().default(30)),
 
   // SePay (required from M4)
   SEPAY_WEBHOOK_API_KEY: optional,

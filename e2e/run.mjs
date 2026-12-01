@@ -250,7 +250,7 @@ try {
   await notice.getByText('Có 1 tin khách chờ duyệt', { exact: true }).waitFor()
   await notice.getByRole('button', { name: 'Mở Messenger', exact: true }).click()
   await page.getByRole('button', { name: /Minh Anh.*nháp chờ duyệt/ }).click()
-  const customerAvatar = page.getByRole('region', { name: 'Nội dung hội thoại' }).locator('img')
+  const customerAvatar = page.getByRole('region', { name: 'Nội dung hội thoại' }).locator('img').first()
   await customerAvatar.waitFor()
   assert.equal(await customerAvatar.getAttribute('referrerpolicy'), 'no-referrer')
   const timeline = page.getByRole('region', { name: 'Tin nhắn', exact: true })
@@ -354,7 +354,7 @@ try {
 
   await page.getByRole('button', { name: 'Đổi giao diện sáng/tối' }).click()
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
-  await page.setViewportSize({ width: 800, height: 900 })
+  await page.setViewportSize({ width: 800, height: 600 })
   await page.getByText(approvedContent, { exact: true }).first().waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Hộp thư tối tràn chiều ngang')
   await page.getByRole('button', { name: 'Tắt AI cho hội thoại này' }).click()

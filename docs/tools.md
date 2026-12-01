@@ -92,7 +92,7 @@ AI không tạo đơn đã thanh toán và không xác nhận tiền. Bước 5 
 
 Chủ shop chọn **Duyệt trước khi gửi** (mặc định) hoặc **Tự gửi** trong Cấu hình Facebook. Bật tự gửi cần nhập lại mật khẩu. Tắt không cần mật khẩu. Cửa hàng thử không bật được. Máy chủ có cờ `MESSENGER_AUTO_SEND_ENABLED` mặc định tắt.
 
-Tin có giá, tổng tiền, yêu cầu chuyển khoản, số tài khoản, mã thanh toán hoặc QR thuộc nhóm tiền. Chúng mặc định giữ nháp. Khi được mở rộng hỗ trợ tự gửi, chúng cần công tắc **Tự gửi cả tin thanh toán**, bật sau chế độ tự gửi và cần nhập lại mật khẩu. Phiên bản hiện tại kiểm được lời chào, xác nhận còn hàng, giá sản phẩm và tổng của đơn hiện có đang chờ thanh toán. Gửi QR và luồng đặt đơn ở mục này vẫn là kế hoạch.
+Tin có giá, tổng tiền, yêu cầu chuyển khoản, số tài khoản, mã thanh toán hoặc QR thuộc nhóm tiền. Chúng mặc định giữ nháp. Khi được mở rộng hỗ trợ tự gửi, chúng cần công tắc **Tự gửi cả tin thanh toán**, bật sau chế độ tự gửi và cần nhập lại mật khẩu. Phiên bản hiện tại tự gửi tin tư vấn qua bước kiểm tra theo mẫu chữ; xác nhận còn hàng, giá của đúng một sản phẩm và tổng của đơn đang chờ thanh toán phải đúng mẫu và khớp dữ liệu. Số lượng tồn và size, màu còn hàng chưa được đối chiếu riêng, nên tin nói về tồn kho ngoài mẫu vẫn chờ duyệt. Gửi QR và luồng đặt đơn ở mục này vẫn là kế hoạch.
 
 ##### Phân loại tin
 
