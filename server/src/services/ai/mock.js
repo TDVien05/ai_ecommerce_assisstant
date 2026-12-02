@@ -3,6 +3,7 @@
 // setMockReplies([...]) — each reply is an assistant message ({ content } or { tool_calls }).
 
 import { readFileSync } from 'node:fs'
+import { AiUnavailableError } from './errors.js'
 
 let queue = []
 const calls = []
@@ -35,8 +36,11 @@ export async function chat({ role, messages }) {
     calls.push({ role, messages: structuredClone(messages) })
   }
   const scripted = queue.shift()
-  if (process.env.NODE_ENV === 'test' && process.env.AI_MOCK === 'true' && process.env.AI_MOCK_SCRIPT && Number.isFinite(scripted?.delayMs)) {
-    await new Promise((resolve) => setTimeout(resolve, Math.min(30000, Math.max(0, scripted.delayMs))))
+  if (process.env.NODE_ENV === 'test' && process.env.AI_MOCK === 'true') {
+    if (Number.isFinite(scripted?.delayMs)) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(30000, Math.max(0, scripted.delayMs))))
+    }
+    if (scripted?.unavailable) throw new AiUnavailableError('timeout')
   }
   const message = scripted
     ? { role: 'assistant', content: scripted.content ?? null, ...(scripted.tool_calls ? { tool_calls: scripted.tool_calls } : {}) }
