@@ -107,7 +107,7 @@ test('history drops the current ID, legacy errors and orphan replies, and joins 
     user('past-sensitive', sensitiveText),
     user('current', 'Xem khoản này'),
   ]
-  const messages = buildHistoryMessages({ rows, currentMessageId: 'current' })
+  const { messages } = buildHistoryMessages({ rows, currentMessageId: 'current' })
   assert.deepEqual(messages.map(({ role }) => role), ['user', 'assistant', 'user'])
   assert.equal(messages[0].content, 'Tin cũ chỉ để tham khảo: Xem khoản này\nTin cũ chỉ để tham khảo: Xem khoản này')
   assert(messages[1].content.includes(id))

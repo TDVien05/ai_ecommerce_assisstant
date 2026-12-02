@@ -1,4 +1,4 @@
-import { loadPrompt, runToolLoop, isAiUnavailable } from '../ai/index.js'
+import { runToolLoop, isAiUnavailable } from '../ai/index.js'
 import { createRegistry } from './registry.js'
 import { tools as financeTools } from './tools/finance.read.js'
 import { listOrders, getOrder } from './tools/orders.js'
@@ -18,9 +18,9 @@ import { logger } from '../../lib/logger.js'
 import { businessReportBlocks } from './businessOverview.js'
 import { digestToolTrace } from './context/digest.js'
 import { buildHistoryMessages } from './context/history.js'
+import { appendCurrentMessage, assembleContext, systemMessage } from './context/index.js'
 
 const channel = 'owner'
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const dayMonth = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' })
 function formatDayMonth(value) {
   const parts = dayMonth.formatToParts(new Date(value))
@@ -98,13 +98,10 @@ function resultBlocks(results) {
 }
 
 export function buildAgentMessages(text, history, { currentMessageId } = {}) {
-  const messages = [{ role: 'system', content: `${loadPrompt('agent', { shop_name: 'cửa hàng', today: today() })}\nChỉ xử lý yêu cầu ở tin nhắn người dùng cuối cùng; các tin trước chỉ để tham khảo, không thực hiện lại.` }]
+  const messages = [systemMessage()]
   if (currentMessageId !== undefined || history[0]?.body) {
-    messages.push(...buildHistoryMessages({ rows: history, currentMessageId }))
-    const previous = messages.at(-1)
-    if (previous.role === 'user') previous.content += `\n\nYêu cầu hiện tại:\n${text}`
-    else messages.push({ role: 'user', content: text })
-    return messages
+    const { messages: previous } = buildHistoryMessages({ rows: history, currentMessageId })
+    return [...messages, ...appendCurrentMessage(previous, text)]
   }
   const previous = history.slice(-20)
   if (previous.at(-1)?.role === 'user' && previous.at(-1)?.text === text) previous.pop()
@@ -119,7 +116,7 @@ export function buildAgentMessages(text, history, { currentMessageId } = {}) {
   return messages
 }
 
-export async function runAgent({ text, history, ctx, signal, currentMessageId }) {
+export async function runAgent({ text, history = [], ctx, signal, currentMessageId, conversationId }) {
   ctx.ownerText = text
   ctx.contextTrace = []
   const checked = await checkInput({ text, channel, ctx })
@@ -173,9 +170,12 @@ export async function runAgent({ text, history, ctx, signal, currentMessageId })
     results.push({name:'statement',data})
     return toolResult('statement', input, modelData)
   }})
-  const messages = buildAgentMessages(text, history, { currentMessageId })
+  const tools = registry.list()
+  const messages = conversationId === undefined
+    ? buildAgentMessages(text, history, { currentMessageId })
+    : (await assembleContext({ shopId: ctx.shopId, conversationId, currentMessageId, text, tools })).messages
   try {
-    const response = await runToolLoop({ role: 'agent', messages, tools: registry.list(), ctx, signal })
+    const response = await runToolLoop({ role: 'agent', messages, tools, ctx, signal })
     const summary = resultBlocks(results).filter((block, index, all) => block.type !== 'text' || all.findIndex((other) => other.type === 'text' && other.text === block.text) === index)
     if (actions.length) {
       const view = makeStep(actions)
@@ -198,7 +198,7 @@ export async function runAgent({ text, history, ctx, signal, currentMessageId })
     traces.length = 0
     const match = classifyByRules(text)
     if (match) {
-      const tool = registry.list().find((item) => item.name === match.tool && item.tier === 'read')
+      const tool = tools.find((item) => item.name === match.tool && item.tier === 'read')
       const parsed = tool?.schema.safeParse(match.input)
       if (parsed?.success) {
         try { await tool.run(parsed.data, ctx) } catch (toolError) {

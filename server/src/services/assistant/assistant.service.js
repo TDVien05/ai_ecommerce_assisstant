@@ -70,9 +70,8 @@ export async function sendMessage({ shopId, userId }, { conversationId, text, at
     setImmediate(async () => {
       try {
         if (controller.signal.aborted) return
-        const history = await store.historyRows(shopId, conversationId)
         const ctx = { shopId, userId, runId: randomUUID() }
-        const blocks = await runAgent({ text, history, ctx, signal: controller.signal, currentMessageId: message.id })
+        const blocks = await runAgent({ text, ctx, signal: controller.signal, conversationId, currentMessageId: message.id })
         if (controller.signal.aborted) return
         const reply = { id: randomUUID(), role: 'assistant', blocks }
         await withTransaction(async (client) => {
