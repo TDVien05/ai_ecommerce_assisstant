@@ -1,6 +1,18 @@
-# Flowy
+<h1 align="center">Flowy</h1>
 
-![Trang giới thiệu Flowy](docs/images/landing.png)
+<p align="center"><b>Trợ lý vận hành dòng tiền bằng AI cho hộ kinh doanh</b></p>
+
+<p align="center">
+  <a href="https://flowy.vientruong.site">Dùng thử</a> ·
+  <a href="#tính-năng-chính">Tính năng</a> ·
+  <a href="#kiến-trúc">Kiến trúc</a> ·
+  <a href="#chạy-bằng-docker-compose">Cài đặt</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/landing-dark.png">
+  <img alt="Trang giới thiệu Flowy" src="docs/images/landing.png">
+</picture>
 
 **Flowy** là trợ lý vận hành dòng tiền bằng AI dành cho hộ kinh doanh bán hàng trực tuyến. Chủ cửa hàng trao đổi với Flowy trong một khung chat trung tâm để tra cứu số liệu, ghi sổ thu chi, nhập sao kê ngân hàng, xử lý đơn hàng và cảnh báo. Song song, Flowy hỗ trợ chăm sóc khách hàng qua Facebook Messenger: tư vấn sản phẩm, báo giá và tạo đơn chờ thanh toán, với tiền về được xác nhận tự động qua SePay.
 
@@ -15,16 +27,17 @@ Sản phẩm được phát triển cho **MoMo Tech Contest 2026** với chủ �
 
 1. [Bài toán](#bài-toán)
 2. [Giải pháp](#giải-pháp)
-3. [Tính năng chính](#tính-năng-chính)
-4. [Nguyên tắc an toàn](#nguyên-tắc-an-toàn)
-5. [Kiến trúc](#kiến-trúc)
-6. [Chạy bằng Docker Compose](#chạy-bằng-docker-compose)
-7. [Kiểm thử](#kiểm-thử)
-8. [Biến môi trường](#biến-môi-trường)
-9. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-10. [Tài liệu kỹ thuật](#tài-liệu-kỹ-thuật)
-11. [Giới hạn hiện tại](#giới-hạn-hiện-tại)
-12. [Nhóm phát triển](#nhóm-phát-triển)
+3. [Giao diện](#giao-diện)
+4. [Tính năng chính](#tính-năng-chính)
+5. [Nguyên tắc an toàn](#nguyên-tắc-an-toàn)
+6. [Kiến trúc](#kiến-trúc)
+7. [Chạy bằng Docker Compose](#chạy-bằng-docker-compose)
+8. [Kiểm thử](#kiểm-thử)
+9. [Biến môi trường](#biến-môi-trường)
+10. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+11. [Tài liệu kỹ thuật](#tài-liệu-kỹ-thuật)
+12. [Giới hạn hiện tại](#giới-hạn-hiện-tại)
+13. [Nhóm phát triển](#nhóm-phát-triển)
 
 ---
 
@@ -39,6 +52,21 @@ Flowy đặt AI làm lớp vận hành, còn chủ cửa hàng giữ vai trò ng
 - **AI đọc và đề xuất, con người duyệt.** Trợ lý được đọc dữ liệu của cửa hàng để trả lời và phân tích. Mọi thay đổi dữ liệu do AI đề xuất đều hiển thị dưới dạng thẻ chờ duyệt và có thể hoàn tác.
 - **Số liệu đến từ máy chủ, không do mô hình tự tính.** Giá, tồn kho, tổng tiền và trạng thái thanh toán luôn được truy vấn từ cơ sở dữ liệu thông qua công cụ.
 - **Tiền chỉ được xác nhận bởi ngân hàng.** Chỉ webhook biến động số dư của SePay, đã xác thực chữ ký, mới chuyển đơn sang trạng thái đã thanh toán. AI không có công cụ nào để làm việc này.
+
+## Giao diện
+
+Trang giới thiệu dùng cảnh 3D bằng Three.js, hỗ trợ chế độ sáng, chế độ tối và màn hình điện thoại.
+
+<table>
+  <tr>
+    <td width="70%"><img alt="Trang giới thiệu, chế độ tối" src="docs/images/landing-dark.png"></td>
+    <td width="30%"><img alt="Trang giới thiệu trên điện thoại" src="docs/images/landing-mobile.png"></td>
+  </tr>
+  <tr>
+    <td align="center">Máy tính, chế độ tối</td>
+    <td align="center">Điện thoại</td>
+  </tr>
+</table>
 
 ## Tính năng chính
 
