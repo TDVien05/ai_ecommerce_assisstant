@@ -12,6 +12,7 @@ import { SourcesPage } from '@/features/sources/SourcesPage'
 import { ShopSettings } from '@/features/settings/ShopSettings'
 import { FacebookSettings } from '@/features/settings/FacebookSettings'
 import { BankSettings } from '@/features/settings/BankSettings'
+import { MemorySettings } from '@/features/settings/MemorySettings'
 import { isReal } from '@/lib/realApi'
 
 /** Trang chức năng. "Sổ thu chi" có danh sách giao dịch; phần còn lại chưa nối dữ liệu. */
@@ -58,10 +59,11 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
           <SourcesPage allowMock={allowMock} />
         ) : id === 'settings' ? (
           showShop ? <Tabs defaultValue="shop" className="gap-4">
-            <TabsList variant="line">
+            <TabsList variant="line" className="h-auto max-w-full flex-wrap justify-start">
               <TabsTrigger value="shop">Cấu hình cửa hàng</TabsTrigger>
               <TabsTrigger value="facebook">Cấu hình Facebook</TabsTrigger>
               <TabsTrigger value="bank">Cấu hình ngân hàng</TabsTrigger>
+              <TabsTrigger value="memory">Trí nhớ của trợ lý</TabsTrigger>
             </TabsList>
             <TabsContent value="shop">
               {!isReal('shop') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}
@@ -74,6 +76,7 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
               {!isReal('shop') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}
               <BankSettings />
             </TabsContent>
+            <TabsContent value="memory"><MemorySettings /></TabsContent>
           </Tabs> : <FacebookSettings />
         ) : (
           <Empty about={about} />

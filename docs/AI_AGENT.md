@@ -53,9 +53,13 @@ Tin nhắn đã lưu vẫn xuất hiện khi tải lại. Nút **Chat trung tâm
 
 Máy chủ lấy tối đa 60 tin gần nhất. Tóm lược công cụ giữ dữ liệu có cấu trúc và mã cần để tham chiếu, rồi đưa vào ngữ cảnh dưới dạng văn bản có thẻ dữ liệu. Trạng thái đề xuất được lấy ở thời điểm đọc. Tin lỗi và tin gián đoạn được bỏ qua. Chi tiết các trường được giữ nằm trong [tài liệu công cụ](tools-context.md).
 
-Máy chủ giữ các lượt gần nhất trong ngân sách lịch sử (`ASSISTANT_HISTORY_TOKENS`, mặc định 6.000) và rút gọn từng tin cũ (`ASSISTANT_MESSAGE_TOKENS`, mặc định 1.500). Lời nhắc, định nghĩa công cụ và tin hiện tại cùng được tính vào `AI_CONTEXT_LIMIT_TOKENS` (mặc định 24.000). Lời nhắc và bộ công cụ hiện dùng khoảng 12.700 token theo ước lượng. Máy chủ dành 8.000 token cho công cụ và câu trả lời. Tin hiện tại được giữ nguyên khi vượt ngân sách. Giới hạn ước lượng áp dụng trước vòng công cụ.
+Máy chủ giữ các lượt gần nhất trong ngân sách lịch sử (`ASSISTANT_HISTORY_TOKENS`, mặc định 6.000) và rút gọn từng tin cũ (`ASSISTANT_MESSAGE_TOKENS`, mặc định 1.500). Lời nhắc, định nghĩa công cụ và tin hiện tại cùng được tính vào `AI_CONTEXT_LIMIT_TOKENS` (mặc định 32.000). Máy chủ dành 8.000 token cho công cụ và câu trả lời. Tin hiện tại được giữ nguyên khi vượt ngân sách. Giới hạn ước lượng áp dụng trước vòng công cụ.
 
-Bối cảnh nghiệp vụ (`ASSISTANT_SNAPSHOT_ENABLED`, mặc định bật, và `ASSISTANT_SNAPSHOT_TOKENS`, mặc định 700) thêm số đếm, trạng thái và nhãn an toàn của cửa hàng. Khối này có thể chậm tối đa khoảng 30 giây. Nếu truy vấn không đáp ứng trong 1,5 giây, chat vẫn tiếp tục. Muốn nêu số liệu mới hoặc thay đổi dữ liệu, trợ lý phải tra lại qua công cụ. Trí nhớ dùng chung giữa các phiên và tóm tắt cuộn là hướng phát triển.
+Bối cảnh nghiệp vụ (`ASSISTANT_SNAPSHOT_ENABLED`, mặc định bật, và `ASSISTANT_SNAPSHOT_TOKENS`, mặc định 700) thêm số đếm, trạng thái và nhãn an toàn của cửa hàng. Khối này có thể chậm tối đa khoảng 30 giây. Nếu truy vấn không đáp ứng trong 1,5 giây, chat vẫn tiếp tục. Muốn nêu số liệu mới hoặc thay đổi dữ liệu, trợ lý phải tra lại qua công cụ.
+
+Mục **Trí nhớ của trợ lý** trong Cài đặt lưu tối đa 30 sở thích và quy ước cho mỗi cửa hàng. Người dùng có thể thêm, sửa, xóa trực tiếp. Khi đề xuất qua chat, `propose_change` với thực thể `memory` chỉ dùng phần nội dung có trong tin nhắn hiện tại của chủ cửa hàng. Đề xuất ghi nhớ hoặc quên đều cần duyệt và có thể hoàn tác nếu mục chưa bị thay đổi. Xóa phiên chat giữ các mục đã lưu. Máy chủ chặn thông tin riêng nhận diện được, tên đầy đủ của khách đã có trong cửa hàng và các yêu cầu vượt quy tắc an toàn.
+
+Các mục hợp lệ được nạp mới nhất trước trong `<tri_nho_chu_shop>`, giới hạn bởi `ASSISTANT_MEMORY_TOKENS` (mặc định 600) và ngân sách chung. Trợ lý tham khảo các mục khi xưng hô và trình bày. Tóm tắt cuộn của phiên đang phát triển.
 
 ## Guardrails
 - Validate tool input against a schema (e.g. zod) before running it. Invalid input → return the error to the LLM so it can ask the customer again.

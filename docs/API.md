@@ -78,6 +78,8 @@ Login, registration and demo are public; `/me` requires `Authorization: Bearer <
 
 A customer-message step is approved with `{ messageDraft: { conversationId, text } }`. The server queues exactly that message for the selected conversation of the authenticated shop. A response for this step includes `deliveryStatus`. An approval check without a body can retrieve the result or resume an approved send that has not started. Sent messages cannot be undone.
 
+`GET /api/assistant/memories` returns `{ memories }` for the authenticated shop. `POST /api/assistant/memories` and `PATCH /api/assistant/memories/:id` accept `{ content }` and return `{ memory }` with status `201` and `200` respectively. `DELETE /api/assistant/memories/:id` returns `204`. A memory has `id`, `content`, `source`, `createdAt`, and `updatedAt`. Content is limited to 3–300 characters and each shop has at most 30 active memories. Duplicate, normalized content returns `409`. A missing or foreign memory returns `404`. Chat proposals use the existing approve and undo endpoints.
+
 ### Products
 | Method | Path | Description |
 |---|---|---|

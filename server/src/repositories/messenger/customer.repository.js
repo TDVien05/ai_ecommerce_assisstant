@@ -4,6 +4,19 @@ import { requireShopId } from '../guard.js'
 
 const columns = 'id, shop_id, psid, name, phone, address, created_at'
 
+export async function mentionsKnownName(shopId, phrase, client) {
+  requireShopId(shopId)
+  const { rows } = await query(String.raw`SELECT EXISTS (
+    SELECT 1 FROM customers
+    CROSS JOIN LATERAL (SELECT trim(regexp_replace(translate(
+      regexp_replace(normalize(lower(name), NFD), U&'[\0300-\036f]', '', 'g'), 'đ', 'd'),
+      '[^[:alnum:]]+', ' ', 'g')) AS customer_name) AS normalized
+    WHERE shop_id = $1 AND position(' ' in customer_name) > 0
+      AND strpos(' ' || $2 || ' ', ' ' || customer_name || ' ') > 0
+  ) AS found`, [shopId, phrase], client)
+  return rows[0].found
+}
+
 export async function list(shopId, { limit = 50, offset = 0 } = {}, db) {
   requireShopId(shopId)
   const { rows } = await query(

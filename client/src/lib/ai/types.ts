@@ -3,6 +3,13 @@
 import type { MessengerUpdate } from '@/lib/conversations/types'
 
 export type ConversationId = string
+export type AssistantMemory = {
+  id: string
+  content: string
+  source: 'owner' | 'ai_proposed'
+  createdAt: string
+  updatedAt: string
+}
 /** Phiên chat trung tâm mới, chưa lưu. Gửi tin vào đây thì máy chủ tạo phiên và trả id. */
 export const HUB: ConversationId = 'hub'
 /** Nơi chứa nhắc nhở cảnh báo; chúng được ghim ở mọi phiên chat trung tâm. */

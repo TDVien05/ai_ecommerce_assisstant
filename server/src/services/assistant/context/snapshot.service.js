@@ -24,7 +24,7 @@ const safeTitles = new Set([
 const stepKinds = new Map(Object.entries({
   ledger: 'Sổ thu chi', orders: 'Đơn hàng', products: 'Sản phẩm', shop: 'Cửa hàng',
   alerts: 'Cảnh báo', bank: 'Thông tin nhận tiền', customer_message: 'Tin nhắn',
-  customers: 'Khách hàng', todos: 'Việc cần làm', conversations: 'Hội thoại',
+  customers: 'Khách hàng', todos: 'Việc cần làm', conversations: 'Hội thoại', memory: 'Trí nhớ của trợ lý',
 }))
 const stepTitles = new Set(['Nhập sao kê', 'Thay đổi sổ thu chi', 'Thay đổi dữ liệu'])
 

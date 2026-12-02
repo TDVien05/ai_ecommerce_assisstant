@@ -1,6 +1,7 @@
 import * as assistant from '../../services/assistant/assistant.service.js'
 import { trackStream } from '../../services/assistant/events.js'
 import * as approval from '../../services/assistant/approval.js'
+import * as memory from '../../services/assistant/memory.service.js'
 import { uploadFile } from '../../services/assistant/files.js'
 import { dismissProactive, requestProactiveScan } from '../../services/assistant/proactive.service.js'
 
@@ -48,6 +49,23 @@ export async function send(req, res) {
 
 export async function removeSession(req, res) {
   await assistant.deleteSession(req.auth.shopId, req.params.id)
+  res.sendStatus(204)
+}
+
+export async function listMemories(req, res) {
+  res.set('Cache-Control', 'no-store').json({ memories: await memory.list(req.auth.shopId) })
+}
+
+export async function createMemory(req, res) {
+  res.status(201).json({ memory: await memory.create(req.auth, req.body.content) })
+}
+
+export async function updateMemory(req, res) {
+  res.json({ memory: await memory.update(req.auth.shopId, req.params.id, req.body.content) })
+}
+
+export async function removeMemory(req, res) {
+  await memory.remove(req.auth.shopId, req.params.id)
   res.sendStatus(204)
 }
 
