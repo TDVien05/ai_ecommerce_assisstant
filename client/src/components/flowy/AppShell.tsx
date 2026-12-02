@@ -54,10 +54,12 @@ export function AppShell(props: AppShellProps) {
               type="button"
               onClick={() => onNavigate('hub')}
               aria-current={activeId === 'hub' ? 'page' : undefined}
+              title="Mở cuộc trò chuyện mới"
               className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-card bg-brand text-sm font-semibold text-brand-foreground shadow-card hover:bg-brand/90"
             >
               <MessageSquare className="size-4 shrink-0" strokeWidth={1.75} />
               Chat trung tâm
+              <span className="sr-only"> · Cuộc trò chuyện mới</span>
               {hubPending > 0 && (
                 <span className="grid h-5 min-w-5 place-items-center rounded-control bg-brand-foreground px-1.5 text-xs font-semibold text-brand">
                   {hubPending}
@@ -89,7 +91,9 @@ export function AppShell(props: AppShellProps) {
         </aside>
 
         <nav aria-label="Điều hướng" className="app-sidebar flex items-center gap-2 overflow-x-auto border-b bg-app-sidebar p-2 min-[860px]:hidden">
-          <MobileButton active={activeId === 'hub'} onClick={() => onNavigate('hub')}>Chat trung tâm</MobileButton>
+          <MobileButton active={activeId === 'hub'} onClick={() => onNavigate('hub')}>
+            Chat trung tâm<span className="sr-only"> · Cuộc trò chuyện mới</span>
+          </MobileButton>
           {features.map((f) => <MobileButton key={f.id} active={activeId === f.id} onClick={() => onNavigate(f.id)}>{f.label}</MobileButton>)}
           <MobileButton active={settingsActive} onClick={() => onNavigate('settings')}>Cài đặt cửa hàng</MobileButton>
           {sessions.slice(0, 8).map((session) => <MobileButton key={session.id} active={activeId === session.id} onClick={() => onNavigate(session.id)}>{session.title}</MobileButton>)}

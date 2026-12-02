@@ -6,7 +6,7 @@ The tools the owner's chat assistant can call today are listed in [tools-context
 - The LLM **only decides what to say and which tool to call**. Prices, stock, totals and payment status always come from the DB through tools; the LLM never calculates or makes them up.
 - The LLM **has no tool to mark an order as paid**. Only the SePay webhook can do that.
 - Provider-agnostic: `ai.service` reads `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` from env and uses the chat-completions format with `tools`.
-- History sent to the LLM: roughly the last 20 messages + a summary of the customer's known details (name, phone, address).
+- The owner's chat assistant and the Messenger bot use separate conversation histories.
 
 ## Messenger drafts
 
@@ -47,7 +47,15 @@ Thay đổi dữ liệu chỉ được thực hiện sau khi người dùng duy�
 
 Giới hạn mặc định là 50 yêu cầu được chấp nhận mỗi cửa hàng mỗi ngày (`AI_DAILY_RUN_LIMIT`), tính cả nhập sao kê. Bộ đếm lưu trong bộ nhớ từng tiến trình, đặt lại sau khởi động, chưa thay thế giới hạn chi phí tại nhà cung cấp hoặc bộ đếm bền vững. Chế độ luật dự phòng và lớp bảo vệ đầy đủ đang phát triển.
 
-Ngữ cảnh chat chủ cửa hàng lấy tối đa 60 tin gần nhất trong phiên. Máy chủ giữ các lượt gần nhất trong ngân sách lịch sử (`ASSISTANT_HISTORY_TOKENS`, mặc định 6.000) và rút gọn từng tin cũ (`ASSISTANT_MESSAGE_TOKENS`, mặc định 1.500). Lời nhắc, định nghĩa công cụ và tin hiện tại cùng được tính vào `AI_CONTEXT_LIMIT_TOKENS` (mặc định 24.000). Lời nhắc và bộ công cụ hiện dùng khoảng 12.700 token theo ước lượng của máy chủ. Máy chủ dành 8.000 token cho công cụ và câu trả lời, nên các lượt dài có thể dùng ít hơn mức tối đa 6.000 token lịch sử. Tin hiện tại vẫn được gửi nguyên vẹn nếu vượt ngân sách. Các mức này dựa trên ước lượng và áp dụng trước vòng công cụ.
+#### Ngữ cảnh của trợ lý chủ cửa hàng
+
+Tin nhắn đã lưu vẫn xuất hiện khi tải lại. Nút **Chat trung tâm** mở một cuộc trò chuyện mới. Lịch sử và tóm lược chỉ được dùng trong cùng phiên của cửa hàng. Phiên đã xóa không thể gửi tiếp.
+
+Máy chủ lấy tối đa 60 tin gần nhất. Tóm lược công cụ giữ dữ liệu có cấu trúc và mã cần để tham chiếu, rồi đưa vào ngữ cảnh dưới dạng văn bản có thẻ dữ liệu. Trạng thái đề xuất được lấy ở thời điểm đọc. Tin lỗi và tin gián đoạn được bỏ qua. Chi tiết các trường được giữ nằm trong [tài liệu công cụ](tools-context.md).
+
+Máy chủ giữ các lượt gần nhất trong ngân sách lịch sử (`ASSISTANT_HISTORY_TOKENS`, mặc định 6.000) và rút gọn từng tin cũ (`ASSISTANT_MESSAGE_TOKENS`, mặc định 1.500). Lời nhắc, định nghĩa công cụ và tin hiện tại cùng được tính vào `AI_CONTEXT_LIMIT_TOKENS` (mặc định 24.000). Lời nhắc và bộ công cụ hiện dùng khoảng 12.700 token theo ước lượng. Máy chủ dành 8.000 token cho công cụ và câu trả lời. Tin hiện tại được giữ nguyên khi vượt ngân sách. Giới hạn ước lượng áp dụng trước vòng công cụ.
+
+Bối cảnh nghiệp vụ (`ASSISTANT_SNAPSHOT_ENABLED`, mặc định bật, và `ASSISTANT_SNAPSHOT_TOKENS`, mặc định 700) thêm số đếm, trạng thái và nhãn an toàn của cửa hàng. Khối này có thể chậm tối đa khoảng 30 giây. Nếu truy vấn không đáp ứng trong 1,5 giây, chat vẫn tiếp tục. Muốn nêu số liệu mới hoặc thay đổi dữ liệu, trợ lý phải tra lại qua công cụ. Trí nhớ dùng chung giữa các phiên và tóm tắt cuộn là hướng phát triển.
 
 ## Guardrails
 - Validate tool input against a schema (e.g. zod) before running it. Invalid input → return the error to the LLM so it can ask the customer again.

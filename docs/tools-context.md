@@ -14,6 +14,21 @@ Example requests are in Vietnamese, as the shop owner types them.
 - A run has at most 15 tool rounds. Each shop has a daily run limit (`AI_DAILY_RUN_LIMIT`, default 50), counted in memory.
 - Figures shown to the owner are built by the server from tool results. Model text that contains numbers or money amounts is replaced with a fixed sentence.
 
+## Tool digests in owner chat
+
+The server keeps compact, structured excerpts of the model-facing results in the same shop and session. Free-form notes, customer details and credentials are omitted. Digests provide references for later turns as plain text. The assistant reads fresh tool results before giving current figures or proposing a change.
+
+| Tools | Retained digest |
+|---|---|
+| `query_data` | Entity, safe filters, selected columns and up to ten model-facing rows. An object ID is included when it was selected. |
+| `list_ledger` | Period, totals and up to ten entry IDs with type, amount, category and date. |
+| `list_orders`, `get_order` | Up to ten order references, status, totals and internal IDs. |
+| `get_report`, `get_summary`, `get_activity` | Period, figures calculated by the server and comparison where applicable. |
+| `ledger_book`, `export_ledger_book`, `open_page` | Book code or page and the relevant safe options. |
+| `statement`, `propose_change` | Summary of the statement action or proposal. Approval status comes from the current card at read time. |
+
+Recent turns retain the most detail. Older tool digests are shortened as the context budget fills. The stored digest is internal to the server.
+
 ## Summary
 
 | Tool | Type | Approval | Undo |
