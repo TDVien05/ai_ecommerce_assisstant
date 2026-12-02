@@ -91,8 +91,8 @@ test('owner chat stores safe tool context and reads only its own live conversati
   ])
   const followUp = await send(id, 'Sửa khoản đầu tiên thành 300 nghìn.')
   const initialPrompt = followUp.calls[0].messages
-  assert.deepEqual(initialPrompt.map(({ role }) => role), ['system', 'user', 'assistant', 'user'])
-  assert(initialPrompt[2].content.includes(entry.id))
+  assert.deepEqual(initialPrompt.map(({ role }) => role), ['system', 'system', 'user', 'assistant', 'user'])
+  assert(initialPrompt[3].content.includes(entry.id))
   assert(initialPrompt.every((message) => !Object.hasOwn(message, 'tool_calls') && !Object.hasOwn(message, 'tool_call_id')))
   for (const value of [phone, address, note]) assert(!JSON.stringify(initialPrompt).includes(value))
   const proposal = (await historyRows(owner.id, id)).at(-1)
@@ -118,7 +118,8 @@ test('owner chat stores safe tool context and reads only its own live conversati
   const joined = JSON.stringify(history)
   for (const value of [account, 'Lỗi không đưa vào ngữ cảnh', 'Lượt trả lời bị gián đoạn']) assert(!joined.includes(value))
   assert(joined.includes('Tin đã lưu trước khi khởi động'))
-  for (let i = 1; i < history.length; i += 1) assert.notEqual(history[i].role, history[i - 1].role)
+  const turns = history.filter(({ role }) => role !== 'system')
+  for (let i = 1; i < turns.length; i += 1) assert.notEqual(turns[i].role, turns[i - 1].role)
 
   const foreign = await send('hub', 'Tôi đang ở cửa hàng khác', other.id, otherToken)
   assert(!JSON.stringify(foreign.calls).includes(entry.id))

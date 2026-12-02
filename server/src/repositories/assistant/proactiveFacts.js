@@ -59,3 +59,13 @@ export async function overdueCount(shopId, now, client) {
     WHERE shop_id = $1 AND status = 'AWAITING_PAYMENT' AND expires_at <= $2`, [shopId, now], client)
   return facts.count
 }
+
+export async function waitingOrderCounts(shopId, now, client) {
+  requireShopId(shopId)
+  const { rows: [counts] } = await query(
+    `SELECT count(*)::int AS waiting, count(*) FILTER (WHERE expires_at <= $2)::int AS overdue
+      FROM orders WHERE shop_id = $1 AND status = 'AWAITING_PAYMENT'`,
+    [shopId, now], client,
+  )
+  return counts
+}

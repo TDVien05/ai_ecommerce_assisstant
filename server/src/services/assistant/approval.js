@@ -9,6 +9,7 @@ import { updateThread, publishUpdate } from './threads.js'
 import { verifyOwnerPassword } from './password.js'
 import * as conversationRepo from '../../repositories/messenger/conversation.repository.js'
 import { requestProactiveScan } from './proactive.service.js'
+import { invalidateSnapshot } from './context/snapshot.service.js'
 import { approvedDraftSchema, sendCustomerMessage } from './tools/change-message.js'
 
 const notFound = () => appError('STEP_NOT_FOUND', 'Không tìm thấy bước cần duyệt.')
@@ -146,6 +147,7 @@ export async function approve(auth, id, { password, messageDraft } = {}) {
     const update = await updateThread(auth.shopId,step.conversation_id,'done','Sao kê đã được duyệt và ghi sổ.',client)
     return { step, message, description, update, events }
   })
+  invalidateSnapshot(auth.shopId)
   if (result.delivery) return finishMessageApproval(auth, result)
   notify(auth, result.step, result.message)
   for (const event of result.events) publish(auth.shopId, event)
@@ -182,6 +184,7 @@ export async function undo(auth, id, { password } = {}) {
     if (['23503', '23505'].includes(error.code)) throw conflict()
     throw error
   }
+  invalidateSnapshot(auth.shopId)
   notify(auth, result.step, result.message)
   for (const event of result.events) publish(auth.shopId, event)
   publishUpdate(auth.shopId,result.update)

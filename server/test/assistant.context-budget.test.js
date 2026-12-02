@@ -130,7 +130,7 @@ test('HTTP chat stays within the history budget after 30 turns without replay or
   }
   const { messages } = getMockCalls().at(-1)
   assert.equal(messages.at(-1).content, current)
-  assert(estimateMessages(beforeLongTurn.slice(1, -1)) <= 700)
+  assert(estimateMessages(beforeLongTurn.slice(0, -1).filter(({ role }) => role !== 'system')) <= 700)
   assert(beforeLongTurn.some(({ content }) => content.includes('Yêu cầu 27.')))
   assert(!JSON.stringify(beforeLongTurn).includes(firstText))
   assert(!JSON.stringify(beforeLongTurn).includes(bank))

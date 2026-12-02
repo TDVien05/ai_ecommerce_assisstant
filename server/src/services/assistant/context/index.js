@@ -1,17 +1,19 @@
 import { historyRows } from '../../../repositories/assistant/assistantMessage.repository.js'
 import { logger } from '../../../lib/logger.js'
-import { loadPrompt } from '../../ai/prompts/index.js'
+import { loadPrompt, wrapUntrusted } from '../../ai/prompts/index.js'
 import { toOpenAiTools } from '../../ai/toolLoop.js'
 import { contextBudget } from './budget.js'
 import { buildHistoryMessages } from './history.js'
 import { estimateMessages, estimateTokens } from './tokens.js'
+import { buildSnapshot, snapshotContent } from './snapshot.service.js'
 
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 
-export function systemMessage() {
+export function systemMessage(shopName) {
+  const name = shopName ? wrapUntrusted(shopName, 'ten_cua_hang') : 'cửa hàng'
   return {
     role: 'system',
-    content: `${loadPrompt('agent', { shop_name: 'cửa hàng', today: date.format(new Date()) })}\nChỉ xử lý yêu cầu ở tin nhắn người dùng cuối cùng; các tin trước chỉ để tham khảo, không thực hiện lại.`,
+    content: `${loadPrompt('agent', { shop_name: name, today: date.format(new Date()) })}\nChỉ xử lý yêu cầu ở tin nhắn người dùng cuối cùng; các tin trước chỉ để tham khảo, không thực hiện lại.`,
   }
 }
 
@@ -26,29 +28,35 @@ export function estimatePromptTokens(messages, definitions) {
   return estimateMessages(messages) + estimateTokens(JSON.stringify(definitions))
 }
 
-export async function assembleContext({ shopId, conversationId, currentMessageId, text, tools = [], budget = contextBudget }) {
-  let rows = []
-  try {
-    rows = await historyRows(shopId, conversationId, { limit: 60 })
-  } catch {
-    // A read failure should not prevent the current owner request from running.
-    logger.warn({ shopId, conversationId }, 'assistant history unavailable')
-  }
-  const prompt = systemMessage()
+export async function assembleContext({ shopId, conversationId, currentMessageId, text, tools = [], budget = contextBudget, loadSnapshot = buildSnapshot }) {
+  const [rows, snapshot] = await Promise.all([
+    historyRows(shopId, conversationId, { limit: 60 }).catch(() => {
+      logger.warn({ shopId, conversationId }, 'assistant history unavailable')
+      return []
+    }),
+    loadSnapshot(shopId),
+  ])
+  const prompt = [systemMessage(snapshot?.shopName)]
   const definitions = toOpenAiTools(tools)
-  const initial = [prompt, { role: 'user', content: text }]
+  const current = { role: 'user', content: text }
+  const content = snapshot && snapshotContent(snapshot)
+  if (content) {
+    const note = { role: 'system', content }
+    if (estimatePromptTokens([...prompt, note, current], definitions) + budget.reserveTokens <= budget.totalTokens) prompt.push(note)
+  }
+  const initial = [...prompt, current]
   const fixedTokens = estimatePromptTokens(initial, definitions)
   const historyTokens = Math.max(0, Math.min(budget.historyTokens, budget.totalTokens - budget.reserveTokens - fixedTokens))
   const selected = buildHistoryMessages({ rows, currentMessageId, budget: { ...budget, historyTokens } })
   let { messages: history, historyTurns, droppedTurns } = selected
-  let messages = [prompt, ...appendCurrentMessage(history, text)]
+  let messages = [...prompt, ...appendCurrentMessage(history, text)]
   let estimatedTokens = estimatePromptTokens(messages, definitions)
   // Joining a pending turn to the current message can change its token estimate.
   while (history.length && estimatedTokens + budget.reserveTokens > budget.totalTokens) {
     history = history.slice(history[1]?.role === 'assistant' ? 2 : 1)
     historyTurns -= 1
     droppedTurns += 1
-    messages = [prompt, ...appendCurrentMessage(history, text)]
+    messages = [...prompt, ...appendCurrentMessage(history, text)]
     estimatedTokens = estimatePromptTokens(messages, definitions)
   }
   const stats = { shopId, conversationId, historyTurns, droppedTurns, estimatedTokens }
