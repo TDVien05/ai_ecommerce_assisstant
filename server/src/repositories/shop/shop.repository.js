@@ -2,6 +2,18 @@
 import { query } from '../../config/database.js'
 import { requireShopId } from '../guard.js'
 
+export async function findAssistantContext(shopId, now, client) {
+  requireShopId(shopId)
+  const { rows: [shop] } = await query(
+    `SELECT name, (NOT is_demo AND fb_page_id IS NOT NULL AND fb_page_token IS NOT NULL
+        AND fb_page_token_state IS DISTINCT FROM 'invalid'
+        AND (fb_page_token_expires_at IS NULL OR fb_page_token_expires_at > $2)) AS messenger_connected
+      FROM shops WHERE id = $1`,
+    [shopId, now], client,
+  )
+  return shop ?? null
+}
+
 /** Public shop settings (never exposes the Page token). */
 export async function findById(shopId, db) {
   requireShopId(shopId)

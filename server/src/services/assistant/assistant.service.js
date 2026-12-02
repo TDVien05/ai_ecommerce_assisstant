@@ -7,6 +7,7 @@ import * as events from './events.js'
 import { snapshotView } from './view.js'
 import { runAgent } from './agent.js'
 import { errorReply, interruptedReply, interruptedTask } from './context/history.js'
+import { invalidateSnapshot } from './context/snapshot.service.js'
 import { startStatement, updateThread } from './threads.js'
 import { reserveAgentRun } from './quota.js'
 import { redactOwnerText } from '../../lib/sensitiveText.js'
@@ -78,6 +79,7 @@ export async function sendMessage({ shopId, userId }, { conversationId, text, at
           await store.insertMessage(shopId, conversationId, reply, client, { v: 1, kind: 'answer', tools: ctx.contextTrace })
           if (ctx.pendingStep) await store.createStep(shopId, conversationId, reply.id, ctx.pendingStep, client)
         })
+        if (ctx.pendingStep) invalidateSnapshot(shopId)
         events.publish(shopId, { type: 'message', conversationId, message: reply })
       } catch (err) {
         if (controller.signal.aborted) return

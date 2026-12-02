@@ -1,5 +1,17 @@
 // All queries for the `assistant_alerts` table. See docs/ARCHITECTURE.md, section "Repositories".
 import { query } from '../../config/database.js'
+import { requireShopId } from '../guard.js'
+
+export async function openContext(shopId, client) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT level, title, (count(*) OVER ())::int AS total
+      FROM assistant_alerts WHERE shop_id = $1 AND status = 'OPEN'
+      ORDER BY detected_at DESC, id LIMIT 3`,
+    [shopId], client,
+  )
+  return rows
+}
 
 const columns='a.id,a.shop_id,a.level,a.title,a.reasons,a.order_id,o.payment_code AS order_code,a.detected_at,a.status'
 

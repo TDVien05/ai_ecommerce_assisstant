@@ -6,6 +6,7 @@ import * as sessionRepo from '../../repositories/assistant/assistantSession.repo
 import * as store from './store.js'
 import * as events from './events.js'
 import { sessionView } from './view.js'
+import { invalidateSnapshot } from './context/snapshot.service.js'
 
 /** What a client sends as the conversation of a message that starts a new session. */
 export const NEW_SESSION = 'hub'
@@ -38,5 +39,6 @@ export async function deleteSession(shopId, id) {
       if (await store.discardWaiting(shopId, id, DISCARDED, client)) throw appError('ASSISTANT_BUSY', 'Phiên này đang thực hiện một thay đổi, vui lòng thử lại sau.')
     })
   } finally { events.release(shopId, id) }
+  invalidateSnapshot(shopId)
   events.publish(shopId, { type: 'sessionRemoved', sessionId: id })
 }

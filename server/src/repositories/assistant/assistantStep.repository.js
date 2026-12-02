@@ -1,5 +1,17 @@
 // All queries for the `assistant_steps` table. See docs/ARCHITECTURE.md, section "Repositories".
 import { query } from '../../config/database.js'
+import { requireShopId } from '../guard.js'
+
+export async function pendingContext(shopId, client) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT view->'entities' AS entities, view->>'title' AS title, (count(*) OVER ())::int AS total
+      FROM assistant_steps WHERE shop_id = $1 AND state = 'waiting'
+      ORDER BY created_at DESC, id LIMIT 3`,
+    [shopId], client,
+  )
+  return rows
+}
 
 export async function createStep(shopId, conversationId, messageId, pending, client) {
   await query('INSERT INTO assistant_steps (id, shop_id, conversation_id, message_id, state, view, actions) VALUES ($1,$2,$3,$4,$5,$6,$7)', [pending.view.stepId, shopId, conversationId, messageId, pending.view.state, pending.view, JSON.stringify(pending.actions)], client)
