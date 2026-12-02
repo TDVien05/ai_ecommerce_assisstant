@@ -11,6 +11,7 @@ import { AssistantStep } from './assistant/AssistantStep.js'
 import { AssistantActionLog } from './assistant/AssistantActionLog.js'
 import { AssistantFile } from './assistant/AssistantFile.js'
 import { AssistantSession } from './assistant/AssistantSession.js'
+import { AssistantMemory } from './assistant/AssistantMemory.js'
 import { User } from './auth/User.js'
 import { LedgerEntry } from './finance/LedgerEntry.js'
 import { Label } from './finance/Label.js'
@@ -40,6 +41,7 @@ export {
   AssistantAlert,
   AssistantFile,
   AssistantMessage,
+  AssistantMemory,
   AssistantProactiveState,
   AssistantSession,
   AssistantStep,
@@ -75,6 +77,7 @@ export const entities = [
   AssistantAlert,
   AssistantFile,
   AssistantMessage,
+  AssistantMemory,
   AssistantProactiveState,
   AssistantSession,
   AssistantStep,

@@ -159,7 +159,8 @@ Mỗi phiên chat trung tâm lưu lịch sử trong PostgreSQL. Khi gọi mô h�
 2. Giữ các lượt gần nhất trong ngân sách lịch sử (`ASSISTANT_HISTORY_TOKENS`, mặc định 6.000 token) và rút gọn từng tin cũ (`ASSISTANT_MESSAGE_TOKENS`, mặc định 1.500 token).
 3. Tóm tắt kết quả công cụ của các lượt trước thành bản tóm lược an toàn, loại bỏ trường riêng tư như số điện thoại, địa chỉ, số tài khoản và token.
 4. Đính kèm bối cảnh ngắn của cửa hàng: cảnh báo đang mở, đề xuất chờ duyệt, đơn chờ thanh toán, khoản thu chi chưa phân loại và bản nháp Messenger chờ duyệt. Bối cảnh này chỉ để định hướng; muốn nêu số liệu hoặc thay đổi dữ liệu, mô hình vẫn phải gọi công cụ.
-5. Tính cả lời nhắc hệ thống, định nghĩa công cụ và tin hiện tại vào giới hạn tổng (`AI_CONTEXT_LIMIT_TOKENS`, mặc định 24.000 token). Tin hiện tại luôn được giữ nguyên.
+5. Nạp sở thích và quy ước đã lưu cho cửa hàng trong **Cài đặt → Trí nhớ của trợ lý** (tối đa 30 mục, `ASSISTANT_MEMORY_TOKENS` mặc định 600). Ghi nhớ từ chat cần chủ cửa hàng duyệt.
+6. Tính cả lời nhắc hệ thống, định nghĩa công cụ và tin hiện tại vào giới hạn tổng (`AI_CONTEXT_LIMIT_TOKENS`, mặc định 32.000 token). Tin hiện tại luôn được giữ nguyên.
 
 Bot Messenger dùng 20 tin gần nhất của cuộc trò chuyện cùng hồ sơ khách hàng đã biết; nội dung khách gửi được đặt trong vùng đánh dấu dữ liệu để hạn chế chèn lệnh.
 
@@ -237,7 +238,7 @@ Mẫu đầy đủ kèm chú thích nằm trong [server/.env.example](server/.en
 | Đăng nhập | `JWT_SECRET` | Ở production cần tối thiểu 32 ký tự. |
 | Mã hóa | `APP_ENCRYPTION_KEY` | Khóa AES-256-GCM cho bí mật lưu trong DB. Không đổi sau khi đã lưu dữ liệu. |
 | AI | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_MODEL_*`, `AI_MOCK`, `AI_DAILY_RUN_LIMIT`, `AI_TIMEOUT_MS` | Để trống khóa hoặc mô hình thì AI tắt và hệ thống dùng chế độ luật. |
-| Bộ nhớ hội thoại | `ASSISTANT_HISTORY_TOKENS`, `ASSISTANT_MESSAGE_TOKENS`, `AI_CONTEXT_LIMIT_TOKENS` | Xem mục [Bộ nhớ hội thoại](#bộ-nhớ-hội-thoại). |
+| Bộ nhớ hội thoại | `ASSISTANT_HISTORY_TOKENS`, `ASSISTANT_MESSAGE_TOKENS`, `ASSISTANT_MEMORY_TOKENS`, `AI_CONTEXT_LIMIT_TOKENS` | Xem mục [Bộ nhớ hội thoại](#bộ-nhớ-hội-thoại). |
 | Messenger | `FB_APP_ID`, `FB_APP_SECRET`, `FB_VERIFY_TOKEN`, `GRAPH_API_VERSION`, `MESSENGER_AUTO_SEND_*`, `MESSENGER_AUTO_ORDER_*` | Tự gửi và tự nhận đơn tắt mặc định. |
 | SePay | `SEPAY_WEBHOOK_SECRET`, `SEPAY_WEBHOOK_API_KEY`, `SIM_WEBHOOK_SECRET` | Khóa riêng của từng cửa hàng được cấu hình trong ứng dụng; hai biến đầu chỉ cho tuyến cũ một cửa hàng. |
 | Tài khoản demo | `DEMO_EMAIL`, `DEMO_PASSWORD`, `SEED_ACCOUNTS_*`, `DEMO_SHOP_TTL_HOURS` | Để trống nếu không dùng. |

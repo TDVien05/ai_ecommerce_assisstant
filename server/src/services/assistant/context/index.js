@@ -6,6 +6,7 @@ import { contextBudget } from './budget.js'
 import { buildHistoryMessages } from './history.js'
 import { estimateMessages, estimateTokens } from './tokens.js'
 import { buildSnapshot, snapshotContent } from './snapshot.service.js'
+import { loadForPrompt } from '../memory.service.js'
 
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 
@@ -29,18 +30,19 @@ export function estimatePromptTokens(messages, definitions) {
 }
 
 export async function assembleContext({ shopId, conversationId, currentMessageId, text, tools = [], budget = contextBudget, loadSnapshot = buildSnapshot }) {
-  const [rows, snapshot] = await Promise.all([
+  const [rows, snapshot, memory] = await Promise.all([
     historyRows(shopId, conversationId, { limit: 60 }).catch(() => {
       logger.warn({ shopId, conversationId }, 'assistant history unavailable')
       return []
     }),
     loadSnapshot(shopId),
+    loadForPrompt(shopId),
   ])
   const prompt = [systemMessage(snapshot?.shopName)]
   const definitions = toOpenAiTools(tools)
   const current = { role: 'user', content: text }
-  const content = snapshot && snapshotContent(snapshot)
-  if (content) {
+  for (const content of [snapshot && snapshotContent(snapshot), memory]) {
+    if (!content) continue
     const note = { role: 'system', content }
     if (estimatePromptTokens([...prompt, note, current], definitions) + budget.reserveTokens <= budget.totalTokens) prompt.push(note)
   }

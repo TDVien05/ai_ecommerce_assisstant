@@ -10,6 +10,7 @@ import { resourceChange, resourceOperations } from './change-resources.js'
 import { orderChange, orderOperations } from './change-order.js'
 import { bankChange, bankOperation } from './change-bank.js'
 import { messageChange, messageOperation } from './change-message.js'
+import { memoryChange, memoryOperations } from './change-memory.js'
 import { statementMarker } from './statement-marker.js'
 import { undoStatementImport } from './statement-undo.js'
 const missing = (code) => appError(code)
@@ -41,7 +42,7 @@ editLedger.describe = (action) => {
 }
 
 // Historical tool names remain available for pending steps and existing audit logs.
-export const changeTools = [addLedgerEntries, deleteManualEntry, editLedger, updateOrderStatus, updateShop, changeAlert, resourceChange, orderChange, bankChange, messageChange, statementMarker, undoStatementImport]
+export const changeTools = [addLedgerEntries, deleteManualEntry, editLedger, updateOrderStatus, updateShop, changeAlert, resourceChange, orderChange, bankChange, messageChange, memoryChange, statementMarker, undoStatementImport]
 export const changeToolByName = new Map(changeTools.map((tool) => [tool.name, tool]))
 const operation = z.union([
   z.object({ entity: z.literal('ledger'), action: z.literal('create'), data: entry }).strict(),
@@ -54,11 +55,12 @@ const operation = z.union([
   ...orderOperations,
   bankOperation,
   messageOperation,
+  ...memoryOperations,
 ])
 
 export const proposeChange = {
   name: 'propose_change', tier: 'write',
-  description: 'Đề xuất tối đa 20 thay đổi chờ duyệt: ledger, orders, alerts, shop, products (tạo/sửa/ngừng bán/bán lại, kèm danh mục, mùa, thẻ), customers, todos, conversations; bank đổi tài khoản theo dữ liệu chính chủ cung cấp, customer_message tạo bản nháp để chủ chọn người nhận. Việc đụng nhiều đối tượng phải gom vào một lần gọi (mảng changes), không tách mỗi đối tượng một lần. Hai thao tác bank và customer_message phải duyệt riêng. Sản phẩm delete là ngừng bán; không xác nhận thanh toán.',
+  description: 'Đề xuất tối đa 20 thay đổi chờ duyệt: ledger, orders, alerts, shop, products (tạo/sửa/ngừng bán/bán lại, kèm danh mục, mùa, thẻ), customers, todos, conversations; bank đổi tài khoản theo dữ liệu chính chủ cung cấp, customer_message tạo bản nháp để chủ chọn người nhận. memory tạo hoặc xóa một mục trí nhớ của cửa hàng. Gom thay đổi vào mảng changes; bank, customer_message và memory phải duyệt riêng. Sản phẩm delete là ngừng bán; không xác nhận thanh toán.',
   schema: z.object({ changes: z.array(operation).min(1).max(20) }).strict(),
   async propose(input, ctx) {
     const actions = [], seen = new Set()
@@ -79,6 +81,7 @@ export const proposeChange = {
       else if (change.entity === 'shop') { tool = updateShop; args = change.data }
       else if (change.entity === 'bank') { tool = bankChange; args = change }
       else if (change.entity === 'customer_message') { tool = messageChange; args = change }
+      else if (change.entity === 'memory') { tool = memoryChange; args = change }
       else { tool = resourceChange; args = change }
       actions.push(await tool.propose(args, ctx))
     }

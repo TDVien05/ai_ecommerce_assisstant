@@ -70,9 +70,10 @@ const schema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
   ASSISTANT_HISTORY_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().min(18).default(6000)),
   ASSISTANT_MESSAGE_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().min(9).default(1500)),
-  AI_CONTEXT_LIMIT_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().positive().default(24000)),
+  AI_CONTEXT_LIMIT_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().positive().default(32000)),
   ASSISTANT_SNAPSHOT_ENABLED: z.preprocess((v) => v === '' ? undefined : v, z.enum(['true', 'false']).default('true')).transform((v) => v === 'true'),
   ASSISTANT_SNAPSHOT_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().positive().default(700)),
+  ASSISTANT_MEMORY_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().positive().default(600)),
 
   // Receiving bank account (VietQR)
   BANK_CODE: z.string().default('MB'),
