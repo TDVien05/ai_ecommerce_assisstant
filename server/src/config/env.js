@@ -74,6 +74,8 @@ const schema = z.object({
   ASSISTANT_SNAPSHOT_ENABLED: z.preprocess((v) => v === '' ? undefined : v, z.enum(['true', 'false']).default('true')).transform((v) => v === 'true'),
   ASSISTANT_SNAPSHOT_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().positive().default(700)),
   ASSISTANT_MEMORY_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().positive().default(600)),
+  ASSISTANT_SUMMARY_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().positive().default(700)),
+  ASSISTANT_SUMMARY_DAILY_LIMIT: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().nonnegative().default(20)),
 
   // Receiving bank account (VietQR)
   BANK_CODE: z.string().default('MB'),

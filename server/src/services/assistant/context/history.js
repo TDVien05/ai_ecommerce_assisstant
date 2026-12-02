@@ -13,7 +13,7 @@ const reference = /\b(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|DH[A-Z0-9]{3
 
 function collectTurns(rows, currentMessageId) {
   const turns = []
-  for (const { id, role, body, context } of rows) {
+  for (const { id, role, body, context, seq } of rows) {
     if (id === currentMessageId || ['error', 'system'].includes(context?.kind)) continue
     const last = turns.at(-1)
     if (role === 'user') {
@@ -21,7 +21,7 @@ function collectTurns(rows, currentMessageId) {
       if (!text) continue
       const line = `Tin cũ chỉ để tham khảo: ${text}`
       if (last && !last.replies.length) last.users.push(line)
-      else turns.push({ users: [line], replies: [] })
+      else turns.push({ users: [line], replies: [], firstSeq: seq })
     } else if (role === 'assistant' && last) {
       const blocks = body?.blocks ?? []
       const prose = blocks.filter((block) => block.type === 'text' && !legacyNotices.has(block.text))
@@ -79,6 +79,10 @@ function renderTurn(turn, detail, limit) {
 
 export function buildHistoryMessages({ rows, currentMessageId, budget }) {
   const turns = collectTurns(rows, currentMessageId)
+  if (!budget) {
+    const messages = turns.flatMap((turn) => renderTurn(turn, 'full', Infinity))
+    return { messages, historyTurns: turns.length, droppedTurns: 0, estimatedTokens: estimateMessages(messages), firstSeq: turns[0]?.firstSeq }
+  }
   const cap = budget?.messageTokens ?? Infinity
   const max = budget?.historyTokens ?? Infinity
   let messages = []
@@ -86,7 +90,7 @@ export function buildHistoryMessages({ rows, currentMessageId, budget }) {
   for (let start = turns.length - 1; start >= 0; start -= 1) {
     const candidate = turns.slice(start).flatMap((turn, offset) => {
       const age = turns.length - 1 - start - offset
-      const detail = !budget || age < 2 ? 'full' : offset === 0 ? 'text' : 'compact'
+      const detail = age < 2 ? 'full' : offset === 0 ? 'text' : 'compact'
       return renderTurn(turn, detail, cap)
     })
     if (estimateMessages(candidate) > max) {
@@ -101,5 +105,5 @@ export function buildHistoryMessages({ rows, currentMessageId, budget }) {
     messages = candidate
     retained += 1
   }
-  return { messages, historyTurns: retained, droppedTurns: turns.length - retained, estimatedTokens: estimateMessages(messages) }
+  return { messages, historyTurns: retained, droppedTurns: turns.length - retained, estimatedTokens: estimateMessages(messages), firstSeq: retained ? turns.at(-retained).firstSeq : undefined }
 }

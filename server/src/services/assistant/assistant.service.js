@@ -12,6 +12,7 @@ import { startStatement, updateThread } from './threads.js'
 import { reserveAgentRun } from './quota.js'
 import { redactOwnerText } from '../../lib/sensitiveText.js'
 import { loadProactive } from './proactive.service.js'
+import { maybeSummarize } from './summary.service.js'
 import * as sessionRepo from '../../repositories/assistant/assistantSession.repository.js'
 import { NEW_SESSION, newSessionId, openSession, publishSession, sessionTitle } from './sessions.js'
 export { deleteSession } from './sessions.js'
@@ -81,6 +82,7 @@ export async function sendMessage({ shopId, userId }, { conversationId, text, at
         })
         if (ctx.pendingStep) invalidateSnapshot(shopId)
         events.publish(shopId, { type: 'message', conversationId, message: reply })
+        if (!inThread) setImmediate(() => { void maybeSummarize(shopId, conversationId) })
       } catch (err) {
         if (controller.signal.aborted) return
         logger.error({ code: typeof err?.code === 'string' && /^[A-Z0-9_]{1,50}$/.test(err.code) ? err.code : 'UNKNOWN' }, 'Assistant reply failed')

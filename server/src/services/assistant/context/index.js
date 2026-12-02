@@ -7,6 +7,7 @@ import { buildHistoryMessages } from './history.js'
 import { estimateMessages, estimateTokens } from './tokens.js'
 import { buildSnapshot, snapshotContent } from './snapshot.service.js'
 import { loadForPrompt } from '../memory.service.js'
+import { loadSummaryForPrompt } from '../summary.service.js'
 
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 
@@ -30,13 +31,14 @@ export function estimatePromptTokens(messages, definitions) {
 }
 
 export async function assembleContext({ shopId, conversationId, currentMessageId, text, tools = [], budget = contextBudget, loadSnapshot = buildSnapshot }) {
-  const [rows, snapshot, memory] = await Promise.all([
+  const [rows, snapshot, memory, summary] = await Promise.all([
     historyRows(shopId, conversationId, { limit: 60 }).catch(() => {
       logger.warn({ shopId, conversationId }, 'assistant history unavailable')
       return []
     }),
     loadSnapshot(shopId),
     loadForPrompt(shopId),
+    loadSummaryForPrompt(shopId, conversationId),
   ])
   const prompt = [systemMessage(snapshot?.shopName)]
   const definitions = toOpenAiTools(tools)
@@ -46,10 +48,18 @@ export async function assembleContext({ shopId, conversationId, currentMessageId
     const note = { role: 'system', content }
     if (estimatePromptTokens([...prompt, note, current], definitions) + budget.reserveTokens <= budget.totalTokens) prompt.push(note)
   }
+  let historyRowsForPrompt = rows
+  if (summary) {
+    const note = { role: 'system', content: summary.content }
+    if (estimatePromptTokens([...prompt, note, current], definitions) + budget.reserveTokens <= budget.totalTokens) {
+      prompt.push(note)
+      historyRowsForPrompt = rows.filter(({ seq }) => seq > summary.throughSeq)
+    }
+  }
   const initial = [...prompt, current]
   const fixedTokens = estimatePromptTokens(initial, definitions)
   const historyTokens = Math.max(0, Math.min(budget.historyTokens, budget.totalTokens - budget.reserveTokens - fixedTokens))
-  const selected = buildHistoryMessages({ rows, currentMessageId, budget: { ...budget, historyTokens } })
+  const selected = buildHistoryMessages({ rows: historyRowsForPrompt, currentMessageId, budget: { ...budget, historyTokens } })
   let { messages: history, historyTurns, droppedTurns } = selected
   let messages = [...prompt, ...appendCurrentMessage(history, text)]
   let estimatedTokens = estimatePromptTokens(messages, definitions)

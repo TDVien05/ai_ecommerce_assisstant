@@ -185,6 +185,8 @@ These tables are separate from Messenger `conversations` and `messages`. Every q
 
 `assistant_messages.context` stores a versioned, server-generated tool digest and a reply kind for the owner's assistant. Older rows can remain `NULL`. Context is read only for the same shop and conversation. API and SSE message payloads are built from `body`.
 
+`assistant_sessions` can store a rolling `summary`, the highest covered message sequence (`summary_upto_seq`), the time it was saved (`summary_updated_at`), merge depth (`summary_depth`), and the last attempt time (`summary_attempted_at`). A conditional update prevents a late worker from replacing a newer result or writing to a deleted session. Summary fields are internal to prompt assembly.
+
 ## Order state machine
 
 ```mermaid

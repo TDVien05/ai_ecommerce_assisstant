@@ -12,13 +12,24 @@ export async function recentMessages(shopId, conversationId) {
   return rows.map((row) => row.body)
 }
 
-export async function historyRows(shopId, conversationId, { limit = 60, afterSeq = 0 } = {}, client) {
+export async function historyRows(shopId, conversationId, { limit = 60, afterSeq = 0, throughSeq = null } = {}, client) {
   requireShopId(shopId)
+  const upperBound = throughSeq === null ? '' : ' AND seq <= $5'
+  const values = [shopId, conversationId, afterSeq, limit]
+  if (throughSeq !== null) values.push(throughSeq)
   const { rows } = await query(
-    'SELECT seq, id, role, body, context FROM assistant_messages WHERE shop_id = $1 AND conversation_id = $2 AND seq > $3 ORDER BY seq DESC LIMIT $4',
-    [shopId, conversationId, afterSeq, limit], client,
+    `SELECT seq, id, role, body, context FROM assistant_messages
+     WHERE shop_id = $1 AND conversation_id = $2 AND seq > $3${upperBound} ORDER BY seq DESC LIMIT $4`, values, client,
   )
   return rows.reverse()
+}
+
+export async function summarySourceRows(shopId, conversationId, { afterSeq, throughSeq, limit }, client) {
+  requireShopId(shopId)
+  const { rows } = await query(`SELECT seq, id, role, body, context FROM assistant_messages
+    WHERE shop_id = $1 AND conversation_id = $2 AND seq > $3 AND seq <= $4 ORDER BY seq LIMIT $5`,
+  [shopId, conversationId, afterSeq, throughSeq, limit], client)
+  return rows
 }
 
 export async function unansweredConversations(client) {
