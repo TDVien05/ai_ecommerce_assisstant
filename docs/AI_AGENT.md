@@ -59,7 +59,11 @@ Bối cảnh nghiệp vụ (`ASSISTANT_SNAPSHOT_ENABLED`, mặc định bật, v
 
 Mục **Trí nhớ của trợ lý** trong Cài đặt lưu tối đa 30 sở thích và quy ước cho mỗi cửa hàng. Người dùng có thể thêm, sửa, xóa trực tiếp. Khi đề xuất qua chat, `propose_change` với thực thể `memory` chỉ dùng phần nội dung có trong tin nhắn hiện tại của chủ cửa hàng. Đề xuất ghi nhớ hoặc quên đều cần duyệt và có thể hoàn tác nếu mục chưa bị thay đổi. Xóa phiên chat giữ các mục đã lưu. Máy chủ chặn thông tin riêng nhận diện được, tên đầy đủ của khách đã có trong cửa hàng và các yêu cầu vượt quy tắc an toàn.
 
-Các mục hợp lệ được nạp mới nhất trước trong `<tri_nho_chu_shop>`, giới hạn bởi `ASSISTANT_MEMORY_TOKENS` (mặc định 600) và ngân sách chung. Trợ lý tham khảo các mục khi xưng hô và trình bày. Tóm tắt cuộn của phiên đang phát triển.
+Các mục hợp lệ được nạp mới nhất trước trong `<tri_nho_chu_shop>`, giới hạn bởi `ASSISTANT_MEMORY_TOKENS` (mặc định 600) và ngân sách chung. Trợ lý tham khảo các mục khi xưng hô và trình bày.
+
+Sau khi gửi câu trả lời, máy chủ có thể tóm tắt phần lịch sử cũ của phiên nếu phần chưa tóm tắt vượt 130% ngân sách lịch sử. Tóm tắt giữ mục tiêu, quyết định và việc đang dở trong `<tom_tat_phien>`. Khi khối này vào lời nhắc, các lượt đã tóm tắt được bỏ khỏi lịch sử gửi lại. Dữ liệu gốc vẫn nằm trong lịch sử chat. Mỗi tóm tắt tối đa 200 từ trong ngân sách `ASSISTANT_SUMMARY_TOKENS` (mặc định 700). Tác vụ dùng mô hình `AI_MODEL_CLASSIFY`, tối đa `ASSISTANT_SUMMARY_DAILY_LIMIT` lần mỗi cửa hàng mỗi ngày trên mỗi tiến trình (mặc định 20), cách nhau ít nhất 5 phút mỗi phiên và có hạn chờ 15 giây.
+
+Máy chủ lọc dữ liệu riêng và số mới do mô hình thêm, đồng thời dựng lại từ tin gốc sau ba lần gộp liên tiếp để giảm sai lệch. Nếu hết giờ, gặp lỗi hoặc kết quả không hợp lệ, chat tiếp tục dùng lịch sử đã rút gọn. Xóa phiên cũng ngừng dùng tóm tắt của phiên đó.
 
 ## Guardrails
 - Validate tool input against a schema (e.g. zod) before running it. Invalid input → return the error to the LLM so it can ask the customer again.
