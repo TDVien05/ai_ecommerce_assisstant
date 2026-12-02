@@ -16,6 +16,8 @@ import { formatTime } from './view.js'
 import { appError } from '../../errors/index.js'
 import { logger } from '../../lib/logger.js'
 import { businessReportBlocks } from './businessOverview.js'
+import { digestToolTrace } from './context/digest.js'
+import { buildHistoryMessages } from './context/history.js'
 
 const channel = 'owner'
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -95,8 +97,15 @@ function resultBlocks(results) {
   })
 }
 
-export function buildAgentMessages(text, history) {
+export function buildAgentMessages(text, history, { currentMessageId } = {}) {
   const messages = [{ role: 'system', content: `${loadPrompt('agent', { shop_name: 'cửa hàng', today: today() })}\nChỉ xử lý yêu cầu ở tin nhắn người dùng cuối cùng; các tin trước chỉ để tham khảo, không thực hiện lại.` }]
+  if (currentMessageId !== undefined || history[0]?.body) {
+    messages.push(...buildHistoryMessages({ rows: history, currentMessageId }))
+    const previous = messages.at(-1)
+    if (previous.role === 'user') previous.content += `\n\nYêu cầu hiện tại:\n${text}`
+    else messages.push({ role: 'user', content: text })
+    return messages
+  }
   const previous = history.slice(-20)
   if (previous.at(-1)?.role === 'user' && previous.at(-1)?.text === text) previous.pop()
   for (const message of previous) {
@@ -110,8 +119,9 @@ export function buildAgentMessages(text, history) {
   return messages
 }
 
-export async function runAgent({ text, history, ctx, signal }) {
+export async function runAgent({ text, history, ctx, signal, currentMessageId }) {
   ctx.ownerText = text
+  ctx.contextTrace = []
   const checked = await checkInput({ text, channel, ctx })
   if (checked.action === 'refuse') {
     const output = await checkOutput({ text: checked.message, channel, ctx })
@@ -119,15 +129,28 @@ export async function runAgent({ text, history, ctx, signal }) {
   }
   const results = []
   const actions = []
+  const traces = []
+  function rememberTools() {
+    try {
+      ctx.contextTrace = digestToolTrace(traces)
+    } catch {
+      logger.warn({ toolCount: traces.length }, 'Could not prepare assistant context')
+    }
+  }
+  async function toolResult(name, input, modelData) {
+    const guarded = await guardData(JSON.stringify(modelData), { source: 'tool_output', channel, ctx })
+    if (!guarded.flagged) traces.push({ name, input, modelData })
+    return guarded.content
+  }
   let statementPending=false
   const registry = createRegistry()
   for (const tool of [...financeTools, listOrders, getOrder, exportBook, ledgerBook, reportTool, pageTool, queryTool]) registry.register({ ...tool, run: async (input, toolCtx) => {
     assertToolAllowed(tool, { channel })
     const data = await tool.run(input, toolCtx)
     const modelData = tool.name === 'query_data' ? { ...data, rows: data.modelRows, modelRows: undefined } : data
-    const guarded = await guardData(JSON.stringify(modelData), { source: 'tool_output', channel, ctx })
+    const content = await toolResult(tool.name, input, modelData)
     results.push({ name: tool.name, data })
-    return guarded.content
+    return content
   } })
   for (const tool of [proposeChange]) registry.register({ ...tool, run: async (input, toolCtx) => {
     assertToolAllowed(tool, { channel })
@@ -136,22 +159,21 @@ export async function runAgent({ text, history, ctx, signal }) {
     if (actions.length + proposal.length > 20) throw appError('BAD_REQUEST', 'Quá nhiều thay đổi trong một đề xuất.')
     if ([...actions,...proposal].some((action)=>changeToolByName.get(action.tool)?.requiresPassword || changeToolByName.get(action.tool)?.standalone) && (actions.length + proposal.length !== 1)) throw appError('BAD_REQUEST', 'Thao tác này phải được duyệt riêng.')
     actions.push(...proposal)
-    const guarded = await guardData(JSON.stringify({ pending: true }), { source: 'tool_output', channel, ctx })
-    return guarded.content
+    return toolResult(tool.name, input, { pending: true })
   } })
   registry.register({...statementTool,run:async(input,toolCtx)=>{
     assertToolAllowed(statementTool,{channel})
     if(input.action==='import' || input.action==='undo') {
       if(actions.length || statementPending)throw appError('BAD_REQUEST','Sao kê phải được duyệt riêng.')
       actions.push(...await statementTool.propose(input,toolCtx));statementPending=true
-      return (await guardData(JSON.stringify({pending:true}),{source:'tool_output',channel,ctx})).content
+      return toolResult('statement', input, { pending: true })
     }
     const data=await statementTool.run(input,toolCtx)
     const modelData=data.rows?{...data,rows:data.modelRows,modelRows:undefined}:data
     results.push({name:'statement',data})
-    return (await guardData(JSON.stringify(modelData),{source:'tool_output',channel,ctx})).content
+    return toolResult('statement', input, modelData)
   }})
-  const messages = buildAgentMessages(text, history)
+  const messages = buildAgentMessages(text, history, { currentMessageId })
   try {
     const response = await runToolLoop({ role: 'agent', messages, tools: registry.list(), ctx, signal })
     const summary = resultBlocks(results).filter((block, index, all) => block.type !== 'text' || all.findIndex((other) => other.type === 'text' && other.text === block.text) === index)
@@ -166,12 +188,14 @@ export async function runAgent({ text, history, ctx, signal }) {
     const hasReport = results.some(({ name }) => name === 'get_report')
     const prose = actions.length ? 'Mình đã chuẩn bị đề xuất; bạn kiểm tra trước khi duyệt.' : hasReport ? '' : hasCard ? 'Đây là kết quả từ dữ liệu cửa hàng.' : summary.length ? '' : (response.text && !unsafeNumbers.test(response.text) ? response.text : 'Mình có thể tra thu chi, xem đơn và chuẩn bị mẫu sổ. Bạn thử hỏi: “Hôm nay có bao nhiêu giao dịch?”, “Chi hôm nay gồm những gì?” hoặc “Xuất mẫu sổ tháng này”.')
     const output = await checkOutput({ text: prose, channel, ctx })
+    rememberTools()
     return [...(output.text ? [{ type: 'text', text: output.text }] : []), ...summary]
   } catch (error) {
     if (!isAiUnavailable(error)) throw error
     const reason=typeof error.reason==='string' && /^(?:not_configured|timeout|network|empty_response|http_[1-5]\d\d)$/.test(error.reason) ? error.reason : 'unknown'
     const providerStatus=Number.isInteger(error.providerStatus) && error.providerStatus>=100 && error.providerStatus<=599 ? error.providerStatus : null
     logger.warn({reason,providerStatus},'AI unavailable; using basic mode')
+    traces.length = 0
     const match = classifyByRules(text)
     if (match) {
       const tool = registry.list().find((item) => item.name === match.tool && item.tier === 'read')
@@ -184,6 +208,7 @@ export async function runAgent({ text, history, ctx, signal }) {
           return [{ type: 'text', text: output.text }]
         }
         const note = await checkOutput({ text: 'Trợ lý AI đang tạm ngưng; kết quả dưới đây lấy theo chế độ cơ bản.', channel, ctx })
+        rememberTools()
         return [{ type: 'text', text: note.text }, ...resultBlocks(results)]
       }
     }
