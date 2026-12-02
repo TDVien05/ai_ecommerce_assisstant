@@ -1,13 +1,24 @@
 // All queries for the `assistant_messages` table. See docs/ARCHITECTURE.md, section "Repositories".
 import { query } from '../../config/database.js'
+import { requireShopId } from '../guard.js'
 
-export async function insertMessage(shopId, conversationId, message, client) {
-  await query('INSERT INTO assistant_messages (shop_id, id, conversation_id, role, body) VALUES ($1, $2, $3, $4, $5)', [shopId, message.id, conversationId, message.role, message], client)
+export async function insertMessage(shopId, conversationId, message, client, context = null) {
+  await query('INSERT INTO assistant_messages (shop_id, id, conversation_id, role, body, context) VALUES ($1, $2, $3, $4, $5, $6)',
+    [shopId, message.id, conversationId, message.role, message, context], client)
 }
 
 export async function recentMessages(shopId, conversationId) {
   const { rows } = await query('SELECT body FROM (SELECT seq, body FROM assistant_messages WHERE shop_id = $1 AND conversation_id = $2 ORDER BY seq DESC LIMIT 20) recent ORDER BY seq', [shopId, conversationId])
   return rows.map((row) => row.body)
+}
+
+export async function historyRows(shopId, conversationId, { limit = 60, afterSeq = 0 } = {}, client) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    'SELECT seq, id, role, body, context FROM assistant_messages WHERE shop_id = $1 AND conversation_id = $2 AND seq > $3 ORDER BY seq DESC LIMIT $4',
+    [shopId, conversationId, afterSeq, limit], client,
+  )
+  return rows.reverse()
 }
 
 export async function unansweredConversations(client) {

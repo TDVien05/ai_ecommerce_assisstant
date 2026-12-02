@@ -6,6 +6,7 @@ import * as store from './store.js'
 import * as events from './events.js'
 import { snapshotView } from './view.js'
 import { runAgent } from './agent.js'
+import { errorReply, interruptedReply, interruptedTask } from './context/history.js'
 import { startStatement, updateThread } from './threads.js'
 import { reserveAgentRun } from './quota.js'
 import { redactOwnerText } from '../../lib/sensitiveText.js'
@@ -69,24 +70,24 @@ export async function sendMessage({ shopId, userId }, { conversationId, text, at
     setImmediate(async () => {
       try {
         if (controller.signal.aborted) return
-        const history = await store.recentMessages(shopId, conversationId)
+        const history = await store.historyRows(shopId, conversationId)
         const ctx = { shopId, userId, runId: randomUUID() }
-        const blocks = await runAgent({ text, history, ctx, signal: controller.signal })
+        const blocks = await runAgent({ text, history, ctx, signal: controller.signal, currentMessageId: message.id })
         if (controller.signal.aborted) return
         const reply = { id: randomUUID(), role: 'assistant', blocks }
         await withTransaction(async (client) => {
-          await store.insertMessage(shopId, conversationId, reply, client)
+          await store.insertMessage(shopId, conversationId, reply, client, { v: 1, kind: 'answer', tools: ctx.contextTrace })
           if (ctx.pendingStep) await store.createStep(shopId, conversationId, reply.id, ctx.pendingStep, client)
         })
         events.publish(shopId, { type: 'message', conversationId, message: reply })
       } catch (err) {
         if (controller.signal.aborted) return
-        logger.error({ err }, 'Assistant reply failed')
+        logger.error({ code: typeof err?.code === 'string' && /^[A-Z0-9_]{1,50}$/.test(err.code) ? err.code : 'UNKNOWN' }, 'Assistant reply failed')
         try {
-          const reply = { id: randomUUID(), role: 'assistant', blocks: [{ type: 'text', text: 'Không thể xử lý yêu cầu lúc này. Vui lòng thử lại sau.' }] }
-          await store.insertMessage(shopId, conversationId, reply)
+          const reply = { id: randomUUID(), role: 'assistant', blocks: [{ type: 'text', text: errorReply }] }
+          await store.insertMessage(shopId, conversationId, reply, undefined, { v: 1, kind: 'error', tools: [] })
           events.publish(shopId, { type: 'message', conversationId, message: reply })
-        } catch (saveError) { logger.error({ err: saveError }, 'Assistant error reply failed') }
+        } catch { logger.error('Assistant error reply failed') }
       }
       finally { finish(); events.publish(shopId, { type: 'typing', conversationId, value: false }) }
     })
@@ -98,14 +99,14 @@ export async function recover() {
   await withTransaction(async (client) => {
     const threads = await store.recoverInterrupted(client)
     for (const thread of threads.rows) {
-      const message = { id: randomUUID(), role: 'assistant', blocks: [{ type: 'text', text: 'Tác vụ bị gián đoạn khi máy chủ khởi động lại. Vui lòng thử lại.' }] }
-      await store.insertMessage(thread.shop_id, thread.id, message, client)
+      const message = { id: randomUUID(), role: 'assistant', blocks: [{ type: 'text', text: interruptedTask }] }
+      await store.insertMessage(thread.shop_id, thread.id, message, client, { v: 1, kind: 'system', tools: [] })
       await updateThread(thread.shop_id,thread.id,'done','Tác vụ sao kê bị gián đoạn; mở luồng để xem chi tiết.',client)
     }
     const unanswered = await store.unansweredConversations(client)
     for (const conversation of unanswered) {
-      const message = { id: randomUUID(), role: 'assistant', blocks: [{ type: 'text', text: 'Lượt trả lời bị gián đoạn. Bạn vui lòng gửi lại tin nhắn.' }] }
-      await store.insertMessage(conversation.shop_id, conversation.conversation_id, message, client)
+      const message = { id: randomUUID(), role: 'assistant', blocks: [{ type: 'text', text: interruptedReply }] }
+      await store.insertMessage(conversation.shop_id, conversation.conversation_id, message, client, { v: 1, kind: 'system', tools: [] })
     }
   })
 }

@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 
 let queue = []
+const calls = []
 // A scenario file is deliberately available only in a non-production mock process.
 if (process.env.AI_MOCK === 'true' && process.env.NODE_ENV !== 'production' && process.env.AI_MOCK_SCRIPT) {
   const replies = JSON.parse(readFileSync(process.env.AI_MOCK_SCRIPT, 'utf8'))
@@ -17,6 +18,9 @@ export function setMockReplies(replies) {
   queue = [...replies]
 }
 
+export const getMockCalls = () => structuredClone(calls)
+export function resetMockCalls() { calls.length = 0 }
+
 function lastUserText(messages) {
   const last = [...messages].reverse().find((m) => m.role === 'user')
   if (!last) return ''
@@ -26,6 +30,10 @@ function lastUserText(messages) {
 
 /** Same signature and return shape as client.chat. */
 export async function chat({ role, messages }) {
+  if (process.env.NODE_ENV === 'test') {
+    if (calls.length === 50) calls.shift()
+    calls.push({ role, messages: structuredClone(messages) })
+  }
   const scripted = queue.shift()
   if (process.env.NODE_ENV === 'test' && process.env.AI_MOCK === 'true' && process.env.AI_MOCK_SCRIPT && Number.isFinite(scripted?.delayMs)) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(30000, Math.max(0, scripted.delayMs))))
