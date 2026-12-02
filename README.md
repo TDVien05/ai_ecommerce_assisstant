@@ -290,6 +290,7 @@ Không đưa tệp `.env`, khóa, mật khẩu hoặc token vào kho mã.
 
 | Tài liệu | Nội dung |
 |---|---|
+| [Bàn giao kỹ thuật](docs/handover/README.md) | Phần đã triển khai, giới hạn còn lại, thứ tự đọc mã và cách tái kiểm |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Kiến trúc tổng thể và luồng dữ liệu |
 | [API.md](docs/API.md) | Danh sách API |
 | [DATABASE.md](docs/DATABASE.md) | Lược đồ cơ sở dữ liệu |
