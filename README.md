@@ -18,8 +18,7 @@
 
 Sản phẩm được phát triển cho **MoMo Tech Contest 2026** với chủ đề *Imagine The Future Workspace*, lấy con người làm trung tâm và AI làm động lực.
 
-- Giao diện: <https://flowy.vientruong.site>
-- API: <https://flowy.api.vientruong.site>
+[Trang web Flowy](https://flowy.vientruong.site)
 
 ---
 
