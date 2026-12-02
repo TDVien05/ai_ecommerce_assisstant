@@ -47,6 +47,8 @@ Thay đổi dữ liệu chỉ được thực hiện sau khi người dùng duy�
 
 Giới hạn mặc định là 50 yêu cầu được chấp nhận mỗi cửa hàng mỗi ngày (`AI_DAILY_RUN_LIMIT`), tính cả nhập sao kê. Bộ đếm lưu trong bộ nhớ từng tiến trình, đặt lại sau khởi động, chưa thay thế giới hạn chi phí tại nhà cung cấp hoặc bộ đếm bền vững. Chế độ luật dự phòng và lớp bảo vệ đầy đủ đang phát triển.
 
+Ngữ cảnh chat chủ cửa hàng lấy tối đa 60 tin gần nhất trong phiên. Máy chủ giữ các lượt gần nhất trong ngân sách lịch sử (`ASSISTANT_HISTORY_TOKENS`, mặc định 6.000) và rút gọn từng tin cũ (`ASSISTANT_MESSAGE_TOKENS`, mặc định 1.500). Lời nhắc, định nghĩa công cụ và tin hiện tại cùng được tính vào `AI_CONTEXT_LIMIT_TOKENS` (mặc định 24.000). Lời nhắc và bộ công cụ hiện dùng khoảng 12.700 token theo ước lượng của máy chủ. Máy chủ dành 8.000 token cho công cụ và câu trả lời, nên các lượt dài có thể dùng ít hơn mức tối đa 6.000 token lịch sử. Tin hiện tại vẫn được gửi nguyên vẹn nếu vượt ngân sách. Các mức này dựa trên ước lượng và áp dụng trước vòng công cụ.
+
 ## Guardrails
 - Validate tool input against a schema (e.g. zod) before running it. Invalid input → return the error to the LLM so it can ask the customer again.
 - Cap the number of tool-call rounds per message (e.g. at most 5).

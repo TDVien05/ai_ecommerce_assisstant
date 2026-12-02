@@ -68,6 +68,9 @@ const schema = z.object({
   AI_MOCK: z.preprocess((v) => (v === '' || v === undefined ? 'false' : v), z.enum(['true', 'false'])).transform((v) => v === 'true'),
   AI_DAILY_RUN_LIMIT: z.coerce.number().int().positive().default(50),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  ASSISTANT_HISTORY_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().min(18).default(6000)),
+  ASSISTANT_MESSAGE_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().min(9).default(1500)),
+  AI_CONTEXT_LIMIT_TOKENS: z.preprocess((v) => v === '' ? undefined : v, z.coerce.number().int().positive().default(24000)),
 
   // Receiving bank account (VietQR)
   BANK_CODE: z.string().default('MB'),
