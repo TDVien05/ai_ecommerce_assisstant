@@ -9,8 +9,9 @@ export const conversationId = validate(
   'Mã hội thoại không hợp lệ.',
 )
 
-export const pauseBody = validate(
-  z.object({ aiPaused: z.boolean() }).strict(),
+export const conversationBody = validate(
+  z.object({ aiPaused: z.boolean().optional(), careEnabled: z.boolean().optional() }).strict()
+    .refine((body) => body.aiPaused !== undefined || body.careEnabled !== undefined),
   'body',
   'Trạng thái trợ lý không hợp lệ.',
 )

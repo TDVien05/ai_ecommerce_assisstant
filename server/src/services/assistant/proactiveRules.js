@@ -135,6 +135,17 @@ export function orderRequestNotice(pending, { now }) {
   }
 }
 
+export function careReportNotice(pending, { now }) {
+  if (!pending) return null
+  return {
+    key: `care:${pending.id}`, rule: 'care', priority: pending.attention ? 1 : 2,
+    headline: `Có ${pending.total} báo cáo chăm sóc khách chưa xem`,
+    detail: pending.attention ? `${pending.attention} khách cần bạn xử lý. Mở Messenger để xem.` : 'Mở Messenger để xem phản hồi của khách.',
+    ...link('messenger', 'Mở Messenger'),
+    result: result(now, 'Chăm sóc sau đơn', [count('Báo cáo chưa xem', pending.total), count('Cần xử lý', pending.attention)]),
+  }
+}
+
 export function revenueNotice(facts, { now, year }) {
   const { revenueThreshold, revenueReminderPercent } = PROACTIVE_LIMITS
   const revenue = safeAmount(facts.revenue)

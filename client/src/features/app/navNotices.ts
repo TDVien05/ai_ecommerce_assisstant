@@ -7,7 +7,7 @@ import type { Order } from '@/lib/orders'
 /** Nguồn nào chưa tải được thì bỏ trống. */
 export type NavData = { paidOrders?: Order[]; orders?: Order[]; alerts?: Alert[]; conversations?: Conversation[] }
 
-const total = (items: Conversation[], key: 'pendingDrafts' | 'pendingOrders') => items.reduce((sum, item) => sum + (item[key] ?? 0), 0)
+const total = (items: Conversation[], key: 'pendingDrafts' | 'pendingOrders' | 'careReports') => items.reduce((sum, item) => sum + (item[key] ?? 0), 0)
 
 function notice(parts: [number, string][], tone?: 'alert'): NavNotice | undefined {
   const waiting = parts.filter(([count]) => count > 0)
@@ -21,6 +21,6 @@ export function navNotices({ paidOrders = [], orders = [], alerts = [], conversa
   return {
     orders: notice([[paidOrders.length, 'đơn đã thanh toán chờ giao'], [review.length, 'đơn cần kiểm tra chuyển khoản']]),
     fraud: notice([[alerts.filter((alert) => alert.status === 'OPEN').length, 'cảnh báo chưa xử lý']], 'alert'),
-    messenger: notice([[total(conversations, 'pendingDrafts'), 'bản nháp chờ duyệt'], [total(conversations, 'pendingOrders'), 'đơn chờ xác nhận']]),
+    messenger: notice([[total(conversations, 'pendingDrafts'), 'bản nháp chờ duyệt'], [total(conversations, 'pendingOrders'), 'đơn chờ xác nhận'], [total(conversations, 'careReports'), 'báo cáo chăm sóc chưa đọc']]),
   }
 }

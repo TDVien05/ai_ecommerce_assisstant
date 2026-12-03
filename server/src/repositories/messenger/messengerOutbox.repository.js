@@ -123,6 +123,42 @@ export async function createOrderMessage(shopId, { conversationId, pageId, conte
   return rows[0]
 }
 
+/** A server-written care message, queued to send. No user approved it: the owner turned care on. */
+export async function createCareMessage(shopId, { conversationId, pageId, content, dedupeKey }, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `INSERT INTO messenger_outbox
+       (shop_id, conversation_id, page_id, content, source, dedupe_key, status, approved_at)
+     VALUES ($1, $2, $3, $4, 'care', $5, 'APPROVED', now())
+     ON CONFLICT (dedupe_key) DO NOTHING RETURNING *`,
+    [shopId, conversationId, pageId, content, dedupeKey], db,
+  )
+  return rows[0] ?? null
+}
+
+/** A shop message of this conversation that has not reached the customer yet. */
+export async function hasUnsentReply(shopId, conversationId, db) {
+  requireShopId(shopId)
+  const { rowCount } = await query(
+    `SELECT 1 FROM messenger_outbox WHERE shop_id = $1 AND conversation_id = $2
+        AND (status IN ('DRAFT', 'APPROVED') OR (status = 'SENDING' AND updated_at > now() - interval '2 minutes'))
+      LIMIT 1`,
+    [shopId, conversationId], db,
+  )
+  return rowCount > 0
+}
+
+/** A message being delivered right now; its result still has to be stored. */
+export async function hasSendInFlight(shopId, conversationId, db) {
+  requireShopId(shopId)
+  const { rowCount } = await query(
+    `SELECT 1 FROM messenger_outbox WHERE shop_id = $1 AND conversation_id = $2
+        AND status = 'SENDING' AND updated_at > now() - interval '2 minutes' LIMIT 1`,
+    [shopId, conversationId], db,
+  )
+  return rowCount > 0
+}
+
 /** Claim a server-built quote or question for sending. It does not count against the advice limits. */
 export async function claimOrderDraft(shopId, id, db) {
   requireShopId(shopId)

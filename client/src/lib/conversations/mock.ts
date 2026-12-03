@@ -20,5 +20,7 @@ export const mockConversations: ConversationsApi = {
   async orderRequests(id) { find(id); return reply({ items: [] }) },
   approveOrder: demoSend,
   rejectOrder: demoSend,
-  async update(id, body) { const conversation = find(id); conversation.aiPaused = body.aiPaused; return reply({ conversation }) },
+  async update(id, body) { const conversation = find(id); Object.assign(conversation, body); return reply({ conversation }) },
+  async remove(id) { conversations.splice(conversations.indexOf(find(id)), 1); delete lines[id] },
+  async markCareSeen(id) { find(id) },
 }

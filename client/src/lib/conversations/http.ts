@@ -12,6 +12,8 @@ export const httpConversations: ConversationsApi = {
   messages: (id, signal, limit) => api.get(`${conversation(id)}/messages`, limit ? { limit: String(limit) } : undefined, signal),
   send: (id, body) => api.post(`${conversation(id)}/messages`, body),
   update: (id, body) => api.patch(conversation(id), body),
+  remove: (id) => api.delete(conversation(id)),
+  markCareSeen: (id) => api.post(`${conversation(id)}/care/seen`),
   approve: (id, content) => api.post(`${draft(id)}/approve`, content === undefined ? undefined : { content }),
   reject: (id) => api.post(`${draft(id)}/reject`),
   retry: (id) => api.post(`${draft(id)}/retry`),

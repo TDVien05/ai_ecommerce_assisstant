@@ -1,18 +1,39 @@
 import * as gate from '../../services/messenger/gate.service.js'
 import * as send from '../../services/messenger/send.service.js'
 import * as inbox from '../../services/messenger/inbox.service.js'
+import * as care from '../../services/messenger/care.service.js'
 import * as orderRequests from '../../services/orders/order-request.service.js'
 import { notFound } from '../../errors/index.js'
 
 /**
- * The shop owner's control over the bot on one conversation.
- * `ai_paused` already exists in the schema and is honoured by gate.service.js; this is the API
- * that lets the dashboard flip it without a SQL statement.
+ * The shop owner's switches on one conversation: the bot (`ai_paused`, honoured by
+ * gate.service.js) and care after a completed order.
  */
-export async function setPaused(req, res) {
-  const conversation = await gate.setBotPaused(req.auth.shopId, req.params.id, req.body.aiPaused)
-  if (!conversation) throw notFound('Không tìm thấy hội thoại của cửa hàng này.')
-  res.json({ conversation: { id: conversation.id, aiPaused: conversation.ai_paused } })
+export async function updateConversation(req, res) {
+  const { shopId, role } = req.auth
+  const { aiPaused, careEnabled } = req.body
+  const missing = () => notFound('Không tìm thấy hội thoại của cửa hàng này.')
+  let conversation
+  // Care goes first: it is the switch a staff account may not use.
+  if (careEnabled !== undefined) {
+    conversation = await care.setCareEnabled(shopId, req.params.id, careEnabled, role)
+    if (!conversation) throw missing()
+  }
+  if (aiPaused !== undefined) {
+    conversation = await gate.setBotPaused(shopId, req.params.id, aiPaused)
+    if (!conversation) throw missing()
+  }
+  res.json({ conversation: { id: conversation.id, aiPaused: conversation.ai_paused, careEnabled: conversation.care_enabled } })
+}
+
+export async function deleteConversation(req, res) {
+  await inbox.deleteConversation(req.auth.shopId, req.params.id)
+  res.sendStatus(204)
+}
+
+export async function markCareSeen(req, res) {
+  await care.markCareSeen(req.auth.shopId, req.params.id)
+  res.sendStatus(204)
 }
 
 export async function approveDraft(req, res) {

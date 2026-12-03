@@ -15,6 +15,12 @@ export async function create(shopId, { userId = null, conversationId = null, com
   return rows[0]
 }
 
+/** A conversation is being deleted: its runs stay, without the link. */
+export async function detachConversation(shopId, conversationId, db) {
+  requireShopId(shopId)
+  await query('UPDATE agent_runs SET conversation_id = NULL WHERE shop_id = $1 AND conversation_id = $2', [shopId, conversationId], db)
+}
+
 export async function findById(shopId, id, db) {
   requireShopId(shopId)
   const { rows } = await query(`SELECT ${columns} FROM agent_runs WHERE shop_id = $1 AND id = $2`, [shopId, id], db)

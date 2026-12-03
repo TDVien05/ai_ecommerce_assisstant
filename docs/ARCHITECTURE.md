@@ -75,7 +75,7 @@ Every layer keeps its role, and inside each layer the files are grouped into **o
 | `finance` | `finance.js` | `finance.controller.js` | `finance.service.js`, `ledger.service.js` | `ledgerEntry`, `label` |
 | `guardrail` (planned, NV-00) | | | `guardrail.service.js` | |
 | `health` | `health.js` | `health.controller.js` | `health.service.js` | |
-| `messenger` | `messenger.js` | `messenger.controller.js` | `messenger.service.js` (webhook intake), `bot.service.js` and `draft.service.js` (drafts), `tools/bot.tools.js` (4 tools), `send.service.js` (owner approval and delivery), `gate.service.js` (pause and quota), `history.service.js` (backfill), `graph.client.js` | `customer`, `conversation`, `message`, `messengerOutbox` |
+| `messenger` | `messenger.js` | `messenger.controller.js` | `messenger.service.js` (webhook intake), `bot.service.js` and `draft.service.js` (drafts), `tools/bot.tools.js` (4 tools), `send.service.js` (owner approval and delivery), `care.service.js` (care after a completed order), `gate.service.js` (pause and quota), `history.service.js` (backfill), `graph.client.js` | `customer`, `conversation`, `message`, `messengerOutbox`, `careFollowup` |
 | `orders` | `orders.js` | `orders.controller.js` | `order.service.js`, `expiry.service.js` | `order`, `orderItem` |
 | `payments` | | | `payment.service.js`, `reconcile.service.js`, `fraud.service.js` | `paymentTransaction`, `fraudCheck`, `blocklist` |
 | `products` | | | | `product` |
@@ -221,7 +221,7 @@ A failed TypeORM query keeps the `pg` error's `code` and `constraint`, so `23505
 | `assistant` | `AssistantThread`, `AssistantMessage`, `AssistantStep`, `AssistantActionLog`, `AssistantFile` (`assistant_*`) |
 | `auth` | `User` (`users`) |
 | `finance` | `LedgerEntry` (`ledger_entries`), `Label` (`labels`) |
-| `messenger` | `Customer` (`customers`), `Conversation` (`conversations`), `Message` (`messages`) |
+| `messenger` | `Customer` (`customers`), `Conversation` (`conversations`), `Message` (`messages`), `CareFollowup` (`care_followups`) |
 | `orders` | `Order` (`orders`), `OrderItem` (`order_items`) |
 | `payments` | `PaymentTransaction` (`payment_transactions`), `FraudCheck` (`fraud_checks`), `Blocklist` (`blocklist`) |
 | `products` | `Product` (`products`) |

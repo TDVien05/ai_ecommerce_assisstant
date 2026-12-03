@@ -17,6 +17,7 @@ import { LedgerEntry } from './finance/LedgerEntry.js'
 import { Label } from './finance/Label.js'
 import { Customer } from './messenger/Customer.js'
 import { Conversation } from './messenger/Conversation.js'
+import { CareFollowup } from './messenger/CareFollowup.js'
 import { Message } from './messenger/Message.js'
 import { MessengerOutbox } from './messenger/MessengerOutbox.js'
 import { MessengerReplyModeAudit } from './messenger/MessengerReplyModeAudit.js'
@@ -47,6 +48,7 @@ export {
   AssistantStep,
   AssistantThread,
   Blocklist,
+  CareFollowup,
   Change,
   Conversation,
   Customer,
@@ -83,6 +85,7 @@ export const entities = [
   AssistantStep,
   AssistantThread,
   Blocklist,
+  CareFollowup,
   Change,
   Conversation,
   Customer,

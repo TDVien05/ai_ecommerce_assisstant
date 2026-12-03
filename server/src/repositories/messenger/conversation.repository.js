@@ -2,7 +2,7 @@
 import { query } from '../../config/database.js'
 import { requireShopId } from '../guard.js'
 
-const columns = 'id, shop_id, customer_id, ai_paused, created_at'
+const columns = 'id, shop_id, customer_id, ai_paused, care_enabled, created_at'
 const currentProfile = 'NOT s.is_demo AND s.fb_page_id = u.messenger_profile_page_id'
 const customerName = `COALESCE(NULLIF(BTRIM(u.name), ''), (
   SELECT NULLIF(BTRIM(o.shipping_name), '') FROM orders o
@@ -24,7 +24,10 @@ export async function list(shopId, { limit = 50, offset = 0 } = {}, db) {
 export async function listInbox(shopId, db) {
   requireShopId(shopId)
   const { rows } = await query(
-    `SELECT c.id, c.ai_paused, ${customerName} AS customer_name,
+    `SELECT c.id, c.ai_paused, c.care_enabled, ${customerName} AS customer_name,
+            (SELECT count(*)::int FROM care_followups f
+              WHERE f.shop_id = c.shop_id AND f.conversation_id = c.id AND f.seen_at IS NULL
+                AND f.status IN ('WAITING', 'REPLIED', 'FAILED')) AS care_reports,
             ${profilePicture} AS avatar_url, ${pictureVersion} AS avatar_version,
             NOT s.is_demo AND s.fb_page_id IS NOT NULL AND s.fb_page_token IS NOT NULL
               AND u.psid ~ '^[0-9]{1,32}$'
@@ -110,6 +113,21 @@ export async function setAiPaused(shopId, id, aiPaused, db) {
     [shopId, id, aiPaused], db,
   )
   return rows[0] ?? null
+}
+
+export async function setCareEnabled(shopId, id, enabled, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `UPDATE conversations SET care_enabled = $3 WHERE shop_id = $1 AND id = $2 RETURNING ${columns}`,
+    [shopId, id, enabled], db,
+  )
+  return rows[0] ?? null
+}
+
+/** Messages, drafts, order requests, carts and care follow-ups go with it (ON DELETE CASCADE). */
+export async function remove(shopId, id, db) {
+  requireShopId(shopId)
+  await query('DELETE FROM conversations WHERE shop_id = $1 AND id = $2', [shopId, id], db)
 }
 
 /** Demo copy: conversations, matched to the copied customers by psid. Run after customers. */

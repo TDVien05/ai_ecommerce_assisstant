@@ -11,11 +11,25 @@ export type Conversation = ProfileImage & {
   /** Đơn khách đã đồng ý, đang chờ chủ shop xác nhận. */
   pendingOrders?: number
   lastInboundId?: string | null
+  /** Chủ shop bật hỏi thăm khách sau khi đơn hoàn tất. */
+  careEnabled?: boolean
+  /** Báo cáo chăm sóc chủ shop chưa đọc. */
+  careReports?: number
+}
+/** Lần hỏi thăm gần nhất của hội thoại. */
+export type CareReport = {
+  orderCode: string
+  status: 'PENDING' | 'WAITING' | 'ASKED' | 'REPLIED' | 'FAILED'
+  outcome: 'OK' | 'ISSUE' | 'UNCLEAR' | null
+  summary: string | null
+  replyText: string | null
+  reason: string | null
+  unseen: boolean
 }
 export type MessengerUpdate = {
   type: 'messenger'
   conversationId: string
-  change: 'inbound' | 'draft' | 'delivery' | 'pause' | 'profile' | 'order'
+  change: 'inbound' | 'draft' | 'delivery' | 'pause' | 'profile' | 'order' | 'care' | 'deleted'
 }
 type DraftResponse = { draft: { status: DeliveryStatus; failureReason?: string | null } }
 export type DeliveryStatus = 'DRAFT' | 'APPROVED' | 'SENDING' | 'SENT' | 'FAILED' | 'UNKNOWN' | 'REJECTED' | 'EXPIRED'
@@ -27,7 +41,7 @@ export type ChatLine = {
   /** Ảnh shop gửi kèm tin, ví dụ mã QR. Ảnh khách gửi nằm trong `content` dạng `[image] <url>`. */
   imageUrl?: string | null
   status?: DeliveryStatus | null
-  source?: 'bot' | 'bot_auto' | 'owner' | 'assistant' | 'order' | null
+  source?: 'bot' | 'bot_auto' | 'owner' | 'assistant' | 'order' | 'care' | null
   failureReason?: string | null
   failureMessage?: string | null
   canRetry?: boolean
@@ -57,9 +71,12 @@ export interface ConversationsApi {
   list(signal?: AbortSignal, options?: { refreshProfiles?: boolean }): Promise<{ items: Conversation[] }>
   reportImageError(id: string, version: string): Promise<void>
   /** `limit` mục mới nhất; `hasMore` khi còn tin cũ hơn. */
-  messages(id: string, signal?: AbortSignal, limit?: number): Promise<{ items: ChatLine[]; hasMore?: boolean }>
+  messages(id: string, signal?: AbortSignal, limit?: number): Promise<{ items: ChatLine[]; hasMore?: boolean; care?: CareReport | null }>
   send(id: string, body: { content: string; requestId: string }): Promise<{ draft: { status: DeliveryStatus } }>
-  update(id: string, body: { aiPaused: boolean }): Promise<{ conversation: Pick<Conversation, 'id' | 'aiPaused'> }>
+  update(id: string, body: { aiPaused?: boolean; careEnabled?: boolean }): Promise<{ conversation: Pick<Conversation, 'id' | 'aiPaused'> }>
+  /** Xóa hội thoại và tin nhắn khỏi hệ thống. Đơn hàng và khách hàng được giữ. */
+  remove(id: string): Promise<void>
+  markCareSeen(id: string): Promise<void>
   approve(id: string, content?: string): Promise<DraftResponse>
   reject(id: string): Promise<DraftResponse>
   retry(id: string): Promise<unknown>

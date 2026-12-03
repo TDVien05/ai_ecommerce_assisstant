@@ -66,7 +66,10 @@ The schema is defined by the SQL files in `server/src/db/migrations/`. Each tabl
 | content | text | |
 | created_at | timestamptz | |
 
-`conversations` also has an `ai_paused boolean` flag: the shop owner turns it on to chat manually (handover).
+`conversations` also has an `ai_paused boolean` flag: the shop owner turns it on to chat manually (handover), and `care_enabled boolean`: ask the customer how a completed order went.
+
+### `care_followups`
+One row per completed order of a conversation with care on, unique on `(shop_id, order_id)`, removed with its conversation. `status`: `PENDING` → `ASKED` → `REPLIED`; `WAITING` when the customer cannot be messaged yet (`failure_reason`: `WINDOW_CLOSED`, `AUTO_SEND_OFF`, `NOT_CONFIGURED`, `CONVERSATION_BUSY`); `FAILED` when the send failed; `CANCELLED` (care turned off, covered by another order's question, or 7 days passed). `outcome` (`OK`, `ISSUE`, `UNCLEAR`), `reply_text` and `summary` hold the answer; `seen_at` is when the owner read the report. Care messages are `messenger_outbox` rows with source `care` and no approving user.
 
 ### `orders`
 | Column | Type | Notes |

@@ -66,6 +66,10 @@ Sau khi gửi câu trả lời, máy chủ có thể tóm tắt phần lịch s�
 
 Máy chủ lọc dữ liệu riêng và số mới do mô hình thêm, đồng thời dựng lại từ tin gốc sau ba lần gộp liên tiếp để giảm sai lệch. Nếu hết giờ, gặp lỗi hoặc kết quả không hợp lệ, chat tiếp tục dùng lịch sử đã rút gọn. Xóa phiên cũng ngừng dùng tóm tắt của phiên đó.
 
+## Care replies
+
+After a completed order the server asks the customer how it went (see `MESSENGER.md`, "Chăm sóc sau đơn"). The model has one job there: `prompts/care.md` sorts the answer into `ok`, `issue`, `other` or `unclear` with a one-sentence summary for the owner. The customer text is passed as untrusted data, no tools are given, and every message to the customer is fixed server text.
+
 ## Guardrails
 - Validate tool input against a schema (e.g. zod) before running it. Invalid input → return the error to the LLM so it can ask the customer again.
 - Cap the number of tool-call rounds per message (e.g. at most 5).

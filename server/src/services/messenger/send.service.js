@@ -226,6 +226,12 @@ export async function sendOrderMessages(shopId, dedupeKeys) {
   return deliveries
 }
 
+/** Deliver a queued care message, inside the same 24-hour window as every other message. */
+export async function sendCareMessage(shopId, dedupeKey) {
+  const row = await outbox.findByDedupeKey(shopId, dedupeKey)
+  return row ? sendApproved(shopId, row) : null
+}
+
 async function sendApproved(shopId, approved) {
   if (approved.status === 'APPROVED' || approved.status === 'EXPIRED') {
     publishMessengerChange(shopId, approved.conversation_id, 'delivery')
