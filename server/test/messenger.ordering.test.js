@@ -243,6 +243,20 @@ dbTest('hỏi lại khi thiếu size, thiếu tỉnh, tỉnh cũ, tỉnh khách 
   assert.equal((await rows('order_requests', shop)).length, 0)
 })
 
+dbTest('địa danh trùng nhiều tỉnh: liệt kê để khách chọn, "Đúng" không xác nhận gì', async (t) => {
+  const shop = await makeShop(t, { messenger_auto_order: true })
+  const sent = mockMeta(t)
+  const first = await say(shop, 'Lấy 2 áo size L trắng, giao phường Long Bình, sđt 0912345678, tên Minh Anh')
+  await turn(shop, first, quoteCall(shop, { address: 'phường Long Bình', province: undefined }))
+  assert.ok(sent.at(-1).text.includes('Cần Thơ') && sent.at(-1).text.includes('Đồng Nai') && sent.at(-1).text.includes('TP. Hồ Chí Minh'))
+  assert.equal((await pool.query('SELECT asked_province FROM order_carts WHERE shop_id = $1', [shop.id])).rows[0].asked_province, null)
+
+  const chosen = await say(shop, 'Đồng Nai nhé', { psid: first.psid })
+  await turn(shop, chosen, quoteCall(shop, { address: 'phường Long Bình', province: 'Đồng Nai' }))
+  assert.ok(sent.at(-1).text.startsWith('Shop gửi bạn thông tin đơn để kiểm tra:'))
+  assert.ok(sent.at(-1).text.includes('phường Long Bình, Đồng Nai'))
+})
+
 dbTest('thiếu điều kiện hoặc quá 20 món: không tạo gì, chuyển chủ shop', async (t) => {
   const sent = mockMeta(t)
   for (const [extra, patch] of [

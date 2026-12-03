@@ -5,7 +5,7 @@ import { appError, notFound } from '../../errors/index.js'
 import { generatePaymentCode, paymentDeadline, vietQrUrl } from '../../lib/payment.js'
 import { MAX_SHIPPING_ITEMS, quoteShipping } from '../../lib/shipping/fee.js'
 import { findProvince, provinceMentioned } from '../../lib/shipping/provinces.js'
-import { suggestProvince } from '../../lib/shipping/placeHints.js'
+import { provinceCandidates } from '../../lib/shipping/placeHints.js'
 import { normalizeProductText } from '../../lib/productText.js'
 import { withTransaction } from '../../repositories/database.js'
 import * as shopRepo from '../../repositories/shop/shop.repository.js'
@@ -113,6 +113,8 @@ async function lockContext(shopId, conversationId, db) {
 
 /** How many of the customer's latest messages may point to a province the server asks about. */
 const HINT_MESSAGES = 3
+/** A place name shared by more provinces than this says too little to list them. */
+const MAX_CHOICES = 3
 
 const sameText = (left, right) => normalizeProductText(left ?? '') === normalizeProductText(right ?? '')
 
@@ -170,10 +172,13 @@ export async function quoteOrder({ shopId, conversationId, inboundMid }, input, 
       !recipient.recipientAddress && 'address', !recipient.province && 'province',
     ].filter(Boolean)
     // Asked on its own, so that a plain "đúng" can only be answering this question.
-    const askedProvince = missing.length === 1 && missing[0] === 'province'
-      ? suggestProvince([...said.slice(-HINT_MESSAGES), recipient.recipientAddress]) : null
+    const candidates = missing.length === 1 && missing[0] === 'province'
+      ? provinceCandidates([recipient.recipientAddress, ...said.slice(-HINT_MESSAGES).reverse()]) : []
+    // Only a single candidate can be confirmed by "đúng"; several are listed for the customer to name one.
+    const askedProvince = candidates.length === 1 ? candidates[0] : null
     await cartRepo.save(shopId, conversationId, { ...recipient, items, askedProvince }, db)
     if (askedProvince) return { reply: texts.confirmProvince(askedProvince) }
+    if (candidates.length && candidates.length <= MAX_CHOICES) return { reply: texts.chooseProvince(candidates) }
     if (missing.length) return { reply: texts.askMissing(missing) }
 
     const built = await buildQuote(shopId, shop, { items, recipient }, db)
