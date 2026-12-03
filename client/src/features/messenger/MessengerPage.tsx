@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { SendHorizontal } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { AgentStep, Block, BlockBody, CustomerAvatar } from '@/components/flowy'
+import { MessageImage } from './MessageImage'
+import { customerImage, previewText } from './messageImages'
 import { OrderRequestStep } from './OrderRequestStep'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -43,7 +46,10 @@ function visibleAnchor(container: HTMLElement, retained: Set<string>) {
 export function MessengerPage({ demo }: { demo: boolean }) {
   const inbox = conversationsApi
   const [items, setItems] = useState<InboxItem[] | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  // `?c=<id>` mở sẵn một hội thoại, ví dụ từ chi tiết cảnh báo.
+  const [params] = useSearchParams()
+  const linked = params.get('c')
+  const [selected, setSelected] = useState<string | null>(linked)
   const [history, setHistory] = useState<Timeline | null>(null)
   const [edits, setEdits] = useState<Record<string, DraftEdit>>({})
   const [composers, setComposers] = useState<Record<string, string>>({})
@@ -57,7 +63,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [newMessages, setNewMessages] = useState(false)
   const attempts = useRef(new Map<string, string>())
-  const activeId = useRef<string | null>(null)
+  const activeId = useRef<string | null>(linked)
   const loadedHistory = useRef<Timeline | null>(null)
   const timeline = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -283,7 +289,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                 <span className="block min-w-0 flex-1">
                   <span className={`block break-words ${item.unread ? 'font-bold' : 'font-medium'}`}>{item.customerName}</span>
                   <span className={`flex items-baseline gap-1 text-xs ${item.unread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
-                    <span className="min-w-0 truncate">{item.lastMessage || 'Chưa có tin nhắn'}</span>
+                    <span className="min-w-0 truncate">{previewText(item.lastMessage) || 'Chưa có tin nhắn'}</span>
                     <span aria-hidden="true">·</span>
                     <time className="shrink-0" dateTime={item.updatedAt}>{time(item.updatedAt)}</time>
                   </span>
@@ -386,7 +392,10 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                       <div className={`flex items-start gap-2 ${incoming ? '' : 'justify-end'}`}>
                         {incoming && (endsGroup ? avatar(current, 'size-7 rounded-full text-[10px]') : <span className="w-7 shrink-0" />)}
                         <div className={`flex max-w-[75%] min-w-0 flex-col gap-1 ${incoming ? 'items-start' : 'items-end'}`}>
-                          <p className={`m-0 max-w-full rounded-card px-3.5 py-2 whitespace-pre-wrap break-words ${incoming ? 'bg-muted text-foreground' : 'bg-primary text-primary-foreground'}`}>{line.content}</p>
+                          {customerImage(line.content)
+                            ? <MessageImage src={customerImage(line.content)!} alt={incoming ? 'Ảnh khách gửi' : 'Ảnh đã gửi'} />
+                            : <p className={`m-0 max-w-full rounded-card px-3.5 py-2 whitespace-pre-wrap break-words ${incoming ? 'bg-muted text-foreground' : 'bg-primary text-primary-foreground'}`}>{line.content}</p>}
+                          {line.imageUrl && <MessageImage src={line.imageUrl} alt="Ảnh kèm tin nhắn" />}
                           <div className={`flex flex-wrap items-center gap-x-1.5 px-1 text-xs text-muted-foreground ${incoming ? '' : 'justify-end'}`}>
                             <span className={incoming ? 'sr-only' : 'font-medium'}>{sender}</span>
                             <time dateTime={line.createdAt}>{time(line.createdAt)}</time>

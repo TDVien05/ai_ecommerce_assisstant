@@ -24,6 +24,8 @@ export type ChatLine = {
   role: 'user' | 'assistant' | 'tool'
   content: string
   createdAt: string
+  /** Ảnh shop gửi kèm tin, ví dụ mã QR. Ảnh khách gửi nằm trong `content` dạng `[image] <url>`. */
+  imageUrl?: string | null
   status?: DeliveryStatus | null
   source?: 'bot' | 'bot_auto' | 'owner' | 'assistant' | 'order' | null
   failureReason?: string | null

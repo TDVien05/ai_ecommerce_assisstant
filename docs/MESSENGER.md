@@ -87,6 +87,8 @@ Hộp thư và thẻ chọn người nhận chỉ trả tên, URL ảnh và phi�
 
 Hộp thư dùng luồng sự kiện có sẵn của trợ lý để nhận tín hiệu về tin mới, nháp, trạng thái gửi, trạng thái AI và tên hoặc ảnh đại diện. Tín hiệu chỉ gồm mã hội thoại và loại thay đổi của cửa hàng đang đăng nhập. Các API hộp thư cung cấp nội dung hiển thị. Khi tab hiển thị, Flowy làm mới nhẹ sau mỗi 12 giây để hỗ trợ mất kết nối hoặc nhiều tiến trình. Dữ liệu được đồng bộ ngay khi quay lại tab hoặc khi SSE kết nối lại. Các lượt tải lại nền không gọi AI hoặc Meta.
 
+Hộp thư hiện ảnh khách gửi (chỉ từ `fbcdn.net`, `fbsbx.com`) và ảnh shop gửi kèm tin như mã QR; trình duyệt tải thẳng từ nguồn, không gửi referrer. Flowy chỉ lưu đường dẫn, nên ảnh khách gửi sẽ không xem được khi đường dẫn của Facebook hết hạn.
+
 Danh sách xếp theo tin mới nhất và gắn nhãn tin chưa xem hoặc nháp chờ duyệt. Khung tin nhắn tự theo tin mới khi đang ở cuối. Khi đọc tin cũ, vị trí được giữ và có nút **Tin mới**. Nội dung đang soạn được giữ trong phiên mở hộp thư. Nếu bản nháp bị thay, chủ cửa hàng có thể lấy lại chữ đang sửa để dùng cho nháp mới hoặc tin mới.
 
 ## Kiểm thử trong Docker

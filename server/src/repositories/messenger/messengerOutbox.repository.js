@@ -18,7 +18,7 @@ export async function listTimeline(shopId, conversationId, { limit = 20 } = {}, 
     `WITH timeline AS (
        SELECT m.id, m.role, m.content, m.created_at, NULL::text AS source,
               CASE WHEN m.role = 'assistant' THEN CASE WHEN m.mid IS NOT NULL THEN 'SENT' ELSE 'UNKNOWN' END END AS status,
-              NULL::text AS failure_reason, false AS can_retry
+              NULL::text AS failure_reason, false AS can_retry, NULL::text AS image_url
         FROM messages m JOIN conversations c ON c.id = m.conversation_id
         WHERE c.shop_id = $1 AND c.id = $2 AND m.role IN ('user', 'assistant')
           AND NOT EXISTS (SELECT 1 FROM messenger_outbox o
@@ -29,7 +29,8 @@ export async function listTimeline(shopId, conversationId, { limit = 20 } = {}, 
                    THEN 'UNKNOWN' ELSE o.status END,
               o.failure_reason, o.status = 'FAILED' AND NOT EXISTS (
                 SELECT 1 FROM messenger_outbox r WHERE r.shop_id = o.shop_id
-                  AND r.dedupe_key = 'retry:' || o.shop_id || ':' || o.id)
+                  AND r.dedupe_key = 'retry:' || o.shop_id || ':' || o.id),
+              o.image_url
         FROM messenger_outbox o WHERE o.shop_id = $1 AND o.conversation_id = $2
           AND o.failure_reason IS DISTINCT FROM 'SUPERSEDED'
      )
