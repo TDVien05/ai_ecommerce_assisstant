@@ -25,22 +25,26 @@ export function publishAlert(shopId, events) {
   for (const event of events ?? []) publish(shopId, event)
   if (events?.some((event) => event.type === 'thread' && event.thread.status === 'alert')) requestProactiveScan(shopId, { force: true })
 }
-export async function createAlert(shopId,input,{client}={}) {
+/** `reopen` raises an existing case again, for new evidence under the same event key. */
+export async function createAlert(shopId,input,{client,reopen=false}={}) {
   const parsed=inputSchema.safeParse(input); if(!parsed.success || !z.string().uuid().safeParse(shopId).success) throw invalid()
   const create=async (dbClient)=>{
     const data=parsed.data, id=alertId(shopId,data.eventKey), threadId=`alert-${id}`
     if(data.orderId && !await orderRepo.exists(shopId,data.orderId,dbClient)) throw missing()
     const created=await alertRepo.insert(shopId,id,data,dbClient)
+    const reopened=!created && reopen && await alertRepo.reopen(shopId,id,data,dbClient)
     const row=await alertRepo.find(shopId,id,dbClient)
     if (!row) throw missing()
-    const alert=toView(row); if(!created) return {alert,created:false,events:[]}
+    const alert=toView(row); if(!created && !reopened) return {alert,created:false,events:[]}
     const thread={id:threadId,title:data.title,status:'alert',scope:'Kiểm tra cảnh báo và thông tin liên quan.'}
-    await threadRepo.createThread(shopId,thread,dbClient)
+    if(created) await threadRepo.createThread(shopId,thread,dbClient)
+    else await threadRepo.setThread(shopId,threadId,'alert',dbClient)
     const risk={id:`risk-${id}`,role:'assistant',blocks:[{type:'riskAlert',alertId:id,title:data.title,level:data.level,reasons:data.reasons,safeActionLabel:'Tạm giữ cảnh báo',detectedNote:`Phát hiện lúc ${formatTime(new Date(row.detected_at))}`}]}
     const notice={id:`notice-${id}`,role:'assistant',blocks:[{type:'proactiveNotice',noticeId:id,threadId,headline:data.title,detail:'Có cảnh báo cần bạn kiểm tra.',risk:data.level,actionLabel:'Mở luồng'}]}
-    await insertMessage(shopId,threadId,risk,dbClient); await insertMessage(shopId,'alerts',notice,dbClient)
+    if(created) { await insertMessage(shopId,threadId,risk,dbClient); await insertMessage(shopId,'alerts',notice,dbClient) }
+    else { await messageRepo.updateMessage(shopId,risk.id,risk,dbClient); await messageRepo.updateMessage(shopId,notice.id,notice,dbClient) }
     const view={...thread,updatedAt:formatTime(new Date(row.detected_at))}
-    return {alert,created:true,events:[{type:'thread',thread:view},{type:'message',conversationId:threadId,message:risk},{type:'message',conversationId:'alerts',message:notice}]}
+    return {alert,created,events:[{type:'thread',thread:view},{type:'message',conversationId:threadId,message:risk},{type:'message',conversationId:'alerts',message:notice}]}
   }
   if(client) return create(client)
   const result=await withTransaction(create);publishAlert(shopId,result.events);return result
@@ -48,8 +52,8 @@ export async function createAlert(shopId,input,{client}={}) {
 export async function listAlerts(shopId,{status}={}) { return (await alertRepo.list(shopId,status)).map(toView) }
 /** What a transfer-screenshot case rests on: the picture, the conversation and what was read from it. */
 async function receiptEvidence(shopId,row) {
-  if(!row.order_id || row.id!==alertId(shopId,`receipt:${row.order_id}`)) return null
-  const check=await fraudRepo.findLatestReceipt(shopId,row.order_id)
+  const ofOrder=row.order_id && row.id===alertId(shopId,`receipt:${row.order_id}`)
+  const check=await fraudRepo.findLatestReceipt(shopId,{alertId:row.id,orderId:ofOrder?row.order_id:null})
   if(!check) return null
   const message=check.external_id?await customerMessageRepo.findByMid(shopId,check.external_id):null
   const seen=check.metadata?.reading

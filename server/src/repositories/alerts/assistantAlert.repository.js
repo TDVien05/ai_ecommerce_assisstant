@@ -21,4 +21,7 @@ export async function find(shopId,id,client,lock=false) { const {rows}=await que
 
 export async function insert(shopId,id,input,client) { const result=await query(`INSERT INTO assistant_alerts (id,shop_id,level,title,reasons,order_id) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING`,[id,shopId,input.level,input.title,JSON.stringify(input.reasons),input.orderId??null], client); return result.rowCount>0 }
 
+/** Put a case back in front of the owner with the newest evidence. An open high case is never lowered. */
+export async function reopen(shopId,id,input,client) { const result=await query("UPDATE assistant_alerts SET level=$3,title=$4,reasons=$5,status='OPEN',detected_at=now() WHERE shop_id=$1 AND id=$2 AND NOT (status='OPEN' AND level='high' AND $3<>'high')",[shopId,id,input.level,input.title,JSON.stringify(input.reasons)], client); return result.rowCount>0 }
+
 export async function setStatus(shopId,id,status,client) { await query('UPDATE assistant_alerts SET status=$3 WHERE shop_id=$1 AND id=$2',[shopId,id,status], client) }

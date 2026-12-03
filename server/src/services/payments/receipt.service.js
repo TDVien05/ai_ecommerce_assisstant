@@ -65,7 +65,7 @@ function sameAccount(shown, expected) {
 }
 
 /**
- * Compare a reading with the order.
+ * Compare a reading with the order. Without an order only the picture itself can be checked.
  * @returns {{ level: 'mid' | 'high', reasons: string[] }}
  */
 export function assessReceipt(seen, { order, accountNumber }) {
@@ -73,16 +73,18 @@ export function assessReceipt(seen, { order, accountNumber }) {
   const problems = []
   if (seen.successful === false) problems.push('Ảnh không ghi giao dịch thành công.')
   if (seen.amount === null) problems.push('Không thấy rõ số tiền trên ảnh.')
-  else if (seen.amount < Number(order.total)) problems.push('Số tiền trên ảnh thấp hơn tổng đơn.')
+  else if (order && seen.amount < Number(order.total)) problems.push('Số tiền trên ảnh thấp hơn tổng đơn.')
   if (!seen.receiverAccount) problems.push('Không thấy tài khoản nhận trên ảnh.')
   else if (!sameAccount(seen.receiverAccount, accountNumber)) problems.push('Tài khoản nhận trên ảnh không phải tài khoản của shop.')
-  if (!alphanumeric(seen.note).includes(alphanumeric(order.payment_code))) problems.push('Nội dung chuyển khoản trên ảnh không có mã đơn.')
+  if (order && !alphanumeric(seen.note).includes(alphanumeric(order.payment_code))) problems.push('Nội dung chuyển khoản trên ảnh không có mã đơn.')
   // Receipts print Vietnam time.
   const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(seen.time ?? '') ? Date.parse(`${seen.time.slice(0, 16)}:00+07:00`) : NaN
-  if (at < new Date(order.created_at).getTime() - CLOCK_SLACK_MS) problems.push('Thời gian trên ảnh trước lúc tạo đơn.')
+  if (order && at < new Date(order.created_at).getTime() - CLOCK_SLACK_MS) problems.push('Thời gian trên ảnh trước lúc tạo đơn.')
   problems.push(...seen.editSigns.map((sign) => `Dấu hiệu chỉnh sửa: ${sign}`))
-  const unconfirmed = 'Ngân hàng chưa báo tiền về. Chỉ giao hàng khi tiền đã vào tài khoản.'
+  const unconfirmed = order
+    ? 'Ngân hàng chưa báo tiền về. Chỉ giao hàng khi tiền đã vào tài khoản.'
+    : 'Không có đơn nào đang chờ tiền để đối chiếu. Chỉ giao hàng khi tiền đã vào tài khoản.'
   return problems.length
     ? { level: 'high', reasons: [unconfirmed, ...problems].slice(0, 10) }
-    : { level: 'mid', reasons: [unconfirmed, 'Thông tin trên ảnh khớp với đơn, nhưng ảnh có thể bị làm giả.'] }
+    : { level: 'mid', reasons: [unconfirmed, order ? 'Thông tin trên ảnh khớp với đơn, nhưng ảnh có thể bị làm giả.' : 'Ảnh có thể bị làm giả.'] }
 }

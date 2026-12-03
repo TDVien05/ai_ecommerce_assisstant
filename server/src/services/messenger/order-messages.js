@@ -45,6 +45,8 @@ export const notAReceipt = (paymentCode) => `Ảnh này chưa phải ảnh giao 
 
 export const receiptUnderReview = (paymentCode) => `Shop đã nhận ảnh của bạn. Ngân hàng chưa báo tiền về nên chủ shop sẽ kiểm tra đơn ${paymentCode} rồi phản hồi bạn.`
 
+export const pictureUnderReview = 'Shop đã nhận ảnh của bạn. Chủ shop sẽ kiểm tra rồi phản hồi bạn.'
+
 export const askOption = (name, label, options) => `${clip(name)} có ${label}: ${options.join(', ')}. Bạn chọn ${label} nào?`
 
 export const shortStock = (name, stock) => stock > 0
