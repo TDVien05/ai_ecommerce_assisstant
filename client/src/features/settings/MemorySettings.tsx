@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { FormField } from '@/components/flowy'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { memoryApi } from '@/lib/ai/memory'
@@ -8,6 +7,13 @@ import type { AssistantMemory } from '@/lib/ai/types'
 import { cta, subTitle } from '@/lib/typography'
 
 const date = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' })
+
+const MIN_LENGTH = 3
+const MAX_LENGTH = 300
+const MAX_ITEMS = 30
+
+/** Mỗi dòng là một mục; số thứ tự hoặc gạch đầu dòng khi dán vào được bỏ đi. */
+const toEntries = (text: string) => text.split('\n').map((line) => line.replace(/^\s*(?:\d{1,2}[.)]|[-•*])\s+/u, '').trim()).filter(Boolean)
 
 export function MemorySettings() {
   const [items, setItems] = useState<AssistantMemory[] | null>(null)
@@ -19,6 +25,10 @@ export function MemorySettings() {
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
+  const field = useRef<HTMLTextAreaElement>(null)
+  // Khi sửa, cả ô là một mục: xuống dòng được gộp thành khoảng trắng.
+  const entries = editing ? [content.replace(/\s*\n\s*/gu, ' ').trim()].filter(Boolean) : toEntries(content)
+  const longest = Math.max(0, ...entries.map((entry) => entry.length))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -36,17 +46,38 @@ export function MemorySettings() {
     setError('')
   }
 
+  function invalidReason() {
+    if (!entries.length) return 'Nhập nội dung cần ghi nhớ.'
+    const index = entries.findIndex((entry) => entry.length < MIN_LENGTH || entry.length > MAX_LENGTH)
+    if (index >= 0) {
+      const name = entries.length > 1 ? `Dòng ${index + 1}` : 'Nội dung'
+      return `${name} dài ${entries[index].length} ký tự. Mỗi mục cần từ ${MIN_LENGTH} đến ${MAX_LENGTH} ký tự.`
+    }
+    const free = MAX_ITEMS - (items?.length ?? 0)
+    if (!editing && entries.length > free) return `Chỉ còn chỗ cho ${Math.max(0, free)} mục. Bớt dòng hoặc xóa mục cũ.`
+    return ''
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault()
     if (busy || !items) return
+    const invalid = invalidReason()
+    if (invalid) { setError(invalid); setNotice(''); field.current?.focus(); return }
     setBusy(true); setError(''); setNotice('')
+    let saved = 0
     try {
-      const { memory } = await (editing ? memoryApi.update(editing.id, content) : memoryApi.create(content))
-      setItems((current) => [memory, ...(current ?? []).filter(({ id }) => id !== memory.id)])
+      for (const entry of entries) {
+        const { memory } = await (editing ? memoryApi.update(editing.id, entry) : memoryApi.create(entry))
+        setItems((current) => [memory, ...(current ?? []).filter(({ id }) => id !== memory.id)])
+        saved += 1
+      }
       resetForm()
-      setNotice(editing ? 'Đã lưu thay đổi.' : 'Đã thêm mục trí nhớ.')
+      setNotice(editing ? 'Đã lưu thay đổi.' : `Đã thêm ${saved} mục trí nhớ.`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không lưu được mục trí nhớ.')
+      const reason = err instanceof Error ? err.message : 'Không lưu được mục trí nhớ.'
+      // Giữ lại các dòng chưa lưu để sửa rồi gửi tiếp.
+      if (!editing) setContent(entries.slice(saved).join('\n'))
+      setError(entries.length > 1 ? `Đã thêm ${saved} mục. Dòng tiếp theo chưa lưu được: ${reason}` : reason)
     } finally { setBusy(false) }
   }
 
@@ -74,11 +105,37 @@ export function MemorySettings() {
       <Button variant="outline" onClick={() => { setLoadError(''); setReload((value) => value + 1) }}>Thử lại</Button>
     </div> : !items && <p role="status">Đang tải trí nhớ…</p>}
     {items && memoryApi.enabled && <form className="flex flex-col gap-3" onSubmit={save}>
-      <FormField label={editing ? 'Sửa nội dung' : 'Nội dung cần ghi nhớ'} value={content} onChange={setContent}
-        required minLength={3} maxLength={300} disabled={busy} error={target ? undefined : error || undefined}
-        hint="Tối đa 300 ký tự mỗi mục. Chỉ nhập sở thích hoặc quy ước của cửa hàng." />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="memory-content" className="text-sm font-medium">{editing ? 'Sửa nội dung' : 'Nội dung cần ghi nhớ'}</label>
+        <textarea
+          ref={field}
+          id="memory-content"
+          rows={editing ? 3 : 5}
+          value={content}
+          disabled={busy}
+          aria-invalid={(!target && error) || longest > MAX_LENGTH ? true : undefined}
+          aria-describedby={`memory-hint memory-count${!target && error ? ' memory-error' : ''}`}
+          placeholder={editing ? undefined : 'Ví dụ: Khi báo cáo, nêu kết luận trước.'}
+          onChange={(event) => { setContent(event.target.value); setError('') }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }
+          }}
+          className="max-h-80 w-full resize-y rounded-control border border-input bg-background p-3 text-base leading-6 [field-sizing:content] min-h-28 placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 aria-invalid:border-destructive md:text-sm"
+        />
+        <p id="memory-hint" className="m-0 text-xs text-muted-foreground">
+          {editing ? 'Chỉ nhập sở thích hoặc quy ước của cửa hàng.' : 'Mỗi dòng là một mục. Chỉ nhập sở thích hoặc quy ước của cửa hàng.'} Nhấn Ctrl + Enter để lưu.
+        </p>
+        <p id="memory-count" className={`m-0 text-xs tabular-nums ${longest > MAX_LENGTH ? 'text-risk-high' : 'text-muted-foreground'}`}>
+          {entries.length > 1 ? `${entries.length} mục · dòng dài nhất ${longest}/${MAX_LENGTH} ký tự` : `${longest}/${MAX_LENGTH} ký tự`}
+          {' · '}đã lưu {items.length}/{MAX_ITEMS} mục
+        </p>
+        {!target && error && <p id="memory-error" role="alert" className="m-0 text-xs text-risk-high">{error}</p>}
+      </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="lg" className={cta} disabled={busy}>{editing ? 'Lưu thay đổi' : 'Thêm mục trí nhớ'}</Button>
+        <Button type="submit" size="lg" className={cta} disabled={busy}>{editing ? 'Lưu thay đổi' : entries.length > 1 ? `Thêm ${entries.length} mục trí nhớ` : 'Thêm mục trí nhớ'}</Button>
         {editing && <Button variant="outline" onClick={resetForm} disabled={busy}>Hủy sửa</Button>}
       </div>
     </form>}
@@ -95,6 +152,8 @@ export function MemorySettings() {
         <div className="flex gap-2">
           <Button variant="outline" disabled={busy} aria-label={`Sửa “${memory.content}”`} onClick={() => {
             setEditing(memory); setContent(memory.content); setError(''); setNotice('')
+            // Ô nhập nằm trên danh sách: đưa tiêu điểm về đó để sửa ngay.
+            requestAnimationFrame(() => field.current?.focus())
           }}>Sửa</Button>
           <Button variant="ghost" disabled={busy} aria-label={`Xóa “${memory.content}”`} onClick={() => { setError(''); setTarget(memory) }}>Xóa</Button>
         </div>
