@@ -5,7 +5,7 @@ import * as paymentRepo from '../../repositories/payments/paymentTransaction.rep
 import * as ledgerRepo from '../../repositories/finance/ledgerEntry.repository.js'
 import * as productRepo from '../../repositories/products/product.repository.js'
 import * as todoRepo from '../../repositories/shop/todo.repository.js'
-import { extractPaymentCode, isShopReceivingAccount } from '../../lib/payment.js'
+import { extractPaymentCode, isShopReceivingAccount, parseTransactionDate } from '../../lib/payment.js'
 import { logger } from '../../lib/logger.js'
 import { closeAlert } from '../alerts/alerts.service.js'
 
@@ -77,7 +77,7 @@ async function applyPaid(shopId, order, transaction, client) {
   const flipped = await orderRepo.markPaidIfAwaiting(
     shopId,
     order.id,
-    transaction.transactionDate ?? null,
+    transaction.paidAt,
     client,
   )
   if (!flipped) {
@@ -95,7 +95,7 @@ async function applyPaid(shopId, order, transaction, client) {
       amount: money(transaction.transferAmount),
       orderId: order.id,
       note: `Thu tiền đơn ${order.payment_code}`,
-      occurredAt: transaction.transactionDate ?? new Date(),
+      occurredAt: transaction.paidAt ?? new Date(),
       source: 'sepay',
       dedupeKey: `sepay:${transaction.sepayId}`,
     },
@@ -127,7 +127,7 @@ async function recordTransaction(shopId, payload, verdict, orderId, client) {
       referenceCode: payload.referenceCode ?? null,
       transferType: payload.transferType ?? null,
       transferAmount: money(payload.transferAmount ?? 0),
-      transactionDate: payload.transactionDate ? new Date(payload.transactionDate) : null,
+      transactionDate: parseTransactionDate(payload.transactionDate),
       orderId,
       matchStatus: verdict.matchStatus,
       raw: payload,
@@ -246,7 +246,7 @@ export async function reconcilePayment({ shopId, payload, eventId }) {
       return { outcome: 'LATE_PAYMENT', orderId: order.id, orderStatus: order.status }
     }
 
-    const paid = await applyPaid(shopId, order, { ...payload, sepayId: payload?.id }, client)
+    const paid = await applyPaid(shopId, order, { ...payload, sepayId: payload?.id, paidAt: transaction.transaction_date }, client)
     if (!paid) {
       return { outcome: 'RACE_LOST', orderId: order.id }
     }

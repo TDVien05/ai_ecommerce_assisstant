@@ -115,6 +115,35 @@ test('đủ tiền: AWAITING_PAYMENT → PAID, ghi ledger INCOME, trừ tồn kh
   }
 })
 
+test('giờ SePay không kèm múi giờ là giờ Việt Nam: giao dịch buổi tối vẫn thuộc đúng ngày', async (t) => {
+  if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop()
+  try {
+    const { order } = await makeOrder(shop)
+    await reconcile.reconcilePayment({
+      shopId: shop.id, eventId: 1, payload: payloadFor(shop, order, { transactionDate: '2026-11-28 21:40:00' }),
+    })
+    const { rows } = await pool.query(
+      `SELECT o.paid_at, l.occurred_at, p.transaction_date FROM orders o
+         JOIN ledger_entries l ON l.order_id = o.id JOIN payment_transactions p ON p.order_id = o.id
+        WHERE o.shop_id = $1 AND o.id = $2`,
+      [shop.id, order.id],
+    )
+    for (const value of Object.values(rows[0])) assert.equal(value.toISOString(), '2026-11-28T14:40:00.000Z')
+  } finally {
+    await dropShops(shop.id)
+  }
+})
+
+test('parseTransactionDate: giữ múi giờ có sẵn, bỏ giá trị không đọc được', () => {
+  const parse = (value) => paymentLib.parseTransactionDate(value)?.toISOString() ?? null
+  assert.equal(parse('2026-12-03 21:40:00'), '2026-12-03T14:40:00.000Z')
+  assert.equal(parse('2026-12-04 00:30:00'), '2026-12-03T17:30:00.000Z')
+  assert.equal(parse('2026-12-03T14:40:00.000Z'), '2026-12-03T14:40:00.000Z')
+  assert.equal(parse('không rõ'), null)
+  assert.equal(parse(undefined), null)
+})
+
 test('thiếu tiền: giữ AWAITING_PAYMENT, match_status UNDERPAID, tạo Việc cần làm', async (t) => {
   if (!(await dbAvailable())) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop()

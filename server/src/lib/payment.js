@@ -58,6 +58,21 @@ export function extractPaymentCode(content) {
   return match ? match[1].toUpperCase() : null
 }
 
+const LOCAL_TIME = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d(?:\.\d+)?)$/
+
+/**
+ * SePay's `transactionDate`. It is Vietnam time with no offset ("2026-12-03 21:40:00"), so it must
+ * never be left to the time zone of the server or the database session (both UTC in production).
+ * A value that carries its own offset (the simulator) is kept. Returns null when missing or unreadable.
+ */
+export function parseTransactionDate(value) {
+  const text = String(value ?? '').trim()
+  if (!text) return null
+  const local = LOCAL_TIME.exec(text)
+  const date = new Date(local ? `${local[1]}T${local[2]}+07:00` : text)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 /** The numbers SePay says received a transfer: the bank account and, if one matched, the virtual account (VA). */
 export function receivingAccounts(payload) {
   return [payload?.accountNumber, payload?.subAccount].map((value) => String(value ?? '').trim()).filter(Boolean)
