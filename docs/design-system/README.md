@@ -21,6 +21,7 @@ Mọi giao diện mới của dự án phải dựa trên tài liệu này. Khi 
 ## Bố cục
 
 - Sidebar trái 232px (AppShell): Chat trung tâm ở trên cùng (mở phiên mới), rồi Lịch sử chat (ChatHistoryList), rồi các trang Chức năng (Sổ thu chi, Đơn hàng, Báo cáo, Cảnh báo lừa đảo, Bot Messenger, Nguồn dữ liệu), chân là Cài đặt cửa hàng.
+- Mục chức năng có việc đang chờ hiện số cạnh tên: Đơn hàng (đơn đã thanh toán chờ giao, đơn cần kiểm tra chuyển khoản), Cảnh báo lừa đảo (cảnh báo chưa xử lý), Bot Messenger (bản nháp chờ duyệt, đơn chờ xác nhận). Số được đếm lại khi có sự kiện, khi đổi trang và mỗi 30 giây.
 - Vùng chính: thanh trên 44px, feed chat cột tối đa 680px căn giữa, Composer ở đáy.
 - Trong một luồng, thanh trên ghi đường dẫn "Chat trung tâm / <tên luồng>" và nhãn trạng thái; dưới thanh trên là dòng phạm vi viền nét đứt nói luồng này làm đúng việc gì.
 - Bấm một trang chức năng thì trang đó thay chỗ khung chat.

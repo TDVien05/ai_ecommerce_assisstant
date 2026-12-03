@@ -49,7 +49,7 @@ export default function DesignSystemPage() {
       hubPending={2}
       sessions={SESSIONS}
       onDeleteSession={async () => {}}
-      features={FEATURES}
+      features={FEATURES.map((item) => item.id === 'orders' ? { ...item, notice: { count: 2, detail: '2 đơn đã thanh toán chờ giao' } } : item.id === 'fraud' ? { ...item, notice: { count: 1, detail: '1 cảnh báo chưa xử lý', tone: 'alert' as const } } : item)}
       activeId={active}
       onNavigate={setActive}
       userActions={<ThemeToggle />}
