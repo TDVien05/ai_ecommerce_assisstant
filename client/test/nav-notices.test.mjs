@@ -14,9 +14,9 @@ test('đếm việc chờ cho từng trang', () => {
       { status: 'AWAITING_PAYMENT', riskLevel: 'LOW' }, { status: 'CANCELLED', riskLevel: 'HIGH' },
     ],
     alerts: [{ status: 'OPEN' }, { status: 'HELD' }],
-    conversations: [{ pendingDrafts: 1 }, { pendingDrafts: 2, pendingOrders: 1 }, {}],
+    conversations: [{ pendingDrafts: 1 }, { pendingDrafts: 2, pendingOrders: 1 }, { careReports: 2 }],
   })
   assert.deepEqual([result.orders.count, result.orders.detail], [4, '2 đơn đã thanh toán chờ giao, 2 đơn cần kiểm tra chuyển khoản'])
   assert.deepEqual([result.fraud.count, result.fraud.tone], [1, 'alert'])
-  assert.deepEqual([result.messenger.count, result.messenger.detail], [4, '3 bản nháp chờ duyệt, 1 đơn chờ xác nhận'])
+  assert.deepEqual([result.messenger.count, result.messenger.detail], [6, '3 bản nháp chờ duyệt, 1 đơn chờ xác nhận, 2 báo cáo chăm sóc chưa đọc'])
 })

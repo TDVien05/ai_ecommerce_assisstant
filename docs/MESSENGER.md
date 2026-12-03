@@ -54,6 +54,22 @@ Chỉ chạy khi `MESSENGER_AUTO_ORDER_ENABLED=true`. Luồng và điều kiện
 - API cho chủ cửa hàng: `GET /api/messenger/conversations/:id/order-requests`, `POST /api/messenger/order-requests/:id/approve` và `/reject`.
 - Bot lưu tên, số điện thoại và địa chỉ khách cung cấp. Không ghi các dữ liệu này vào nhật ký.
 
+## Chăm sóc sau đơn
+
+Chủ cửa hàng bật **chăm sóc khách hàng** cho từng hội thoại (mặc định tắt; nhân viên không bật được). Bật công tắc này là đồng ý để máy chủ tự gửi hai loại tin dưới đây, không qua bước duyệt, kể cả khi AI của hội thoại đang tắt. `MESSENGER_AUTO_SEND_ENABLED=false` chặn cả hai.
+
+1. Khi đơn của khách chuyển sang **Hoàn tất**, máy chủ xếp một câu hỏi thăm (trong cùng giao dịch đổi trạng thái; hoàn tác thì bỏ). Tác vụ nền gửi mỗi phút.
+2. Tin chỉ gửi được trong **24 giờ** kể từ tin cuối của khách. Quá hạn thì chưa gửi, báo chủ cửa hàng, và hỏi khi khách nhắn lại, khi hội thoại đã yên.
+   Không gửi chen vào hội thoại đang dở (khách chờ trả lời, còn bản nháp hay báo giá đang mở), và chờ 2 phút sau tin cuối của cả hai bên. Quá 7 ngày thì hủy. Mỗi hội thoại chỉ có một câu hỏi đang chờ trả lời.
+3. Tin khách gửi ngay sau câu hỏi được AI phân loại (`prompts/care.md`, vai trò `classify`, tính vào hạn mức ngày). Hài lòng: máy chủ gửi lời cảm ơn. Có vấn đề: gửi lời ghi nhận và tắt AI của hội thoại. Không hiểu được (ảnh, lỗi AI, hết hạn mức): không gửi gì, tắt AI. Không phải câu trả lời cho câu hỏi: bot xử lý như tin thường.
+4. Báo cáo hiện trong hội thoại, ở nhãn trên danh sách, số trên thanh điều hướng và nhắc việc trong Chat trung tâm, đến khi chủ cửa hàng đánh dấu đã đọc.
+
+Cả ba câu gửi khách do máy chủ viết sẵn trong `care.service.js`; AI không soạn tin cho khách ở luồng này.
+
+## Xóa hội thoại
+
+Chủ cửa hàng xóa được một hội thoại trong app: tin nhắn, bản nháp, đơn chờ xác nhận, giỏ hàng và báo cáo chăm sóc bị xóa vĩnh viễn; đơn hàng, khách hàng và sổ thu chi được giữ. Tin trên Facebook không bị xóa. Khách nhắn tiếp thì hội thoại mới được tạo, với chăm sóc đang tắt.
+
 ## Nhận, duyệt và gửi
 
 - Webhook kiểm chữ ký trên nội dung gốc, sau đó tách từng sự kiện và lưu theo `mid` hoặc khóa postback. Sự kiện lặp lại được bỏ qua. Trang xác định cửa hàng và mỗi hội thoại xác định một người nhận. Xem [hợp đồng sự kiện](events.md).

@@ -6,10 +6,13 @@ import { AgentStep, Block, BlockBody, CustomerAvatar } from '@/components/flowy'
 import { MessageImage } from './MessageImage'
 import { customerImage, previewText } from './messageImages'
 import { OrderRequestStep } from './OrderRequestStep'
+import { CareReportBlock } from './CareReportBlock'
+import { DeleteConversationDialog } from './DeleteConversationDialog'
+import { useIsOwner } from '@/features/auth/useIsOwner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { conversationsApi, type ChatLine, type Conversation, type DeliveryStatus, type MessengerUpdate, type OrderRequest } from '@/lib/conversations'
+import { conversationsApi, type ChatLine, type Conversation, type CareReport, type DeliveryStatus, type MessengerUpdate, type OrderRequest } from '@/lib/conversations'
 
 const statusLabels: Record<DeliveryStatus, string> = {
   DRAFT: 'Chờ duyệt',
@@ -29,7 +32,7 @@ const FALLBACK_REFRESH_MS = 12_000
 const PAGE_SIZE = 20
 const MAX_LINES = 1000
 type InboxItem = Conversation & { unread?: boolean }
-type Timeline = { id: string; limit: number; hasMore: boolean; items: ChatLine[]; requests: OrderRequest[] }
+type Timeline = { id: string; limit: number; hasMore: boolean; items: ChatLine[]; requests: OrderRequest[]; care: CareReport | null }
 type DraftEdit = { conversationId: string; text: string }
 
 function visibleAnchor(container: HTMLElement, retained: Set<string>) {
@@ -45,6 +48,8 @@ function visibleAnchor(container: HTMLElement, retained: Set<string>) {
 
 export function MessengerPage({ demo }: { demo: boolean }) {
   const inbox = conversationsApi
+  const owner = useIsOwner()
+  const [deleting, setDeleting] = useState<Conversation | null>(null)
   const [items, setItems] = useState<InboxItem[] | null>(null)
   // `?c=<id>` mở sẵn một hội thoại, ví dụ từ chi tiết cảnh báo.
   const [params] = useSearchParams()
@@ -70,6 +75,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
   const savedAnchor = useRef<ReturnType<typeof visibleAnchor>>(null)
   const current = items?.find((item) => item.id === selected)
   const lines = history?.id === selected ? history?.items : undefined
+  const care = history?.id === selected ? history?.care : null
   const pendingRequests = history?.id === selected ? history?.requests.filter((request) => request.status === 'PENDING') ?? [] : []
   const reportedError = error || listError || (historyError?.id === selected ? historyError.message : '')
   const message = selected ? composers[selected] ?? '' : ''
@@ -94,8 +100,17 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       }, 80)
     }
     function reload() { queueReload() }
+    // Hội thoại đã xóa không được giữ lại trong danh sách hay đang mở.
+    function forget(id: string) {
+      setItems((previous) => previous?.filter((item) => item.id !== id) ?? null)
+      if (activeId.current !== id) return
+      activeId.current = null
+      loadedHistory.current = null
+      setSelected(null)
+    }
     function onUpdate(event: Event) {
       const update = (event as CustomEvent<MessengerUpdate>).detail
+      if (update?.change === 'deleted') forget(update.conversationId)
       if (update?.conversationId) queueReload(update.conversationId, update.change)
     }
     function observeVisibility() {
@@ -155,7 +170,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       if (!request.signal.aborted) setError('Không tải được đơn chờ xác nhận.')
       return loadedHistory.current?.id === selected ? loadedHistory.current.requests : []
     })
-    Promise.all([inbox.messages(selected, request.signal, limit), requests]).then(([{ items: next, hasMore = false }, found]) => {
+    Promise.all([inbox.messages(selected, request.signal, limit), requests]).then(([{ items: next, hasMore = false, care: report = null }, found]) => {
       if (request.signal.aborted || selected !== activeId.current) return
       setHistoryError(null)
       const previous = loadedHistory.current
@@ -169,7 +184,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       } else {
         savedAnchor.current = null
       }
-      const result = { id: selected, limit, hasMore, items: next, requests: found }
+      const result = { id: selected, limit, hasMore, items: next, requests: found, care: report }
       loadedHistory.current = result
       setHistory(result)
     }).catch((err: unknown) => {
@@ -246,6 +261,20 @@ export function MessengerPage({ demo }: { demo: boolean }) {
     }
   }
 
+  async function remove(id: string) {
+    await act(async () => {
+      await inbox.remove(id)
+      setItems((previous) => previous?.filter((item) => item.id !== id) ?? null)
+      if (activeId.current === id) {
+        activeId.current = null
+        loadedHistory.current = null
+        setSelected(null)
+      }
+      window.dispatchEvent(new Event('flowy:conversations-changed'))
+    })
+    setDeleting(null)
+  }
+
   async function send(event: FormEvent) {
     event.preventDefault()
     const content = message.trim()
@@ -293,10 +322,11 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                     <span aria-hidden="true">·</span>
                     <time className="shrink-0" dateTime={item.updatedAt}>{time(item.updatedAt)}</time>
                   </span>
-                  {(item.unread || !!item.pendingDrafts || !!item.pendingOrders) && <span className="mt-1 flex flex-wrap gap-1">
+                  {(item.unread || !!item.pendingDrafts || !!item.pendingOrders || !!item.careReports) && <span className="mt-1 flex flex-wrap gap-1">
                     {item.unread && <Badge variant="outline">Tin chưa xem</Badge>}
                     {!!item.pendingDrafts && <Badge variant="outline">{item.pendingDrafts} nháp chờ duyệt</Badge>}
                     {!!item.pendingOrders && <Badge variant="outline">{item.pendingOrders} đơn chờ xác nhận</Badge>}
+                    {!!item.careReports && <Badge variant="outline">Báo cáo chăm sóc</Badge>}
                   </span>}
                 </span>
               </button>
@@ -309,7 +339,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                   {avatar(current, 'size-10 rounded-full')}
                   <div className="min-w-0 flex-1">
                     <b className="block break-words">{current.customerName}</b>
-                    <span className="block text-xs text-muted-foreground">{current.aiPaused ? 'AI đang tắt' : 'AI đang bật'}</span>
+                    <span className="block text-xs text-muted-foreground">{current.aiPaused ? 'AI đang tắt' : 'AI đang bật'}{current.careEnabled && ' · Chăm sóc sau đơn đang bật'}</span>
                   </div>
                   <Button
                     variant="outline"
@@ -318,7 +348,28 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                   >
                     {current.aiPaused ? 'Bật AI cho hội thoại này' : 'Tắt AI cho hội thoại này'}
                   </Button>
+                  {owner && <>
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      aria-pressed={Boolean(current.careEnabled)}
+                      onClick={() => void act(async () => {
+                        await inbox.update(current.id, { careEnabled: !current.careEnabled })
+                        setNotice(current.careEnabled
+                          ? 'Đã tắt chăm sóc. Câu hỏi thăm chưa gửi được hủy.'
+                          : 'Đã bật. Khi đơn của khách này chuyển sang hoàn tất, mình hỏi thăm và báo lại cho bạn.')
+                      })}
+                    >
+                      {current.careEnabled ? 'Tắt chăm sóc khách hàng' : 'Bật chăm sóc khách hàng'}
+                    </Button>
+                    <Button variant="ghost" disabled={busy} onClick={() => setDeleting(current)}>Xóa hội thoại</Button>
+                  </>}
                 </div>
+                {care && <CareReportBlock
+                  report={care}
+                  disabled={busy}
+                  onSeen={owner ? () => void act(() => inbox.markCareSeen(current.id)) : undefined}
+                />}
                 <div
                   ref={timeline}
                   role="region"
@@ -347,7 +398,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                     const incoming = line.role === 'user'
                     const startsGroup = lines[index - 1]?.role !== line.role
                     const endsGroup = lines[index + 1]?.role !== line.role
-                    const sender = incoming ? 'Khách' : line.source === 'order' ? 'Đơn hàng' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'
+                    const sender = incoming ? 'Khách' : line.source === 'order' ? 'Đơn hàng' : line.source === 'care' ? 'Chăm sóc khách' : ['bot', 'bot_auto'].includes(line.source ?? '') ? 'AI' : 'Cửa hàng'
                     return <div key={line.id} data-message-id={line.id} className={`shrink-0 first:mt-auto ${startsGroup ? 'pt-2' : ''}`}>
                     {line.status === 'DRAFT' && !demo ? (
                       <AgentStep
@@ -469,6 +520,12 @@ export function MessengerPage({ demo }: { demo: boolean }) {
           </section>
         </div>
       )}
+      {deleting && <DeleteConversationDialog
+        conversation={deleting}
+        disabled={busy}
+        onClose={() => setDeleting(null)}
+        onDelete={() => void remove(deleting.id)}
+      />}
     </div>
   )
 }

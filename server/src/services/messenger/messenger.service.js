@@ -4,6 +4,7 @@ import * as messageRepo from '../../repositories/messenger/message.repository.js
 import { onEvent } from '../webhook/webhook.service.js'
 import { checkBotReply } from './gate.service.js'
 import { answerCustomer } from './bot.service.js'
+import { handleCareReply } from './care.service.js'
 import { scheduleProfileRefresh } from './profile.service.js'
 import { publishMessengerChange } from './inbox-events.js'
 import { logger } from '../../lib/logger.js'
@@ -84,6 +85,15 @@ export async function handleMessengerEvent({ eventId, shopId, externalId, provid
   publishMessengerChange(shopId, saved.conversation_id, 'inbound')
   if (!messengerPageId) return { saved, gate: null, reply: null }
   scheduleProfileRefresh(shopId, saved.conversation_id, { pageId: messengerPageId })
+
+  // The answer to a care question is reported to the owner, even while the bot is paused.
+  try {
+    if (await handleCareReply({ shopId, conversationId: saved.conversation_id, text })) {
+      return { saved, gate: null, reply: null, care: true }
+    }
+  } catch (error) {
+    logger.error({ code: error.code, eventId, shopId }, 'could not handle a care reply')
+  }
 
   // Decide here, before any AI work: a paused conversation or an exhausted quota costs nothing.
   const gate = await checkBotReply(shopId, psid)

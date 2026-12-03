@@ -3,6 +3,7 @@ import * as orderRepo from '../../repositories/orders/order.repository.js'
 import * as orderItemRepo from '../../repositories/orders/orderItem.repository.js'
 import * as paymentRepo from '../../repositories/payments/paymentTransaction.repository.js'
 import * as shopRepo from '../../repositories/shop/shop.repository.js'
+import * as careRepo from '../../repositories/messenger/careFollowup.repository.js'
 import { withTransaction } from '../../repositories/database.js'
 import {
   generatePaymentCode,
@@ -26,12 +27,15 @@ export async function changeStatus(shopId, paymentCode, status, expected, client
   if (!transitions[status] || current.status !== transitions[status] || current.id !== expected.id || current.status !== expected.status) throw conflict()
   const row = await orderRepo.setStatusFrom(shopId,current.id,current.status,status,client)
   if (!row) throw conflict()
+  // Same transaction: a completed order and its queued care question cannot disagree.
+  if (status === 'COMPLETED') await careRepo.scheduleForOrder(shopId,current.id,client)
   return { before: { id: current.id, paymentCode, status: current.status }, after: { id: current.id, paymentCode, status } }
 }
 export async function restoreStatus(shopId, before, after, client) {
   const current = await getOrder(shopId,after.paymentCode,{client,lock:true})
   if (current.id !== after.id || current.status !== after.status) throw conflict()
   if (!await orderRepo.setStatusFrom(shopId,current.id,after.status,before.status,client)) throw conflict()
+  if (after.status === 'COMPLETED') await careRepo.removeUnsentForOrder(shopId,current.id,client)
 }
 
 export async function getOrderDetail(shopId, id) {

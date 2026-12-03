@@ -13,9 +13,11 @@ messengerRouter.post('/conversations/:id/messages', validator.conversationId, va
 messengerRouter.patch(
   '/conversations/:id',
   validator.conversationId,
-  validator.pauseBody,
-  controller.setPaused,
+  validator.conversationBody,
+  controller.updateConversation,
 )
+messengerRouter.delete('/conversations/:id', validator.conversationId, controller.deleteConversation)
+messengerRouter.post('/conversations/:id/care/seen', validator.conversationId, validator.rejectBody, controller.markCareSeen)
 
 messengerRouter.post('/drafts/:id/approve', validator.draftId, validator.approveBody, controller.approveDraft)
 messengerRouter.post('/drafts/:id/reject', validator.draftId, validator.rejectBody, controller.rejectDraft)

@@ -8,4 +8,5 @@ export const Conversation = defineModel('Conversation', 'conversations', {
   customer_id:  unique(uuid()),
   ai_paused:    bool(),
   created_at:   createdAt(),
+  care_enabled: bool(),
 })

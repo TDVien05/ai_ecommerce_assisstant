@@ -8,10 +8,11 @@ import * as facts from '../../repositories/assistant/proactiveFacts.js'
 import * as state from '../../repositories/assistant/assistantProactiveState.repository.js'
 import { pendingBotDrafts } from '../../repositories/messenger/messengerOutbox.repository.js'
 import { pendingSummary as pendingOrderRequests } from '../../repositories/orders/orderRequest.repository.js'
+import { pendingReports as pendingCareReports } from '../../repositories/messenger/careFollowup.repository.js'
 import { publish } from './events.js'
 import {
   PROACTIVE_LIMITS, periods, riskyOrderNotice, fraudNotice, overdueNotice, costNotice,
-  unclassifiedNotice, revenueNotice, messengerDraftNotice, orderRequestNotice, materiallyChanged,
+  unclassifiedNotice, revenueNotice, messengerDraftNotice, orderRequestNotice, careReportNotice, materiallyChanged,
 } from './proactiveRules.js'
 
 const CONVERSATION = 'proactive'
@@ -29,9 +30,10 @@ async function detect(shopId, window, client) {
   const ledger = await facts.ledgerFacts(shopId, window, client)
   const drafts = await pendingBotDrafts(shopId, client)
   const orderRequests = await pendingOrderRequests(shopId, client)
+  const careReports = await pendingCareReports(shopId, client)
   return [
     ...orders.map(riskyOrderNotice), fraudNotice(fraud, window), overdueNotice(overdue, window),
-    orderRequestNotice(orderRequests, window), messengerDraftNotice(drafts, window), costNotice(ledger, window),
+    orderRequestNotice(orderRequests, window), careReportNotice(careReports, window), messengerDraftNotice(drafts, window), costNotice(ledger, window),
     unclassifiedNotice(ledger.unclassified, window), revenueNotice(ledger, window),
   ].filter(Boolean)
 }
@@ -98,7 +100,7 @@ async function storeScan(shopId, { opened, force, now }, client) {
   await state.recordScan(shopId, now, client)
   const proactive = changed ? await updatedView(shopId, client) : null
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now)
-  const wording = created.filter((notice) => !['messenger', 'order_request'].includes(notice.rule))
+  const wording = created.filter((notice) => !['messenger', 'order_request', 'care'].includes(notice.rule))
   const canWrite = wording.length && !env.AI_MOCK && (await import('../ai/index.js')).aiStatus() === 'live'
     && await state.reserveWording(shopId, day, env.PROACTIVE_AI_DAILY_LIMIT, client)
   return { proactive, wording: canWrite ? wording : [] }

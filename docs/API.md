@@ -146,7 +146,9 @@ Tệp nhập có dòng đầu là tiêu đề, nhận các cột `Tên sản ph�
 | GET | `/api/messenger/conversations` | Up to 20 recent conversations with `id`, `customerName`, `aiPaused`, `lastMessage`, `updatedAt` and `pendingDrafts`. |
 | GET | `/api/messenger/conversations/:id/messages` | The newest transcript items and drafts, ordered chronologically → `{ items, hasMore }`. `?limit=` sets how many (20 to 1000, default 20). Pending drafts are included first when selecting the items. |
 | POST | `/api/messenger/conversations/:id/messages` | `{ content, requestId }` sends an owner-written message. Keep the same UUID across retries for the same submission. Returns `{ draft }`. |
-| PATCH | `/api/messenger/conversations/:id` | `{ aiPaused: true }` pauses the bot for this conversation |
+| DELETE | `/api/messenger/conversations/:id` | Owner only. Removes the conversation, its messages, drafts, order requests, cart and care follow-ups → 204. Orders, customers and the ledger stay; Facebook keeps its copy. `409` while a message is being sent. |
+| POST | `/api/messenger/conversations/:id/care/seen` | Owner only. Marks the conversation's care reports as read → 204. |
+| PATCH | `/api/messenger/conversations/:id` | `{ careEnabled: true }` (owner only) turns care after a completed order on. Conversations list `careEnabled` and `careReports` (unread); the messages response carries `care: { orderCode, status, outcome, summary, replyText, reason, unseen } \| null`.<br>`{ aiPaused: true }` pauses the bot for this conversation |
 | POST | `/api/messenger/drafts/:id/approve` | Optional `{ content }` to edit the text before approving. Returns `{ draft }`. Text still holding the old-price mask returns `400 PRICE_PLACEHOLDER_LEFT` (also for an owner-written message). |
 | POST | `/api/messenger/drafts/:id/reject` | Dismisses a pending draft. Returns `{ draft }`. |
 | POST | `/api/messenger/drafts/:id/retry` | An explicit retry of a `FAILED` attempt. Each failed attempt can create one successor. Returns `{ draft }`. |

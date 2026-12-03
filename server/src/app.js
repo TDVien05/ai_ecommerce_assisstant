@@ -36,6 +36,7 @@ import { migrateLegacyPageTokens } from './services/messenger/connection.service
 import { onEvent } from './services/webhook/webhook.service.js'
 import { reconcilePayment } from './services/payments/reconcile.service.js'
 import { expireOverdueOrders } from './services/orders/expiry.service.js'
+import { sendDueCareMessages } from './services/messenger/care.service.js'
 import { startProactiveScheduler } from './services/assistant/proactive.service.js'
 
 /** Dashboard REST API, mounted at /api (docs/API.md section 3). Add a new feature router here. */
@@ -165,6 +166,11 @@ export async function startServer() {
     expireOverdueOrders().catch((err) => logger.error({ err }, 'expired order sweep failed'))
   sweepExpiredOrders()
   setInterval(sweepExpiredOrders, 60 * 1000).unref()
+
+  // Care questions for completed orders, sent once the customer can be messaged.
+  const sweepCareMessages = () =>
+    sendDueCareMessages().catch((err) => logger.error({ err }, 'care follow-up sweep failed'))
+  setInterval(sweepCareMessages, 60 * 1000).unref()
 
   const shutdown = (signal) => {
     logger.info(`${signal} received, shutting down`)
