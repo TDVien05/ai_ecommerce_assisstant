@@ -26,7 +26,7 @@ export function AlertsPage() {
   useEffect(() => { let active=true; const pending=requestId; queueMicrotask(() => { if (active) load() }); window.addEventListener('flowy:alerts-changed',load); return () => { active=false;pending.current++;window.removeEventListener('flowy:alerts-changed',load) } }, [load])
   const isOwner = useIsOwner()
   async function action(id: string, type: 'hold' | 'dismiss') {
-    try { await alertsApi[type](id); load() } catch (err) { setError(err instanceof Error ? err.message : 'Không cập nhật được cảnh báo.') }
+    try { await alertsApi[type](id); window.dispatchEvent(new Event('flowy:alerts-changed')) } catch (err) { setError(err instanceof Error ? err.message : 'Không cập nhật được cảnh báo.') }
   }
   const open = alerts?.filter((item) => item.status === 'OPEN') ?? []
   const resolved = alerts?.filter((item) => item.status !== 'OPEN') ?? []
