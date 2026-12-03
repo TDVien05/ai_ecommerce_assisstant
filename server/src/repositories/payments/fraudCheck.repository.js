@@ -36,25 +36,26 @@ export async function list(shopId, { level, limit = 100, offset = 0 } = {}, db) 
   return rows
 }
 
-/** How many transfer screenshots were already read for an order. */
-export async function countReceiptReads(shopId, orderId, db) {
+/** How many customer pictures of a conversation were checked in the last 24 hours. */
+export async function countPictureReads(shopId, conversationId, db) {
   requireShopId(shopId)
   const { rows } = await query(
     `SELECT count(*)::int AS total FROM fraud_checks
-      WHERE shop_id = $1 AND rule IN ('transfer_receipt', 'not_a_receipt') AND metadata->>'orderId' = $2`,
-    [shopId, orderId], db,
+      WHERE shop_id = $1 AND rule IN ('transfer_receipt', 'not_a_receipt') AND metadata->>'conversationId' = $2
+        AND created_at > now() - interval '24 hours'`,
+    [shopId, conversationId], db,
   )
   return rows[0].total
 }
 
-/** The latest transfer screenshot checked for an order. */
-export async function findLatestReceipt(shopId, orderId, db) {
+/** The latest transfer screenshot behind an alert; `orderId` also finds those of the order's case. */
+export async function findLatestReceipt(shopId, { alertId, orderId = null }, db) {
   requireShopId(shopId)
   const { rows } = await query(
     `SELECT ${columns} FROM fraud_checks
-      WHERE shop_id = $1 AND rule = 'transfer_receipt' AND metadata->>'orderId' = $2
+      WHERE shop_id = $1 AND rule = 'transfer_receipt' AND (metadata->>'alertId' = $2 OR metadata->>'orderId' = $3)
       ORDER BY created_at DESC LIMIT 1`,
-    [shopId, orderId], db,
+    [shopId, alertId, orderId], db,
   )
   return rows[0] ?? null
 }

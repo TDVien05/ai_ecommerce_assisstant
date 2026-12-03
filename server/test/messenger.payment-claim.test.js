@@ -24,7 +24,7 @@ const { isPaymentClaim, asksIfReceived } = await import('../src/services/payment
 const { assessReceipt } = await import('../src/services/payments/receipt.service.js')
 const { downloadImage, isMessengerFileUrl, MAX_IMAGE_BYTES } = await import('../src/services/payments/receipt-image.js')
 const { getOrderDetail } = await import('../src/services/orders/order.service.js')
-const { getAlert, listAlerts } = await import('../src/services/alerts/alerts.service.js')
+const { dismissAlert, getAlert, listAlerts } = await import('../src/services/alerts/alerts.service.js')
 const customers = await import('../src/repositories/messenger/customer.repository.js')
 const conversations = await import('../src/repositories/messenger/conversation.repository.js')
 const messages = await import('../src/repositories/messenger/message.repository.js')
@@ -199,12 +199,13 @@ dbTest('ảnh khớp hoàn toàn vẫn không xác nhận tiền, chỉ ở mứ
   assert.deepEqual(await orderRow(chat), { status: 'AWAITING_PAYMENT', risk_level: 'MEDIUM' })
 })
 
-dbTest('ảnh khi chưa được xin không đưa qua Vision; ảnh không phải biên lai thì xin lại', async (t) => {
+dbTest('ảnh thường khi chưa được xin để bot trả lời; ảnh không phải biên lai sau lời báo thì xin lại', async (t) => {
   const shop = await makeShop(t)
   const meta = mockMeta(t)
   const chat = await makeCustomerOrder(shop)
-  await turn(shop, chat, `[image] ${IMAGE}`)
-  assert.equal(meta.downloads, 0)
+  await turn(shop, chat, `[image] ${IMAGE}`, { content: JSON.stringify({ isReceipt: false }) }, { content: 'Dạ shop xem ảnh rồi ạ.' })
+  assert.equal(meta.downloads, 1)
+  assert.ok(!meta.sent.some((text) => text.startsWith('Ảnh này chưa phải')))
   await turn(shop, chat, 'ck rồi')
   await turn(shop, chat, `[image] ${IMAGE}`, { content: JSON.stringify({ isReceipt: false }) })
   assert.ok(meta.sent.at(-1).startsWith('Ảnh này chưa phải ảnh giao dịch'))
@@ -238,6 +239,66 @@ dbTest('báo đã chuyển rồi gửi ảnh khác: xin ảnh giao dịch', asyn
   await turn(shop, chat, `[image] ${IMAGE}`, { content: JSON.stringify({ isReceipt: false }) })
   assert.ok(meta.sent[0].startsWith('Ảnh này chưa phải ảnh giao dịch'))
   assert.equal(await paused(chat), false)
+})
+
+dbTest('ảnh chuyển khoản gửi không kèm lời nào: vẫn cảnh báo và tạm dừng bot; gửi lại thì mở lại cảnh báo', async (t) => {
+  const shop = await makeShop(t)
+  const meta = mockMeta(t)
+  const chat = await makeCustomerOrder(shop)
+  await turn(shop, chat, `[image] ${IMAGE}`, seen(shop, chat, { receiverAccount: '9999999999' }))
+  assert.ok(meta.sent[0].includes('chủ shop sẽ kiểm tra'))
+  assert.equal(await paused(chat), true)
+  const [first] = await listAlerts(shop.id, { status: 'OPEN' })
+  assert.deepEqual([first.level, first.orderId], ['high', chat.order.id])
+
+  await dismissAlert(shop.id, first.id)
+  await turn(shop, chat, `[image] ${IMAGE}`, seen(shop, chat))
+  const open = await listAlerts(shop.id, { status: 'OPEN' })
+  assert.deepEqual(open.map((alert) => [alert.id, alert.level]), [[first.id, 'mid']])
+})
+
+dbTest('ảnh không đọc được khi không chờ tiền: bot trả lời, không cảnh báo', async (t) => {
+  const shop = await makeShop(t)
+  mockMeta(t)
+  const chat = await makeCustomerOrder(shop, { status: 'CANCELLED' })
+  await turn(shop, chat, `[image] ${IMAGE}`, { content: 'không đọc được' }, { content: 'Dạ shop xem ảnh rồi ạ.' })
+  assert.equal((await listAlerts(shop.id, { status: 'OPEN' })).length, 0)
+  assert.equal(await paused(chat), false)
+})
+
+dbTest('ảnh sạch gửi sau không hạ mức cảnh báo cao đang mở', async (t) => {
+  const shop = await makeShop(t)
+  mockMeta(t)
+  const chat = await makeCustomerOrder(shop)
+  await turn(shop, chat, `[image] ${IMAGE}`, seen(shop, chat, { amount: 1000 }))
+  await turn(shop, chat, `[image] ${IMAGE}`, seen(shop, chat))
+  assert.deepEqual((await listAlerts(shop.id, { status: 'OPEN' })).map((alert) => alert.level), ['high'])
+  assert.equal((await orderRow(chat)).risk_level, 'HIGH')
+})
+
+dbTest('chưa có đơn mà gửi ảnh chuyển khoản: cảnh báo kèm ảnh và tạm dừng bot', async (t) => {
+  const shop = await makeShop(t)
+  const meta = mockMeta(t)
+  const chat = await makeCustomerOrder(shop, { status: 'CANCELLED' })
+  await turn(shop, chat, `[image] ${IMAGE}`, seen(shop, chat, { receiverAccount: '9999999999' }))
+  assert.equal(meta.sent[0], 'Shop đã nhận ảnh của bạn. Chủ shop sẽ kiểm tra rồi phản hồi bạn.')
+  assert.equal(await paused(chat), true)
+  const [alert] = await listAlerts(shop.id, { status: 'OPEN' })
+  assert.deepEqual([alert.level, alert.orderId], ['high', null])
+  const { receipt: evidence } = await getAlert(shop.id, alert.id)
+  assert.deepEqual([evidence.conversationId, evidence.imageUrl], [chat.conversationId, IMAGE])
+})
+
+dbTest('đơn đã nhận tiền: ảnh khớp được xác nhận, ảnh lệch bị cảnh báo', async (t) => {
+  const shop = await makeShop(t)
+  const meta = mockMeta(t)
+  const chat = await makeCustomerOrder(shop, { status: 'PAID' })
+  await turn(shop, chat, `[image] ${IMAGE}`, seen(shop, chat))
+  assert.ok(meta.sent[0].startsWith('Ngân hàng đã xác nhận thanh toán'))
+  assert.equal((await listAlerts(shop.id, { status: 'OPEN' })).length, 0)
+  await turn(shop, chat, `[image] ${IMAGE}`, seen(shop, chat, { receiverAccount: '9999999999' }))
+  assert.equal((await listAlerts(shop.id, { status: 'OPEN' })).length, 1)
+  assert.equal(await paused(chat), true)
 })
 
 dbTest('mô hình tra trạng thái cho câu về chuyển khoản: lời trả lời vẫn do máy chủ viết', async (t) => {

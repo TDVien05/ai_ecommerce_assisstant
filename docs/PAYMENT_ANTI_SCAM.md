@@ -75,11 +75,14 @@ Máy chủ trả lời, mô hình không viết câu nào về tiền (`services
 |---|---|
 | Ngân hàng đã báo tiền (`PAID` trở đi) | Trả lời xác nhận thanh toán kèm mã đơn và địa chỉ giao. |
 | Đơn `AWAITING_PAYMENT` hoặc `EXPIRED` | Nói ngân hàng chưa báo tiền và xin ảnh chụp giao dịch. |
-| Khách gửi ảnh sau khi được xin, hoặc kèm lời báo đã chuyển trong các tin chưa được trả lời | Mô hình `vision` chỉ chép lại nội dung ảnh; máy chủ so số tiền, tài khoản nhận, mã đơn, thời gian, dấu hiệu chỉnh sửa. |
-| Ảnh không phải giao dịch | Xin lại ảnh. |
-| Ảnh là giao dịch, hoặc không đọc được | `risk_level` = `HIGH` (có điểm lệch) hoặc `MEDIUM` (khớp, hoặc không đọc được), ghi `fraud_checks`, mở cảnh báo cho chủ shop, báo khách chờ shop kiểm tra rồi tạm dừng bot ở hội thoại đó. |
+| Khách gửi bất kỳ ảnh nào | Mô hình `vision` chỉ chép lại nội dung ảnh; máy chủ so số tiền, tài khoản nhận, mã đơn, thời gian, dấu hiệu chỉnh sửa. |
+| Ảnh không phải giao dịch | Đơn đang chờ tiền và shop đã xin ảnh hoặc khách vừa báo đã chuyển: xin lại ảnh. Còn lại: bot trả lời như bình thường. |
+| Ảnh là giao dịch; hoặc không đọc được khi đang chờ tiền hay khách báo đã chuyển | `risk_level` = `HIGH` (có điểm lệch) hoặc `MEDIUM` (khớp, hoặc không đọc được), ghi `fraud_checks`, mở cảnh báo cho chủ shop, báo khách chờ shop kiểm tra rồi tạm dừng bot ở hội thoại đó. |
+| Không có đơn đang chờ tiền | Vẫn mở cảnh báo (không gắn đơn), so được tài khoản nhận và dấu hiệu chỉnh sửa. Ngoại lệ: ảnh khớp đơn đã được ngân hàng báo tiền thì chỉ xác nhận thanh toán. |
+| Ảnh không đọc được, không có đơn chờ tiền, khách không báo đã chuyển | Bot trả lời như bình thường. |
+| Gửi thêm ảnh giao dịch | Cảnh báo cũ được mở lại với kết quả mới; cảnh báo mức cao đang mở không bị hạ mức. |
 
 - "Nghi lừa đảo" là cờ `risk_level`, không phải trạng thái đơn: đơn vẫn `AWAITING_PAYMENT` để webhook SePay đến muộn vẫn chuyển đơn sang `PAID`. Khi đó cờ về `LOW` và cảnh báo tự đóng; tiền đến sau khi đơn hết hạn cũng đóng cảnh báo và tạo việc cần xử lý như bảng trên.
 - Ảnh không bao giờ làm đơn thành `PAID`, kể cả khi khớp hoàn toàn.
-- Ảnh chỉ được tải từ máy chủ file của Meta (`fbcdn.net`, `fbsbx.com`), tối đa 5 MB, và gửi cho nhà cung cấp AI để đọc. Mỗi đơn đọc tối đa 3 ảnh.
+- Ảnh chỉ được tải từ máy chủ file của Meta (`fbcdn.net`, `fbsbx.com`), tối đa 5 MB, và gửi cho nhà cung cấp AI để đọc. Mỗi hội thoại đọc tối đa 5 ảnh trong 24 giờ; ảnh vượt mức được xử lý như ảnh không đọc được.
 - Tin được tự gửi theo cùng công tắc với tin đặt hàng (tự động tạo đơn, hoặc tự gửi tin thanh toán). Khi tắt, tin nằm ở bản nháp chờ chủ shop duyệt.

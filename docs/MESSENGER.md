@@ -47,7 +47,7 @@ Chỉ chạy khi `MESSENGER_AUTO_ORDER_ENABLED=true`. Luồng và điều kiện
 
 
 - Tin báo giá, câu hỏi thông tin còn thiếu, tin chuyển khoản và ảnh QR đi qua outbox với nguồn `order`. Chúng không qua bộ lọc tin tư vấn và không tính vào hạn mức tin tư vấn.
-- Khi khách báo đã chuyển khoản hoặc gửi ảnh chuyển khoản (được shop xin, hoặc kèm lời báo đã chuyển), câu trả lời do máy chủ viết theo trạng thái đơn, gửi theo cùng công tắc. Sau khi nhận ảnh mà ngân hàng chưa báo tiền, bot tạm dừng ở hội thoại đó. Quy tắc ở [PAYMENT_ANTI_SCAM.md](PAYMENT_ANTI_SCAM.md).
+- Khi khách báo đã chuyển khoản hoặc gửi ảnh chuyển khoản (mọi ảnh khách gửi đều được kiểm tra), câu trả lời do máy chủ viết theo trạng thái đơn, gửi theo cùng công tắc. Sau khi nhận ảnh mà ngân hàng chưa báo tiền, bot tạm dừng ở hội thoại đó. Quy tắc ở [PAYMENT_ANTI_SCAM.md](PAYMENT_ANTI_SCAM.md).
 - Model nhận 20 tin gần nhất của hội thoại, số tiền trong tin cũ bị che. Khi khách trả lời ngắn "có", "ok", "mua"… cho lời mời mua ở cuối tin trước: nếu bật tạo đơn mà model chưa gọi `quote_order` thì máy chủ yêu cầu lại; câu của model bị loại thì giữ bản nháp chờ chủ shop, không gửi lại thẻ sản phẩm.
 - Ảnh QR chỉ được gửi sau khi tin chuyển khoản đã `SENT`. Tin lỗi hoặc chưa gửi nằm lại trong hộp thư để chủ cửa hàng gửi tiếp; đơn vẫn giữ nguyên.
 - Mô hình tự viết báo giá thì tin đó bị bỏ, không thành bản nháp. Nếu yêu cầu viết lại vẫn không được, hội thoại chuyển cho chủ cửa hàng và hộp thư ghi lý do dưới bản nháp thay thế. Log: `bot wrote its own order message`.

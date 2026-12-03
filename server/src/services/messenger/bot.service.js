@@ -209,7 +209,7 @@ export async function answerCustomer({
 
   const history = await messageRepo.listByConversation(shopId, conversationId, { limit: HISTORY_LIMIT })
   // What the bank has confirmed decides the answer, so no model writes this turn.
-  const payment = await answerPaymentTurn({ shopId, psid, history, inboundMid, read })
+  const payment = await answerPaymentTurn({ shopId, psid, conversationId, history, inboundMid, read })
   if (payment) {
     reservation?.commit()
     return deliverServerReply({ shop, conversationId, inboundMid, ...payment })
