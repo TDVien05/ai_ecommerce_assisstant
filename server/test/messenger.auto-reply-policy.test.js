@@ -6,6 +6,7 @@ process.env.LOG_LEVEL = 'fatal'
 process.env.MESSENGER_AUTO_SEND_CONVERSATION_LIMIT = '12'
 process.env.MESSENGER_AUTO_SEND_SHOP_LIMIT = ''
 
+const { toChatMessages } = await import('../src/services/messenger/bot.service.js')
 const { AUTO_REPLY_LIMITS, adviceHoldReason, checkAutomaticReply } = await import('../src/services/messenger/auto-reply-policy.js')
 
 const toolCalls = [{ ok: true, name: 'search_products', output: { items: [{ name: 'Áo Thun', priceText: '150.000 ₫' }] } }]
@@ -112,4 +113,36 @@ test('lượt có công cụ lỗi rồi gọi lại thành công vẫn được
   for (const incoming of ['Mẫu nào hết hàng rồi shop?', 'Shop ơi bộ quà này còn không']) {
     assert.equal(await checkAutomaticReply({ ...base, incoming, model: { stopReason: 'answer', toolCalls: [] } }), true, incoming)
   }
+})
+
+const wallets = [{ ok: true, name: 'search_products', output: { items: [
+  { name: 'Ví da mini', priceText: '160.000 ₫', stock: 30 }, { name: 'Móc khoá', priceText: '50.000 ₫', stock: 5 },
+] } }]
+const walletReply = (price) => `Shop còn Ví da mini khoá kéo màu nâu, giá ${price}. Bạn muốn đặt mua không ạ?`
+
+test('giá phải là giá của đúng sản phẩm được nêu tên', () => {
+  assert.equal(advise(walletReply('160.000 ₫'), wallets), null)
+  assert.equal(advise(walletReply('50.000 ₫'), wallets), 'unverified_amount')
+  assert.equal(advise(walletReply('50.000 ₫'), []), 'unverified_amount')
+  const both = [{ ok: true, name: 'search_products', output: { items: [
+    { name: 'Ví da mini', priceText: '160.000 ₫', stock: 30 }, { name: 'Ví da mini khoá kéo', priceText: '50.000 ₫', stock: 5 },
+  ] } }]
+  assert.equal(advise(walletReply('50.000 ₫'), both), null)
+  assert.equal(advise(walletReply('160.000 ₫'), both), 'unverified_amount')
+})
+
+test('chào bán sản phẩm đã hết hoặc chép giá đã che thì chờ duyệt', () => {
+  assert.equal(advise('Shop còn Áo Hết, bạn lấy không?'), 'stock_claim')
+  assert.equal(advise('Shop không còn Áo Hết ạ.'), null)
+  assert.equal(advise('Áo Hết giá 90.000 ₫ nhé bạn.'), 'stock_claim')
+  assert.equal(advise('Áo Hết giá 90.000 ₫ hiện đã hết hàng ạ.'), null)
+  assert.equal(advise('Ví da mini có giá [giá cũ, cần tra lại].', wallets), 'price_placeholder')
+})
+
+test('số tiền trong tin cũ của shop bị che trước khi đưa cho mô hình', () => {
+  const [old, customer] = toChatMessages([
+    { role: 'assistant', content: walletReply('50.000 ₫') }, { role: 'user', content: 'Ví 50k đúng không shop?' },
+  ])
+  assert.equal(old.content, walletReply('[giá cũ, cần tra lại]'))
+  assert.ok(customer.content.includes('50k'))
 })

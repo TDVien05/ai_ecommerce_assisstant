@@ -1,6 +1,17 @@
 // What the model must never write or read back: quotes and payment instructions. Only the server
 // builds them (order-messages.js), so a model-written one carries amounts nobody checked.
 
+/** An amount of money as written in a message, e.g. "150.000 ₫", "150k" or "1.200.000". */
+export const moneyToken = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)*\s*(?:₫|(?:vnđ|vnd|đồng|nghìn|ngàn|triệu|tr|đ|k)(?![\p{L}\d]))|(?<![\p{L}\d.,])\d{1,3}(?:[.,]\d{3})+(?![\p{L}\d])/giu
+
+export const PRICE_PLACEHOLDER = '[giá cũ, cần tra lại]'
+
+/** Amounts in an old message may be wrong or out of date, so the model must look them up again. */
+export const maskOldAmounts = (text) => text.normalize('NFC').replace(moneyToken, PRICE_PLACEHOLDER)
+
+/** True when the model copied a masked amount into its reply. */
+export const hasPricePlaceholder = (text) => /\[\s*giá cũ/iu.test(text.normalize('NFC'))
+
 const plainText = (text) => String(text ?? '').normalize('NFC').replace(/[*_`]+/g, '')
 
 const placeholder = /\[Shop đã gửi (?:báo giá|thông tin chuyển khoản)/iu

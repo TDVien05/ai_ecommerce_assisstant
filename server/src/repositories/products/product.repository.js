@@ -50,6 +50,15 @@ export async function findBySku(shopId, sku, db) {
   return rows[0] ?? null
 }
 
+export async function findByIds(shopId, ids, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT ${columns} FROM products WHERE shop_id = $1 AND id = ANY($2::uuid[])`,
+    [shopId, ids], db,
+  )
+  return rows
+}
+
 /**
  * Advisory search for the customer bot. `q` matches the normalised name/sku/description/category
  * and tags, so accents and case do not matter. Every filter is optional and always shop-scoped.
