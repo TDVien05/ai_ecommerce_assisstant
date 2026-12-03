@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://flowy.vientruong.site">Dùng thử</a> ·
+  <a href="#tài-khoản-dùng-thử">Tài khoản</a> ·
   <a href="#tính-năng-chính">Tính năng</a> ·
   <a href="#kiến-trúc">Kiến trúc</a> ·
   <a href="#chạy-bằng-docker-compose">Cài đặt</a>
@@ -24,19 +25,41 @@ Sản phẩm được phát triển cho **MoMo Tech Contest 2026** với chủ �
 
 ## Mục lục
 
-1. [Bài toán](#bài-toán)
-2. [Giải pháp](#giải-pháp)
-3. [Giao diện](#giao-diện)
-4. [Tính năng chính](#tính-năng-chính)
-5. [Nguyên tắc an toàn](#nguyên-tắc-an-toàn)
-6. [Kiến trúc](#kiến-trúc)
-7. [Chạy bằng Docker Compose](#chạy-bằng-docker-compose)
-8. [Kiểm thử](#kiểm-thử)
-9. [Biến môi trường](#biến-môi-trường)
-10. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-11. [Tài liệu kỹ thuật](#tài-liệu-kỹ-thuật)
-12. [Giới hạn hiện tại](#giới-hạn-hiện-tại)
-13. [Nhóm phát triển](#nhóm-phát-triển)
+1. [Tài khoản dùng thử](#tài-khoản-dùng-thử)
+2. [Bài toán](#bài-toán)
+3. [Giải pháp](#giải-pháp)
+4. [Giao diện](#giao-diện)
+5. [Tính năng chính](#tính-năng-chính)
+6. [Nguyên tắc an toàn](#nguyên-tắc-an-toàn)
+7. [Kiến trúc](#kiến-trúc)
+8. [Chạy bằng Docker Compose](#chạy-bằng-docker-compose)
+9. [Kiểm thử](#kiểm-thử)
+10. [Biến môi trường](#biến-môi-trường)
+11. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+12. [Tài liệu kỹ thuật](#tài-liệu-kỹ-thuật)
+13. [Tài sản có sẵn](#tài-sản-có-sẵn)
+14. [Thư viện mã nguồn mở](#thư-viện-mã-nguồn-mở)
+15. [Công cụ AI đã dùng](#công-cụ-ai-đã-dùng)
+16. [Dữ liệu](#dữ-liệu)
+17. [Giới hạn hiện tại](#giới-hạn-hiện-tại)
+18. [Nhóm phát triển](#nhóm-phát-triển)
+19. [Giấy phép bên thứ ba](#giấy-phép-bên-thứ-ba)
+
+---
+
+## Tài khoản dùng thử
+
+Đăng nhập tại <https://flowy.vientruong.site>.
+
+| Vai trò | Email | Mật khẩu |
+|---|---|---|
+| Chủ cửa hàng | `vientruong@gmail.com` | `123456` |
+| Nhân viên 1 | `staff1@gmail.com` | `12345678` |
+| Nhân viên 2 | `staff2@gmail.com` | `12345678` |
+
+Tài khoản nhân viên xem đơn hàng và đổi trạng thái đơn (không được hủy đơn), xem sản phẩm (không thấy giá vốn), xem cảnh báo, dùng hộp thư Messenger và duyệt bản nháp, yêu cầu đặt hàng. Các chức năng còn lại chỉ dành cho chủ cửa hàng.
+
+Các tài khoản này chỉ có trên bản triển khai ở địa chỉ trên. Khi chạy trên máy, xem [Tài khoản khi chạy trên máy](#tài-khoản-khi-chạy-trên-máy).
 
 ---
 
@@ -202,6 +225,10 @@ Toàn bộ môi trường phát triển chạy trong Docker Compose gồm ba d�
    | API | <http://localhost:4000> (kiểm tra: `/health`) |
    | PostgreSQL | `localhost:5432` |
 
+### Tài khoản khi chạy trên máy
+
+Đặt `SEED_ACCOUNTS_PASSWORD` trong `server/.env` trước khi khởi động. Máy chủ sẽ tạo ba tài khoản chủ cửa hàng còn thiếu: `thuha@flowy.demo`, `minhanh@flowy.demo`, `hoaian@flowy.demo`, dùng chung mật khẩu đó. Chi tiết: [docs/SETUP.md](docs/SETUP.md).
+
 Các lệnh thường dùng:
 
 ```bash
@@ -244,7 +271,7 @@ Mẫu đầy đủ kèm chú thích nằm trong [server/.env.example](server/.en
 | Tài khoản demo | `DEMO_EMAIL`, `DEMO_PASSWORD`, `SEED_ACCOUNTS_*`, `DEMO_SHOP_TTL_HOURS` | Để trống nếu không dùng. |
 | Giao diện | `VITE_API_BASE_URL`, `VITE_MOCK_API`, `API_PROXY_TARGET` | Biến `VITE_` được đóng gói vào mã trình duyệt, không đặt bí mật. |
 
-Không đưa tệp `.env`, khóa, mật khẩu hoặc token vào kho mã.
+Không đưa tệp `.env`, khóa, mật khẩu hoặc token vào kho mã. Ngoại lệ duy nhất là mật khẩu của các [tài khoản dùng thử](#tài-khoản-dùng-thử) công khai.
 
 ## Cấu trúc thư mục
 
@@ -300,6 +327,95 @@ Không đưa tệp `.env`, khóa, mật khẩu hoặc token vào kho mã.
 | [PAYMENTS.md](docs/PAYMENTS.md), [PAYMENT_ANTI_SCAM.md](docs/PAYMENT_ANTI_SCAM.md) | Mô hình thanh toán nhiều cửa hàng, quy trình xác thực và đối soát |
 | [SETUP.md](docs/SETUP.md) | Cài đặt và triển khai |
 | [design-system/](docs/design-system/README.md) | Hệ thống thiết kế Flowy |
+
+## Tài sản có sẵn
+
+Mã, dữ liệu và tài nguyên không do nhóm tự tạo, được đưa vào sản phẩm:
+
+| Tài sản | Vị trí hoặc cách dùng | Nguồn và giấy phép |
+|---|---|---|
+| Component `SplitText`, `AnimatedContent` | `client/src/components/` | [React Bits](https://reactbits.dev), MIT kèm Commons Clause |
+| Component giao diện cơ bản (button, card, dialog, input, table, tabs…) | `client/src/components/ui/` | [shadcn/ui](https://ui.shadcn.com), MIT |
+| Dữ liệu xã, phường trước và sau sáp nhập 2025 | `server/src/lib/shipping/places.json` (đã rút gọn) | [Dorabot](https://github.com/Dorabot-io/sap-nhap-2025), CC BY 4.0 |
+| Phông chữ Geist | Giao diện web, qua `@fontsource-variable/geist` | SIL OFL 1.1 |
+| Phông chữ Roboto | Xuất PDF, lấy từ gói `pdfmake` | Google Fonts, theo giấy phép của phông Roboto đi kèm gói |
+| Biểu tượng Lucide | Giao diện web, qua `lucide-react` | ISC |
+
+## Thư viện mã nguồn mở
+
+Phiên bản theo các gói đã cài khi viết tài liệu. Danh sách đầy đủ kèm phụ thuộc gián tiếp nằm trong các tệp `package-lock.json`.
+
+### Máy chủ
+
+| Thư viện | Phiên bản | Giấy phép | Dùng cho |
+|---|---|---|---|
+| express | 5.3.0 | MIT | Máy chủ HTTP |
+| zod | 4.6.7 | MIT | Kiểm tra đầu vào |
+| pg | 8.23.1 | MIT | Kết nối PostgreSQL |
+| typeorm | 1.1.3 | MIT | Model và truy vấn |
+| bcrypt | 6.0.0 | MIT | Băm mật khẩu |
+| jsonwebtoken | 9.0.3 | MIT | Đăng nhập JWT |
+| multer | 2.5.0 | MIT | Tải tệp lên |
+| exceljs | 4.4.0 | MIT | Đọc và ghi bảng tính |
+| yauzl | 3.4.0 | MIT | Đọc tệp nén |
+| pino, pino-http | 10.4.0, 11.0.0 | MIT | Nhật ký |
+| dotenv | 18.0.10 | BSD-2-Clause | Đọc biến môi trường |
+| nodemon, pino-pretty | 3.1.14, 13.2.0 | MIT | Công cụ phát triển |
+
+### Giao diện
+
+| Thư viện | Phiên bản | Giấy phép | Dùng cho |
+|---|---|---|---|
+| react, react-dom | 19.3.1 | MIT | Giao diện |
+| react-router-dom | 7.18.7 | MIT | Định tuyến |
+| tailwindcss, @tailwindcss/vite | 4.3.5 | MIT | Kiểu trình bày |
+| tw-animate-css | 1.4.0 | MIT | Hiệu ứng CSS |
+| shadcn | 4.23.1 | MIT | Thêm component và kiểu nền |
+| @base-ui/react | 1.9.0 | MIT | Thành phần giao diện không kiểu |
+| class-variance-authority | 0.7.1 | Apache-2.0 | Biến thể component |
+| cn | 0.5.2 | MIT | Ghép lớp CSS |
+| next-themes | 0.4.6 | MIT | Chế độ sáng, tối |
+| sonner | 2.0.8 | MIT | Thông báo nổi |
+| lucide-react | 1.81.0 | ISC | Biểu tượng |
+| @fontsource-variable/geist | 5.3.0 | OFL-1.1 | Phông chữ |
+| three | 0.187.0 | MIT | Cảnh 3D trang giới thiệu |
+| lenis | 1.3.29 | MIT | Cuộn mượt |
+| recharts | 2.15.4 | MIT | Biểu đồ |
+| igniteui-grid-lite | 0.12.0 | MIT | Bảng báo cáo |
+| @react-pdf/renderer, react-pdf-charts | 4.9.2, 1.0.2 | MIT | Xuất báo cáo PDF |
+| pdfmake | 0.2.20 | MIT | Xuất sổ PDF |
+| exceljs | 4.4.0 | MIT | Xuất Excel |
+| vite, @vitejs/plugin-react | 8.4.0, 6.3.0 | MIT | Đóng gói và máy chủ phát triển |
+| typescript | 7.0.2 | Apache-2.0 | Kiểm tra kiểu |
+| oxlint | 1.95.0 | MIT | Kiểm tra mã |
+
+`gsap` 3.15.1 và `@gsap/react` 2.1.2 (hiệu ứng chuyển động) **không phải mã nguồn mở**: hai gói dùng giấy phép [GSAP Standard "no charge"](https://gsap.com/standard-license).
+
+### Hạ tầng và kiểm thử
+
+| Thành phần | Phiên bản | Dùng cho |
+|---|---|---|
+| Node.js | Ảnh Docker `node:22-slim` | Chạy máy chủ và đóng gói giao diện |
+| PostgreSQL | Ảnh Docker `postgres:17-alpine` | Cơ sở dữ liệu |
+| Playwright | 1.55.1 (Apache-2.0) | Kiểm thử đầu cuối |
+
+## Công cụ AI đã dùng
+
+### Trong quá trình phát triển
+
+- Claude (Claude Code, mô hình Claude Opus 5.5 và Claude Sonnet 5.5) và OpenAI Codex: hỗ trợ viết mã, viết kiểm thử, rà soát mã, soạn tài liệu và slide.
+- Mọi mã do AI đề xuất đều được thành viên nhóm đọc lại, chạy thử và chỉnh sửa trước khi đưa vào nhánh chính.
+- Quy định dành cho agent AI trong kho mã nằm ở [AGENTS.md](AGENTS.md) và [CLAUDE.md](CLAUDE.md).
+
+### Trong sản phẩm
+
+- Flowy gọi mô hình ngôn ngữ qua API tương thích OpenAI ([OpenRouter](https://openrouter.ai)) cho 4 vai trò: trợ lý chủ shop, bot Messenger, phân loại (gồm giao dịch trong sao kê) và đọc ảnh chuyển khoản. Vai trò chấm rủi ro gian lận mới ở mức cấu hình và lời nhắc; kiểm tra gian lận hiện dựa trên luật cứng.
+- Mô hình cho từng vai trò được chọn bằng các biến `AI_MODEL*`.
+- AI không xác nhận thanh toán: việc này dựa trên webhook ngân hàng. Thay đổi dữ liệu do trợ lý chủ shop đề xuất đều qua thẻ duyệt và hoàn tác được. Bot Messenger chỉ tự gửi tin hoặc tự tạo đơn khi chủ shop bật chế độ tương ứng.
+
+## Dữ liệu
+
+Toàn bộ dữ liệu demo (cửa hàng, sản phẩm, giao dịch, hội thoại) là dữ liệu tổng hợp do nhóm tự tạo, không chứa dữ liệu cá nhân hay dữ liệu thật của bên thứ ba.
 
 ## Giới hạn hiện tại
 
