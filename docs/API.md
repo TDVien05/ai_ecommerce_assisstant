@@ -60,7 +60,29 @@ Authorization: Bearer {PAGE_ACCESS_TOKEN}
 - Builds the SePay payload for that order (amount + `payment_code`) and pushes it through the
   simulator pipe. `202 { success, eventId, orderId, paymentCode, amount }`.
 
-## 3. Dashboard REST API (`/api`, requires the shop owner's JWT)
+## 3. Dashboard REST API (`/api`, requires a signed-in account's JWT)
+
+Mọi request (trừ đăng nhập, đăng ký, demo) kiểm tra tài khoản trong database: tài khoản đã xóa, bị khóa hoặc phiên đã bị kết thúc nhận 401. Tài khoản chủ cửa hàng (`OWNER`) dùng được mọi API. Tài khoản nhân viên (`STAFF`) chỉ dùng được:
+
+- `GET /api/orders`, `GET /api/orders/:id`, `GET /api/orders/:id/payment`, `PATCH /api/orders/:id/status` (không được `CANCELLED`)
+- `GET /api/products`, `GET /api/products/:id` (không có `cost`)
+- `GET /api/alerts`, `GET /api/alerts/:id`
+- hộp thư Messenger: xem và gửi tin, tạm dừng bot từng hội thoại, duyệt, từ chối, gửi lại tin nháp, xem và duyệt, từ chối đơn nháp (liệt kê từng đường dẫn trong `staffGate.js`)
+- `GET /api/auth/me`, `POST /api/auth/password`
+
+Còn lại trả 403 `FORBIDDEN`. Danh sách nằm ở `server/src/middlewares/staffGate.js`; API mới mặc định chỉ dành cho chủ cửa hàng.
+
+### Nhân viên (chủ cửa hàng)
+
+| Method | Path | Request → Response |
+|---|---|---|
+| GET | `/api/staff` | → `{ items: [{ id, email, name, disabled, createdAt }] }` |
+| POST | `/api/staff` | `{ name, email, password }` (mật khẩu từ 8 ký tự) → 201 `{ item }`; 409 `EMAIL_EXISTS`; 403 ở cửa hàng dùng thử |
+| PATCH | `/api/staff/:id` | `{ disabled }` → `{ item }`; kết thúc mọi phiên của người đó; 404 `STAFF_NOT_FOUND` |
+| POST | `/api/staff/:id/password` | `{ password }` → 204; kết thúc mọi phiên của người đó |
+| POST | `/api/auth/password` | `{ currentPassword, newPassword }` → `{ token }` mới; các phiên khác bị kết thúc. Cửa hàng dùng thử: 403 |
+
+Đăng nhập vào tài khoản bị khóa (đúng mật khẩu) trả 403 `ACCOUNT_DISABLED`.
 
 ### Auth
 | Method | Path | Description |
@@ -68,7 +90,7 @@ Authorization: Bearer {PAGE_ACCESS_TOKEN}
 | POST | `/api/auth/login` | `{ email, password }` → `{ token }` |
 | POST | `/api/auth/register` | `{ ownerName, shopName, email, password, acceptedTerms: true }` → `201 { token }`; duplicate email → `409 EMAIL_EXISTS` |
 | POST | `/api/auth/demo` | No body → `{ token }` for the server-configured demo account; unavailable configuration → `503 DEMO_UNAVAILABLE` |
-| GET | `/api/auth/me` | JWT required → `{ user: { id, email, ownerName }, shop: { id, name, isDemo } }` |
+| GET | `/api/auth/me` | JWT required → `{ user: { id, email, ownerName, role: 'OWNER' | 'STAFF' }, shop: { id, name, isDemo } }` |
 
 Login, registration and demo are public; `/me` requires `Authorization: Bearer <token>`. `ownerName` can be `null` for existing users. Registration requires nonempty owner and shop names (maximum 120 characters each), a valid email, acceptance of terms and a password of at least 8 characters and at most 72 UTF-8 bytes. Registration and demo are rate limited (`429 TOO_MANY_ATTEMPTS`); login has its own limiter. Demo credentials remain on the server.
 

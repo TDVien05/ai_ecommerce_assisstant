@@ -20,6 +20,7 @@ test('assistant SSE isolates shops and persists messages', { skip: !process.env.
   let readerA, readerB
   try {
     await pool.query('INSERT INTO shops (id, name) VALUES ($1, $2), ($3, $4)', [shopA, 'Shop A', shopB, 'Shop B'])
+    await pool.query("INSERT INTO users (id,shop_id,email,password_hash) VALUES ($1,$2,$1::uuid || '@a.test','x'),($3,$4,$3::uuid || '@b.test','x')", [userA, shopA, userB, shopB])
     await pool.query("INSERT INTO assistant_messages (shop_id,id,conversation_id,role,body) VALUES ($1,'lost-turn','lost-thread','user',$2)", [shopB, { id: 'lost-turn', role: 'user', text: 'Câu bị gián đoạn' }])
     await pool.query("INSERT INTO assistant_threads (shop_id,id,title,status,scope) VALUES ($1,'interrupted','Test','running','Test')", [shopA])
     const stepId = randomUUID()

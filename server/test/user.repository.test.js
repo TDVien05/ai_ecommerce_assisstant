@@ -12,8 +12,8 @@ test('user repository on TypeORM: register, look up, duplicate email', { skip: !
   try {
     const { shopId, userId } = await users.registerOwner({ shopName, email, passwordHash: 'hash-value', ownerName: 'Lan' })
 
-    assert.deepEqual(await users.findByEmail(email), { id: userId, shopId, email, passwordHash: 'hash-value' })
-    assert.deepEqual(await users.findWithShop(userId), { id: userId, email, ownerName: 'Lan', shopId, shopName, isDemo: false })
+    assert.deepEqual(await users.findByEmail(email), { id: userId, shopId, email, passwordHash: 'hash-value', disabledAt: null, sessionVersion: 0 })
+    assert.deepEqual(await users.findWithShop(userId), { id: userId, email, ownerName: 'Lan', role: 'OWNER', shopId, shopName, isDemo: false })
     assert.equal(await users.findByEmail(`missing-${email}`), null)
     assert.equal(await users.findWithShop(randomUUID()), null)
 

@@ -25,7 +25,7 @@ export function ProductDialog({ product, onClose, onSaved }: { product: Product 
   const [sku, setSku] = useState(creating ? '' : product.sku ?? '')
   const [description, setDescription] = useState(creating ? '' : product.description ?? '')
   const [price, setPrice] = useState(creating ? '' : String(product.price))
-  const [cost, setCost] = useState(creating ? '' : String(product.cost))
+  const [cost, setCost] = useState(creating ? '' : String(product.cost ?? 0))
   const [stock, setStock] = useState(creating ? '' : String(product.stock))
   const [imageUrl, setImageUrl] = useState(creating ? '' : product.imageUrl ?? '')
   const [category, setCategory] = useState(creating ? '' : product.category ?? '')

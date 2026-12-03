@@ -43,5 +43,6 @@ Flow and rules: [tools.md](tools.md). Decided on 01/12/2026: the server creates 
 ## M6 — Operations
 - [ ] Handover to a human (`ai_paused`), conversations page
 - [ ] Shop owner auth (JWT)
+- [x] Staff accounts created by the owner, without the ledger, reports, product cost, settings and central chat
 - [ ] Deploy (server + Postgres + HTTPS), prepare for Meta App Review
 - [ ] Pass test case 7, error logging and monitoring

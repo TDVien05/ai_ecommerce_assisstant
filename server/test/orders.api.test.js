@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import jwt from 'jsonwebtoken'
+import { insertOwners } from '../test-support/owners.js'
 
 test('orders API scopes shops and enforces transitions', { skip: !process.env.TEST_DATABASE_URL }, async () => {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL
@@ -12,10 +13,11 @@ test('orders API scopes shops and enforces transitions', { skip: !process.env.TE
   await new Promise((resolve) => server.once('listening',resolve))
   const url = `http://127.0.0.1:${server.address().port}/api/orders`
   const shop=randomUUID(), other=randomUUID(), customer=randomUUID(), id=randomUUID(), code=randomUUID()
-  const headers = (shopId) => ({ Authorization:`Bearer ${jwt.sign({shopId},env.JWT_SECRET,{subject:randomUUID()})}`, 'Content-Type':'application/json' })
+  const headers = (shopId) => ({ Authorization:`Bearer ${jwt.sign({shopId},env.JWT_SECRET,{subject: shopId})}`, 'Content-Type':'application/json' })
   const request = (path='',method='GET',body,shopId=shop) => fetch(url+path,{method,headers:headers(shopId),...(body ? {body:JSON.stringify(body)} : {})})
   try {
     await pool.query('INSERT INTO shops (id,name) VALUES ($1,$2),($3,$4)',[shop,'A',other,'B'])
+    await insertOwners(pool, [shop,other])
     await pool.query('INSERT INTO customers (id,shop_id,psid,name) VALUES ($1,$2,$3,$4)',[customer,shop,randomUUID(),'Khách'])
     await pool.query(`INSERT INTO orders (id,shop_id,customer_id,payment_code,status,subtotal,shipping_fee,total) VALUES ($1,$2,$3,$4,'PAID',100,5,105)`,[id,shop,customer,code])
     await pool.query('INSERT INTO order_items (order_id,name_snapshot,unit_price,unit_cost,quantity) VALUES ($1,$2,50,30,2)',[id,'Hàng'])

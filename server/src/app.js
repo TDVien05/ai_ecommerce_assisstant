@@ -11,6 +11,9 @@ import { closeDatabase } from './config/database.js'
 import { cors } from './middlewares/cors.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
 import { requireAuth } from './middlewares/requireAuth.js'
+import { loadAccount } from './middlewares/loadAccount.js'
+import { staffGate } from './middlewares/staffGate.js'
+import { staffRouter } from './routes/staff/staff.js'
 import { healthRouter } from './routes/health/health.js'
 import { messengerWebhookRouter } from './routes/webhook/messenger.js'
 import { sepayWebhookRouter } from './routes/webhook/sepay.js'
@@ -39,8 +42,9 @@ import { startProactiveScheduler } from './services/assistant/proactive.service.
 function createApiRouter() {
   const api = Router()
   api.use('/auth', authRouter)
-  api.use(requireAuth)
-  // Everything below requires the shop owner's JWT; req.auth = { userId, shopId }.
+  api.use(requireAuth, loadAccount, staffGate)
+  // Everything below requires a signed-in account; req.auth = { userId, shopId, role }.
+  // Staff reach only the routes listed in middlewares/staffGate.js.
   api.use('/dev', devRouter)
   api.use('/demo', demoRouter)
   api.use('/assistant', assistantRouter)
@@ -50,6 +54,7 @@ function createApiRouter() {
   api.use('/alerts', alertsRouter)
   api.use('/shop', shopRouter)
   api.use('/messenger', messengerRouter)
+  api.use('/staff', staffRouter)
   return api
 }
 

@@ -9,5 +9,6 @@ export const httpAuth: AuthApi = {
   async register(data) { const { token } = await api.post<{ token: string }>('/auth/register', data); authToken.set(token) },
   async demo() { const { token } = await api.post<{ token: string }>('/auth/demo'); authToken.set(token) },
   me: () => api.get<Session>('/auth/me'),
+  async changePassword(body) { const { token } = await api.post<{ token: string }>('/auth/password', body); authToken.set(token) },
   logout: () => authToken.clear(),
 }

@@ -14,7 +14,7 @@ export const findByEmail = async (email) => {
   const users = await getRepository(User)
   return users.findOne({
     where: { email },
-    select: { id: true, shopId: true, email: true, passwordHash: true },
+    select: { id: true, shopId: true, email: true, passwordHash: true, disabledAt: true, sessionVersion: true },
   })
 }
 
@@ -26,6 +26,7 @@ export const findWithShop = async (id) => {
     .select('u.id', 'id')
     .addSelect('u.email', 'email')
     .addSelect('u.ownerName', 'ownerName')
+    .addSelect('u.role', 'role')
     .addSelect('s.id', 'shopId')
     .addSelect('s.name', 'shopName')
     .addSelect('s.isDemo', 'isDemo')
@@ -53,4 +54,52 @@ export async function create({ shopId, email, passwordHash, ownerName }, db) {
     db,
   )
   return rows[0]
+}
+
+/** What every request checks: { role, disabled_at, session_version } or null. */
+export async function findAccount(shopId, userId, db) {
+  const { rows } = await query('SELECT role, disabled_at, session_version FROM users WHERE shop_id = $1 AND id = $2', [shopId, userId], db)
+  return rows[0] ?? null
+}
+
+/** Change one's own password; ends older sessions. Returns the new session version. */
+export async function setOwnPassword(shopId, userId, passwordHash, db) {
+  const { rows } = await query(
+    'UPDATE users SET password_hash = $3, session_version = session_version + 1 WHERE shop_id = $1 AND id = $2 RETURNING session_version',
+    [shopId, userId, passwordHash], db,
+  )
+  return rows[0]?.session_version ?? null
+}
+
+const staffColumns = 'id, email, owner_name, disabled_at, created_at'
+
+export async function listStaff(shopId, db) {
+  const { rows } = await query(`SELECT ${staffColumns} FROM users WHERE shop_id = $1 AND role = 'STAFF' ORDER BY created_at, id`, [shopId], db)
+  return rows
+}
+
+export async function createStaff(shopId, { email, passwordHash, name }, db) {
+  const { rows } = await query(
+    `INSERT INTO users (shop_id, email, password_hash, owner_name, role) VALUES ($1, $2, $3, $4, 'STAFF') RETURNING ${staffColumns}`,
+    [shopId, email, passwordHash, name], db,
+  )
+  return rows[0]
+}
+
+export async function setStaffDisabled(shopId, id, disabled, db) {
+  const { rows } = await query(
+    `UPDATE users SET disabled_at = CASE WHEN $3 THEN COALESCE(disabled_at, now()) END, session_version = session_version + 1
+      WHERE shop_id = $1 AND id = $2 AND role = 'STAFF' RETURNING ${staffColumns}`,
+    [shopId, id, disabled], db,
+  )
+  return rows[0] ?? null
+}
+
+export async function setStaffPassword(shopId, id, passwordHash, db) {
+  const { rows } = await query(
+    `UPDATE users SET password_hash = $3, session_version = session_version + 1
+      WHERE shop_id = $1 AND id = $2 AND role = 'STAFF' RETURNING id`,
+    [shopId, id, passwordHash], db,
+  )
+  return rows.length > 0
 }

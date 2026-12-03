@@ -9,8 +9,9 @@ type RiskAlertProps = {
   /** Mỗi lý do một câu có số liệu. */
   reasons: string[]
   /** Hành động an toàn, ví dụ "Giữ đơn, chưa giao". Không có nút "Vẫn duyệt" ở đây. */
-  safeActionLabel: string
-  onSafeAction: () => void
+  safeActionLabel?: string
+  /** Bỏ qua khi người xem không được xử lý cảnh báo. */
+  onSafeAction?: () => void
   onView?: () => void
   /** "Phát hiện lúc 21:15 từ tin nhắn Messenger" */
   detectedNote?: string
@@ -32,9 +33,11 @@ export function RiskAlert({ title, level, reasons, safeActionLabel, onSafeAction
         </ul>
       </BlockBody>
       <BlockFooter>
-        <Button size="lg" onClick={onSafeAction}>
-          {safeActionLabel}
-        </Button>
+        {onSafeAction && (
+          <Button size="lg" onClick={onSafeAction}>
+            {safeActionLabel}
+          </Button>
+        )}
         {onView && (
           <Button size="lg" variant="outline" onClick={onView}>
             Xem chi tiết

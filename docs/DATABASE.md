@@ -6,6 +6,19 @@ The schema is defined by the SQL files in `server/src/db/migrations/`. Each tabl
 
 ## Tables
 
+### `users`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| shop_id | uuid FK | |
+| email | text UNIQUE | login |
+| password_hash | text | bcrypt |
+| owner_name | text | the person's name, for owners and staff |
+| role | text | `OWNER` (default) / `STAFF` |
+| disabled_at | timestamptz | set while a staff account is locked |
+| session_version | integer | carried in the JWT; raising it ends issued tokens |
+| created_at | timestamptz | |
+
 ### `shops`
 | Column | Type | Notes |
 |---|---|---|

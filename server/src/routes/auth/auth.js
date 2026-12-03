@@ -4,6 +4,7 @@ import * as authController from '../../controllers/auth/auth.controller.js'
 import { loginLimiter } from '../../middlewares/loginLimiter.js'
 import { publicLimiter } from '../../middlewares/publicLimiter.js'
 import { requireAuth } from '../../middlewares/requireAuth.js'
+import { loadAccount } from '../../middlewares/loadAccount.js'
 
 export const authRouter = Router()
 
@@ -11,4 +12,6 @@ export const authRouter = Router()
 authRouter.post('/login', validator.login, loginLimiter, authController.login)
 authRouter.post('/register', publicLimiter, validator.register, authController.register)
 authRouter.post('/demo', publicLimiter, authController.demo)
-authRouter.get('/me', requireAuth, authController.me)
+authRouter.get('/me', requireAuth, loadAccount, authController.me)
+// Open to owners and staff.
+authRouter.post('/password', requireAuth, loadAccount, validator.changePassword, authController.changePassword)

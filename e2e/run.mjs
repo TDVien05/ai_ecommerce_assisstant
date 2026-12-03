@@ -11,6 +11,69 @@ const db = new pg.Pool({ connectionString: process.env.DATABASE_URL })
 const count = async (note) => Number((await db.query('SELECT count(*) FROM ledger_entries WHERE shop_id=$1 AND note=$2', [data.shopId, note])).rows[0].count)
 const orderStatus = async () => (await db.query('SELECT status FROM orders WHERE id=$1', [data.orderId])).rows[0].status
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] })
+// A real (not demo) shop: the owner adds a staff member, who signs in and sees only their pages.
+async function staffFlow() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  const stamp = randomUUID().slice(0, 8)
+  const staff = { name: 'Nhân viên E2E', email: `nv-${stamp}@e2e.test`, password: 'mat-khau-nhan-vien' }
+  await page.goto('http://client:5173/', { waitUntil: 'networkidle', timeout: 60000 })
+  const ownerToken = await page.evaluate(async (stamp) => {
+    const post = async (path, body, token) => {
+      const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })
+      if (!r.ok) throw new Error(`${path} ${r.status}`)
+      return r.json()
+    }
+    const { token } = await post('/api/auth/register', { ownerName: 'Chủ E2E', shopName: 'Shop E2E', email: `chu-${stamp}@e2e.test`, password: 'mat-khau-chu-shop', acceptedTerms: true })
+    await post('/api/products', { name: 'Ví da E2E', price: 160000, cost: 91234, stock: 3 }, token)
+    localStorage.setItem('auth_token', token)
+    return token
+  }, stamp)
+  assert(ownerToken)
+  await page.goto('http://client:5173/pages/settings', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('tab', { name: 'Nhân viên' }).click()
+  await page.getByLabel('Tên nhân viên').fill(staff.name)
+  await page.getByLabel('Email đăng nhập').fill(staff.email)
+  await page.getByLabel('Mật khẩu ban đầu').fill(staff.password)
+  await page.getByRole('button', { name: 'Tạo tài khoản' }).click()
+  await page.getByRole('cell', { name: staff.email, exact: true }).waitFor()
+  await page.evaluate(() => localStorage.clear())
+  // From here on nothing a staff member opens may be refused by the server.
+  const denied = []
+  page.on('response', (response) => { if (response.status() === 403) denied.push(response.url()) })
+  await page.goto('http://client:5173/login', { waitUntil: 'domcontentloaded' })
+  await page.locator('#email').fill(staff.email)
+  await page.locator('#password').fill(staff.password)
+  await page.locator('#password').press('Enter')
+  await page.waitForURL(/\/pages\/orders$/)
+  for (const name of ['Đơn hàng', 'Sản phẩm', 'Cảnh báo lừa đảo', 'Bot Messenger', 'Tài khoản của tôi']) await page.getByRole('button', { name, exact: true }).first().waitFor()
+  for (const name of ['Sổ thu chi', 'Báo cáo', 'Nguồn dữ liệu', 'Cài đặt cửa hàng']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, `Nhân viên thấy ${name}`)
+  assert.equal(await page.getByRole('button', { name: /Chat trung tâm/ }).count(), 0)
+  await page.getByRole('button', { name: 'Sản phẩm', exact: true }).first().click()
+  await page.getByRole('cell', { name: 'Ví da E2E', exact: true }).waitFor()
+  for (const name of ['Thêm sản phẩm', 'Sửa', 'Ngừng bán', 'Nhập từ Excel']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, `Nhân viên thấy ${name}`)
+  assert(!(await page.locator('main').innerText()).includes('91.234'))
+  for (const [name, ready] of [['Đơn hàng', null], ['Cảnh báo lừa đảo', 'Không có cảnh báo đang mở.'], ['Bot Messenger', null]]) {
+    await page.getByRole('button', { name, exact: true }).first().click()
+    await page.getByRole('heading', { name }).first().waitFor({ state: 'attached' })
+    if (ready) await page.getByText(ready, { exact: true }).waitFor()
+    await page.waitForTimeout(2500)
+    console.log(`nhân viên, ${name}:`, (await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 160))
+  }
+  await page.goto('http://client:5173/pages/ledger', { waitUntil: 'domcontentloaded' })
+  await page.waitForURL(/\/pages\/orders$/)
+  await page.getByRole('button', { name: 'Tài khoản của tôi', exact: true }).first().click()
+  await page.getByLabel('Mật khẩu hiện tại').fill(staff.password)
+  await page.getByLabel('Mật khẩu mới', { exact: true }).fill('mat-khau-tu-doi')
+  await page.getByLabel('Nhập lại mật khẩu mới').fill('mat-khau-tu-doi')
+  await page.getByRole('button', { name: 'Đổi mật khẩu', exact: true }).click()
+  await page.getByText('Đã đổi mật khẩu.', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Đơn hàng', exact: true }).first().click()
+  await page.waitForURL(/\/pages\/orders$/)
+  assert.deepEqual(denied, [])
+  console.log('nhân viên: tạo tài khoản, đăng nhập, giới hạn trang và đổi mật khẩu đạt')
+  await context.close()
+}
 let page, currentContext
 // The demo button was removed from the site; tests open a demo shop through the same API.
 async function openDemo(page) {
@@ -19,6 +82,7 @@ async function openDemo(page) {
   await page.goto('http://client:5173/app', { waitUntil: 'domcontentloaded', timeout: 60000 })
 }
 try {
+  await staffFlow()
   for (let cycle = 1; cycle <= 2; cycle++) {
     const narrow = cycle === 2
     const context = await browser.newContext({
