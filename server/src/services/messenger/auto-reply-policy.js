@@ -1,7 +1,8 @@
 import { env } from '../../config/env.js'
 import { normalizeProductText } from '../../lib/productText.js'
-import { findById } from '../../repositories/products/product.repository.js'
+import { findById, findByIds } from '../../repositories/products/product.repository.js'
 import { findByPaymentCode } from '../../repositories/orders/order.repository.js'
+import { hasPricePlaceholder, moneyToken } from './model-text.js'
 
 export const AUTO_REPLY_LIMITS = Object.freeze({
   shop: env.MESSENGER_AUTO_SEND_SHOP_LIMIT,
@@ -57,7 +58,6 @@ const materialShare = new RegExp(`\\d+ ?% ?${material}\\b|\\b${material} ?\\d+ ?
 const gift = /(?<!\p{L})tặng(?!\p{L})/iu
 const stockClaim = /(?<!\p{L})(?:còn hàng|còn lại|tồn kho|sẵn hàng|có sẵn|còn \d+)(?!\p{L})/iu
 const stockCount = /(?<!\p{L})(?:còn lại|còn|tồn kho)\s*:?\s*(\d+)/giu
-const moneyToken = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)*\s*(?:₫|(?:vnđ|vnd|đồng|nghìn|ngàn|triệu|tr|đ|k)(?![\p{L}\d]))|(?<![\p{L}\d.,])\d{1,3}(?:[.,]\d{3})+(?![\p{L}\d])/giu
 const amountKey = (text) => text.toLowerCase().replace(/\s+/gu, '').replace(/(?:₫|vnđ|vnd|đồng|đ)$/u, '')
 
 /** Amounts the server formatted for the tools of this turn. The model may only copy these. */
@@ -86,10 +86,40 @@ function stockSupported(text, plain, toolCalls) {
   return [...text.matchAll(stockCount)].every((match) => known.has(Number(match[1])))
 }
 
+const soldOutNotice = /(?<!\p{L})hết(?!\p{L})/iu
+
+const productItems = (toolCalls) => toolCalls.flatMap(({ output }) => (Array.isArray(output?.items) ? output.items : []))
+
+/**
+ * The tool products a reply names. Longer names are matched first and removed, so "Ví da mini khoá
+ * kéo" does not also count as "Ví da mini".
+ */
+function namedProducts(plain, toolCalls) {
+  const items = productItems(toolCalls).filter((item) => item?.name)
+  const names = [...new Set(items.map((item) => normalizeProductText(item.name)))].sort((a, b) => b.length - a.length)
+  const found = new Set()
+  let rest = plain
+  for (const name of names) {
+    if (!name || !rest.includes(name)) continue
+    found.add(name)
+    rest = rest.replaceAll(name, '|')
+  }
+  return items.filter((item) => found.has(normalizeProductText(item.name)))
+}
+
+/** "còn <tên>", but not "không còn <tên>", "chưa còn <tên>" or "hết còn <tên>". */
+const offeredAsAvailable = (plain, name) => plain.split(`con ${name}`).slice(0, -1)
+  .some((before) => !/(?:khong|chua|het) $/u.test(before))
+
+/** The text without these product names, so a name such as "Áo Hết" is not read as "sold out". */
+const withoutNames = (text, items) => items.reduce(
+  (rest, item) => rest.toLowerCase().replaceAll(item.name.normalize('NFC').toLowerCase(), ' '), text)
+
 /** Why free-form advice must wait for the owner, or null when it may be sent. No database access. */
 export function adviceHoldReason({ content, toolCalls, allowMoney }) {
   const text = content.normalize('NFC')
   if (!text.trim() || text.length > MAX_ADVICE_LENGTH) return 'length'
+  if (hasPricePlaceholder(text)) return 'price_placeholder'
   if (link.test(text)) return 'link'
   const plain = normalizeProductText(text)
   if (reviewOnly.test(plain)) return 'review_topic'
@@ -100,9 +130,17 @@ export function adviceHoldReason({ content, toolCalls, allowMoney }) {
   if (stockClaim.test(text) && !stockSupported(text, plain, toolCalls)) return 'stock_claim'
 
   const quoted = text.match(moneyToken) ?? []
+  const named = namedProducts(plain, toolCalls)
+  // Offering a product that is sold out, with or without the words "còn hàng".
+  const soldOut = named.filter((item) => item.stock <= 0)
+  if (soldOut.some((item) => offeredAsAvailable(plain, normalizeProductText(item.name)))
+    || (soldOut.length && quoted.length && !soldOutNotice.test(withoutNames(text, soldOut)))) return 'stock_claim'
   if (quoted.length) {
     if (!allowMoney) return 'money_disabled'
-    const known = toolAmounts(toolCalls)
+    // A reply that names products may only quote their prices (or an order total), not another item's.
+    const known = toolAmounts(named.length
+      ? [{ output: { items: named } }, ...toolCalls.map(({ output }) => ({ output: { totalText: output?.totalText } }))]
+      : toolCalls)
     if (!quoted.every((token) => known.has(amountKey(token)))) return 'unverified_amount'
   }
   const rest = text.replace(moneyToken, ' ')
@@ -118,6 +156,25 @@ export function adviceHoldReason({ content, toolCalls, allowMoney }) {
 /** A failed call that the model then repeated successfully did not leave the reply unchecked. */
 const unresolvedFailure = (toolCalls) => toolCalls.some((call, index) =>
   !call.ok && !toolCalls.slice(index + 1).some((later) => later.ok && later.name === call.name))
+
+/**
+ * The tool results of this turn with every product read again, so a price or stock that changed
+ * while the model was writing is not sent. A product that is gone or hidden counts as sold out.
+ */
+async function withCurrentProducts(shopId, toolCalls, db) {
+  const ids = [...new Set(productItems(toolCalls).map((item) => item?.productId).filter(Boolean))]
+  if (!ids.length) return toolCalls
+  const rows = new Map((await findByIds(shopId, ids, db)).map((row) => [row.id, row]))
+  const current = (item) => {
+    if (!item?.productId) return item
+    const row = rows.get(item.productId)
+    if (!row?.is_active) return { productId: item.productId, name: item.name, stock: 0 }
+    return { ...item, name: row.name, priceText: formatAmount(Math.round(Number(row.price))), stock: row.stock }
+  }
+  return toolCalls.map((call) => (Array.isArray(call.output?.items)
+    ? { ...call, output: { ...call.output, items: call.output.items.map(current) } }
+    : call))
+}
 
 export async function checkAutomaticReply(input, db) {
   return await automaticReplyHoldReason(input, db) === null
@@ -135,7 +192,7 @@ export async function automaticReplyHoldReason({ shopId, customerId, incoming, c
   if (typeof incoming !== 'string' || incoming.length > MAX_ADVICE_INPUT_LENGTH) return 'customer_message'
   if (/[<>]/u.test(incoming) || reviewOnly.test(normalizeProductText(incoming))) return 'customer_topic'
   const toolCalls = model.toolCalls.filter((call) => call.ok)
-  const advice = () => adviceHoldReason({ content, toolCalls, allowMoney })
+  const advice = async () => adviceHoldReason({ content, toolCalls: await withCurrentProducts(shopId, toolCalls, db), allowMoney })
   const intent = intentOf(incoming)
   if (!intent || intent.type === 'greeting') return advice()
 
@@ -160,7 +217,7 @@ export async function automaticReplyHoldReason({ shopId, customerId, incoming, c
   if (exact && safeProductName.test(product.name) && !/\d{6,}/u.test(product.name) && normalizeProductText(product.name) === intent.name
     && !reviewOnly.test(normalizeProductText(content))) return null
 
-  const held = advice()
+  const held = await advice()
   if (held) return held
   if (!sellable && stockClaim.test(content)) return 'stock_claim'
   // Asked about one product's price: every amount in the reply must be that product's current price.

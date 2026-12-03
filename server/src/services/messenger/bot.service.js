@@ -8,7 +8,8 @@ import { askedProvinceQuestion, openQuoteMessage, orderMessageKeys, quoteOrder }
 import { describeOrderState } from '../orders/order-state.service.js'
 import { createOrderTool, orderTools } from './tools/order.tools.js'
 import { isOrderAgreement, isPlainYes } from './order-agreement.js'
-import { looksLikeOrderMessage, QUOTE_PLACEHOLDER } from './model-text.js'
+import { looksLikeOrderMessage, maskOldAmounts, QUOTE_PLACEHOLDER } from './model-text.js'
+import { adviceHoldReason } from './auto-reply-policy.js'
 import * as gate from './gate.service.js'
 import { extractPaymentCode } from '../../lib/payment.js'
 import { botDedupeKey, MAX_MESSENGER_TEXT_LENGTH, stageBotDraft } from './draft.service.js'
@@ -17,6 +18,8 @@ import { logger } from '../../lib/logger.js'
 import { requestProactiveScan } from '../assistant/proactive.service.js'
 
 const HISTORY_LIMIT = 20
+const UNVERIFIED_REASONS = new Set(['unverified_amount', 'stock_claim', 'price_placeholder'])
+const VERIFY_FACTS = '# Lưu ý của máy chủ cho lượt này\nCâu trả lời vừa rồi bị bỏ vì giá hoặc tồn kho chưa khớp kết quả công cụ. Gọi `search_products` ngay, rồi chỉ nêu tên, `priceText` và tình trạng hàng đúng như kết quả. Không dùng giá trong tin cũ.'
 
 const accountDetails = /số tài khoản|chủ tài khoản|ngân hàng\s*:|nội dung chuyển khoản|(?<!\p{L})stk(?!\p{L})/iu
 const accountNumberNearBank = (text) => /tài khoản|ngân hàng|chuyển/iu.test(text) && /\d{6,}/u.test(text.replace(/(?<=\d)[ .-]+(?=\d)/g, ''))
@@ -32,10 +35,14 @@ function withoutAccountDetails(content) {
   return `[Shop đã gửi thông tin chuyển khoản${code ? ` của đơn ${code}` : ''}. Chi tiết đã được lược bỏ vì có thể đã đổi.]`
 }
 
-/** Old quotes are replaced too, so the model has none to copy; the order state carries the facts. */
+/**
+ * Old quotes and prices are replaced too, so the model has none to copy; the order state and the
+ * product tools carry the facts.
+ */
 function forModel(content) {
   const withoutAccount = withoutAccountDetails(content)
-  return withoutAccount === content && looksLikeOrderMessage(content) ? QUOTE_PLACEHOLDER : withoutAccount
+  if (withoutAccount === content && looksLikeOrderMessage(content)) return QUOTE_PLACEHOLDER
+  return maskOldAmounts(withoutAccount)
 }
 
 export function toChatMessages(rows) {
@@ -142,10 +149,18 @@ export async function answerCustomer({
       }
       // A quote the model wrote itself must never become a draft the owner could send.
       const wroteOwnQuote = () => !turn.order && looksLikeOrderMessage(content)
+      const askAgain = (note) => ask([{ ...messages[0], content: `${messages[0].content}\n\n${note}` }, ...messages.slice(1)])
+      // A price or stock claim this turn's tools do not support.
+      const unverified = () => model && !turn.order && UNVERIFIED_REASONS.has(adviceHoldReason({
+        content, toolCalls: (model.toolCalls ?? []).filter((call) => call.ok), allowMoney: true,
+      }))
       await ask(messages)
       if (ordering && !handover && wroteOwnQuote()) {
         logger.warn({ shopId, conversationId }, 'bot wrote its own order message, asking again')
-        await ask([{ ...messages[0], content: `${messages[0].content}\n\n${NO_OWN_QUOTE}` }, ...messages.slice(1)])
+        await askAgain(NO_OWN_QUOTE)
+      } else if (!handover && unverified()) {
+        logger.warn({ shopId, conversationId }, 'bot stated an unverified price or stock, asking again')
+        await askAgain(VERIFY_FACTS)
       }
       if (ordering && wroteOwnQuote()) {
         logger.warn({ shopId, conversationId }, 'bot wrote its own order message, handing over to the owner')

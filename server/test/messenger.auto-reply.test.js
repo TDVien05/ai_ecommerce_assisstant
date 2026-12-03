@@ -273,3 +273,42 @@ test('hạn mức hội thoại và toàn shop áp dụng cả khi gửi song so
   assert.equal(await sendAutomaticBotDraft(shop.id, another), null)
   assert.equal(calls.callCount(), AUTO_REPLY_LIMITS.conversation)
 })
+
+test('giá và tồn được đọc lại ngay trước khi tự gửi', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop(t, { messenger_auto_send: true, messenger_auto_send_payment: true })
+  const productId = randomUUID()
+  await pool.query('INSERT INTO products (id,shop_id,name,price,stock) VALUES ($1,$2,$3,160000,3)', [productId, shop.id, 'Ví da mini'])
+  const found = model([{ ok: true, name: 'search_products', output: { items: [{ productId, name: 'Ví da mini', priceText: '160.000 ₫', stock: 3 }] } }])
+  const reply = 'Shop còn Ví da mini, giá 160.000 ₫. Bạn muốn đặt mua không ạ?'
+  const attempt = async () => ({ ...await prepare(shop, 'Mình muốn mua ví da', reply), model: found })
+  const calls = mockMeta(t)
+  assert.equal((await sendAutomaticBotDraft(shop.id, await attempt())).status, 'SENT')
+  for (const change of ['price = 170000', 'price = 160000, stock = 0', 'stock = 3, is_active = false']) {
+    await pool.query(`UPDATE products SET ${change} WHERE id = $1`, [productId])
+    assert.equal(await sendAutomaticBotDraft(shop.id, await attempt()), null, change)
+  }
+  assert.equal(calls.callCount(), 1)
+})
+
+test('AI nêu giá chưa tra cứu thì được yêu cầu làm lại, giá đúng được tự gửi', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const shop = await makeShop(t, { messenger_auto_send: true, messenger_auto_send_payment: true })
+  const productId = randomUUID()
+  await pool.query('INSERT INTO products (id,shop_id,name,price,stock) VALUES ($1,$2,$3,160000,3)', [productId, shop.id, 'Ví da mini'])
+  const chat = await say(shop, 'Mình muốn mua ví da')
+  const found = [{ ok: true, name: 'search_products', output: { items: [{ productId, name: 'Ví da mini', priceText: '160.000 ₫', stock: 3 }] } }]
+  const prompts = []
+  const calls = mockMeta(t)
+  const result = await answerCustomer({ shopId: shop.id, ...chat, runAi: async ({ messages: sent }) => {
+    prompts.push(sent[0].content)
+    return prompts.length === 1
+      ? { text: 'Shop còn Ví da mini, giá 50.000 ₫.', ...model() }
+      : { text: 'Shop còn Ví da mini, giá 160.000 ₫.', ...model(found) }
+  } })
+  assert.equal(prompts.length, 2)
+  assert.ok(prompts[1].includes('chưa khớp kết quả công cụ'))
+  assert.equal(result.delivery.status, 'SENT')
+  assert.equal(result.draft.source, 'bot_auto')
+  assert.equal(calls.callCount(), 1)
+})
