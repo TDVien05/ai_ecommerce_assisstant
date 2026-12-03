@@ -5,6 +5,9 @@ import * as alertRepo from '../../repositories/alerts/assistantAlert.repository.
 import * as messageRepo from '../../repositories/assistant/assistantMessage.repository.js'
 import * as orderRepo from '../../repositories/orders/order.repository.js'
 import * as threadRepo from '../../repositories/assistant/assistantThread.repository.js'
+import * as fraudRepo from '../../repositories/payments/fraudCheck.repository.js'
+import * as customerMessageRepo from '../../repositories/messenger/message.repository.js'
+import { imageUrlOf } from '../payments/receipt-image.js'
 import { insertMessage } from '../../repositories/assistant/assistantMessage.repository.js'
 import { publish } from '../assistant/events.js'
 import { requestProactiveScan } from '../assistant/proactive.service.js'
@@ -43,6 +46,25 @@ export async function createAlert(shopId,input,{client}={}) {
   const result=await withTransaction(create);publishAlert(shopId,result.events);return result
 }
 export async function listAlerts(shopId,{status}={}) { return (await alertRepo.list(shopId,status)).map(toView) }
+/** What a transfer-screenshot case rests on: the picture, the conversation and what was read from it. */
+async function receiptEvidence(shopId,row) {
+  if(!row.order_id || row.id!==alertId(shopId,`receipt:${row.order_id}`)) return null
+  const check=await fraudRepo.findLatestReceipt(shopId,row.order_id)
+  if(!check) return null
+  const message=check.external_id?await customerMessageRepo.findByMid(shopId,check.external_id):null
+  const seen=check.metadata?.reading
+  return {
+    conversationId:message?.conversation_id??null,
+    imageUrl:imageUrlOf(message?.content),
+    receivedAt:new Date(message?.created_at??check.created_at).toISOString(),
+    reading:seen?{amount:seen.amount??null,receiverAccount:seen.receiverAccount??null,note:seen.note??null,time:seen.time??null}:null,
+  }
+}
+export async function getAlert(shopId,id) {
+  const row=await alertRepo.find(shopId,id)
+  if(!row) throw missing()
+  return {alert:toView(row),receipt:await receiptEvidence(shopId,row)}
+}
 async function change(shopId,id,status,note) {
   const result=await withTransaction(async (client)=>{
     const row=await alertRepo.find(shopId,id,client,true);if(!row)throw missing(); if(row.status!=='OPEN')throw conflict()

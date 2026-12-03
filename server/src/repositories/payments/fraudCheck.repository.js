@@ -47,6 +47,18 @@ export async function countReceiptReads(shopId, orderId, db) {
   return rows[0].total
 }
 
+/** The latest transfer screenshot checked for an order. */
+export async function findLatestReceipt(shopId, orderId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT ${columns} FROM fraud_checks
+      WHERE shop_id = $1 AND rule = 'transfer_receipt' AND metadata->>'orderId' = $2
+      ORDER BY created_at DESC LIMIT 1`,
+    [shopId, orderId], db,
+  )
+  return rows[0] ?? null
+}
+
 /** Demo copy: fraud checks, shifted by `interval`. */
 export async function copyFromShop(shopId, templateId, interval, db) {
   await query(

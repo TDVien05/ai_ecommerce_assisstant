@@ -12,6 +12,12 @@ export function isMessengerFileUrl(value) {
   return url.protocol === 'https:' && !url.username && !url.port && HOSTS.some((host) => url.hostname.endsWith(host))
 }
 
+/** The file address in a stored customer picture message (`[image] <url>`), only from Meta's hosts. */
+export function imageUrlOf(content) {
+  const url = /^\[image\] (https:\/\/\S+)$/.exec(String(content ?? ''))?.[1]
+  return url && isMessengerFileUrl(url) ? url : null
+}
+
 /** A data URL for the vision model, or null when the file cannot be used. */
 export async function downloadImage(value) {
   if (!isMessengerFileUrl(value)) return null
