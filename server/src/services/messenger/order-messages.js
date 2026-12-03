@@ -28,6 +28,8 @@ export const askMissing = (fields) => `Để báo giá, bạn cho shop xin ${fie
 
 export const confirmProvince = (province) => `Để tính phí giao hàng, shop hỏi lại: bạn nhận hàng ở ${province} đúng không? Bạn trả lời "Đúng", hoặc cho shop tên tỉnh, thành phố khác.`
 
+export const chooseProvince = (provinces) => `Địa danh bạn nhắn có ở nhiều nơi. Bạn nhận hàng ở tỉnh, thành phố nào: ${provinces.join(', ')}?`
+
 export const askOption = (name, label, options) => `${clip(name)} có ${label}: ${options.join(', ')}. Bạn chọn ${label} nào?`
 
 export const shortStock = (name, stock) => stock > 0
