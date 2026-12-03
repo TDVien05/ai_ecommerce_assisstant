@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ordersApi, type OrderDetail, type OrderTransition } from '@/lib/orders'
 import { paymentInstructionsApi, type PaymentInstructions } from '@/lib/payments/config'
-import { StatusBadge } from './statusLabel'
+import { ReviewBadge, StatusBadge } from './statusLabel'
 import { PaymentBox } from './PaymentBox'
 
 export function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
@@ -37,7 +37,8 @@ export function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: (
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {!order && !error && <p>Đang tải đơn hàng…</p>}
     {order && <>
-      <p className="m-0 font-semibold">{order.paymentCode} · {order.customerName}</p><StatusBadge status={order.status} />
+      <p className="m-0 font-semibold">{order.paymentCode} · {order.customerName}</p><div className="flex flex-wrap gap-2"><StatusBadge status={order.status} /><ReviewBadge level={order.riskLevel} /></div>
+      {(order.riskLevel === 'MEDIUM' || order.riskLevel === 'HIGH') && <p className="m-0">Khách đã gửi ảnh chuyển khoản nhưng ngân hàng chưa báo tiền. Xem lý do ở Cảnh báo lừa đảo và chỉ giao hàng khi tiền đã vào tài khoản.</p>}
       <p className="m-0 text-muted-foreground">Điện thoại: {order.shippingPhone || 'Chưa có'} · Địa chỉ: {order.shippingAddress || 'Chưa có'}</p>
       <div className="border border-border p-3">{order.items.map((item, index) => <div key={index} className="flex justify-between gap-4"><span>{item.name} · {item.quantity}</span><Money value={item.lineTotal} /></div>)}</div>
       <ResultCard metrics={[{ label: 'Tổng đơn', value: order.total }]} source="dữ liệu đơn hàng" updatedAt="chưa có thời điểm" how={[{ label: 'Tiền hàng', value: order.subtotal }, { label: 'Phí giao hàng', value: order.shippingFee }, { label: 'Tổng đơn', value: order.total, total: true }]} />

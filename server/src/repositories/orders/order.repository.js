@@ -46,6 +46,23 @@ export async function findById(shopId, id, db) {
   return { ...order, items: items.rows }
 }
 
+/** The customer's most recent order that a payment message could be about: made in the last week. */
+export async function findLatestForCustomer(shopId, customerId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT ${columns} FROM orders WHERE shop_id = $1 AND customer_id = $2 AND status <> 'CANCELLED'
+       AND created_at > now() - interval '7 days' ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [shopId, customerId], db,
+  )
+  return rows[0] ?? null
+}
+
+/** Mark an order the owner must look at. Payment status is left alone, so the bank can still confirm it. */
+export async function setRiskLevel(shopId, id, riskLevel, db) {
+  requireShopId(shopId)
+  await query('UPDATE orders SET risk_level = $3 WHERE shop_id = $1 AND id = $2', [shopId, id, riskLevel], db)
+}
+
 /** Payment codes are globally unique; the shop id keeps the lookup tenant-scoped. */
 export async function findByPaymentCode(shopId, paymentCode, db) {
   requireShopId(shopId)
@@ -161,7 +178,7 @@ export async function expireIfAwaiting(shopId, id, client) {
 export async function markPaidIfAwaiting(shopId, id, paidAt, client) {
   requireShopId(shopId)
   const { rows } = await query(
-    `UPDATE orders SET status = 'PAID', paid_at = COALESCE($3, now())
+    `UPDATE orders SET status = 'PAID', risk_level = 'LOW', paid_at = COALESCE($3, now())
       WHERE shop_id = $1 AND id = $2 AND status = 'AWAITING_PAYMENT'
       RETURNING ${columns}`,
     [shopId, id, paidAt ?? null], client,
@@ -181,7 +198,7 @@ export async function findItemsForStock(shopId, orderId, client) {
   return rows
 }
 
-const viewColumns = `o.id,o.payment_code,o.status,o.subtotal,o.shipping_fee,o.total,o.paid_at,o.created_at,o.expires_at,o.shipping_phone,o.shipping_address,COALESCE(c.name,o.shipping_name,'Khách hàng') AS customer_name`
+const viewColumns = `o.id,o.payment_code,o.status,o.risk_level,o.subtotal,o.shipping_fee,o.total,o.paid_at,o.created_at,o.expires_at,o.shipping_phone,o.shipping_address,COALESCE(c.name,o.shipping_name,'Khách hàng') AS customer_name`
 
 const viewFrom = `FROM orders o LEFT JOIN customers c ON c.id=o.customer_id AND c.shop_id=o.shop_id`
 

@@ -67,7 +67,7 @@ Khai báo trong `server/src/services/messenger/tools/bot.tools.js`. Bot mặc đ
 | `get_product_info` | Đọc | Xem đầy đủ thông tin shop đã ghi của tối đa 3 sản phẩm | Trường trống thì AI không được đoán |
 | `browse_products` | Đọc | Xem danh mục khi tìm từ khoá không ra hoặc khách hỏi theo nhóm | Mặc định chỉ lấy hàng còn tồn |
 | `get_customer_profile` | Đọc | Xem tên, số điện thoại, địa chỉ của khách đang nhắn | Chưa lưu hoặc sửa được thông tin |
-| `check_payment_status` | Đọc | Xem trạng thái thanh toán theo mã đơn | Cần mã đơn; chỉ xem được đơn của chính khách đó |
+| `check_payment_status` | Đọc | Xem trạng thái thanh toán theo mã đơn, hoặc đơn gần nhất | Chỉ xem được đơn của chính khách đó; với tin nói về chuyển khoản, máy chủ viết câu trả lời theo trạng thái đơn |
 | `handover_to_human` | Đổi trạng thái hội thoại | Tạm dừng AI để chủ shop trả lời | Dùng khi khiếu nại, đòi hoàn tiền hoặc ngoài phạm vi |
 
 Khi cờ đặt hàng tắt, bot **không được** tạo đơn, yêu cầu chuyển tiền hoặc gửi mã QR. Khi cờ bật, bot chỉ gọi hai công cụ đặt hàng; mọi tin về tiền và mã QR do máy chủ dựng (`server/src/services/messenger/order-messages.js`).
@@ -191,7 +191,7 @@ Khi triển khai, cập nhật quy định "chỉ gửi tin đã duyệt" và l�
 
 | Việc | Cách làm | Điều kiện bắt đầu |
 |---|---|---|
-| Khách không nhớ mã | Mở rộng `check_payment_status` để tìm yêu cầu thanh toán và đơn gần đây của chính khách. Không thêm công cụ mới | Sau khi có yêu cầu thanh toán |
+| Khách không nhớ mã | `check_payment_status` bỏ trống mã sẽ lấy đơn gần nhất của chính khách (7 ngày) | Đã làm |
 | Yêu cầu trả hàng, hoàn tiền | Xem xét `request_return`. Trong lúc chờ, dùng `handover_to_human` | Có chính sách đổi trả. Hiện có trạng thái `REFUNDED` nhưng chưa có thao tác chuyển sang trạng thái đó |
 
 ### 2.4. Chưa làm

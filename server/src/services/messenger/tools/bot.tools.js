@@ -133,21 +133,21 @@ export const getCustomerProfile = {
 export const checkPaymentStatus = {
   name: 'check_payment_status',
   description:
-    'Xem trạng thái thanh toán của một đơn theo mã đơn. Chỉ trả lời theo kết quả này, ' +
+    'Xem trạng thái thanh toán của một đơn theo mã đơn; bỏ trống mã để xem đơn gần nhất của khách. Chỉ trả lời theo kết quả này, ' +
     'không tự xác nhận đã nhận tiền.',
   schema: z.object({
     paymentCode: z.string().trim().min(3).max(40).optional(),
   }).strict(),
   async run(input, ctx) {
     const code = input.paymentCode?.toUpperCase()
-    if (!code) {
-      return { status: null, note: 'Cần mã đơn để tra cứu.' }
-    }
-    const row = await orderRepo.findByPaymentCode(ctx.shopId, code)
     const customer = await customerRepo.findByPsid(ctx.shopId, ctx.psid)
-    if (!customer || row?.customer_id !== customer.id) {
-      return { status: null, note: 'Không tìm thấy đơn với mã này.' }
+    const row = customer && (code
+      ? await orderRepo.findByPaymentCode(ctx.shopId, code)
+      : await orderRepo.findLatestForCustomer(ctx.shopId, customer.id))
+    if (!row || row.customer_id !== customer.id) {
+      return { status: null, note: code ? 'Không tìm thấy đơn với mã này.' : 'Khách chưa có đơn gần đây.' }
     }
+    if (ctx.turn) ctx.turn.checkedOrder = row
 
     return {
       paymentCode: row.payment_code,

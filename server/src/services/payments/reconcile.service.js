@@ -7,6 +7,7 @@ import * as productRepo from '../../repositories/products/product.repository.js'
 import * as todoRepo from '../../repositories/shop/todo.repository.js'
 import { extractPaymentCode, isShopReceivingAccount } from '../../lib/payment.js'
 import { logger } from '../../lib/logger.js'
+import { closeAlert } from '../alerts/alerts.service.js'
 
 /**
  * Payment reconciliation: SePay says money arrived, this decides what it means for the order.
@@ -145,7 +146,7 @@ export async function reconcilePayment({ shopId, payload, eventId }) {
     return { outcome: 'NO_SHOP' }
   }
 
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     // Lock the order row so a concurrent webhook or the expiry sweep cannot race us.
     const code = payload?.code ?? extractPaymentCode(payload?.content)
     const row = code ? await orderRepo.findOrder(shopId, code, client, true) : null
@@ -230,6 +231,7 @@ export async function reconcilePayment({ shopId, payload, eventId }) {
     }
 
     if (order.status !== 'AWAITING_PAYMENT') {
+      await orderRepo.setRiskLevel(shopId, order.id, 'LOW', client)
       // EXPIRED (the customer paid a few minutes late) or CANCELLED.
       await todoRepo.create(
         shopId,
@@ -251,6 +253,13 @@ export async function reconcilePayment({ shopId, payload, eventId }) {
 
     return { outcome: 'PAID', orderId: order.id, amount: money(payload?.transferAmount ?? 0) }
   })
+  // After the commit: a failure to tidy the case must never undo a recorded payment.
+  // Money for an expired or cancelled order is real too: its todo tells the owner what to do next.
+  if (result.outcome === 'PAID' || result.outcome === 'LATE_PAYMENT') {
+    await closeAlert(shopId, `receipt:${result.orderId}`, 'Ngân hàng đã báo tiền về cho đơn này. Cảnh báo đã đóng.')
+      .catch((error) => logger.error({ shopId, code: error.code }, 'could not close the receipt case'))
+  }
+  return result
 }
 
 /** Exposed for the expiry sweep and tests: the state a transfer sees on an order. */

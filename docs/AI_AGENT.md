@@ -17,7 +17,7 @@ The bot uses the [Messenger prompt](../server/src/services/ai/prompts/bot.md) to
 | `search_products` | `{ query, limit? }` | Reads active products, prices, and stock for the shop. |
 | `get_product_info` | `{ productIds }` (Messenger bot, 1–3) | Everything the shop recorded about these products: name, price, availability, colours, sizes and description. |
 | `get_customer_profile` | `{}` | Reads the current customer's name, phone, and address. |
-| `check_payment_status` | `{ paymentCode? }` | Looks up a specific order for the current customer and shop. |
+| `check_payment_status` | `{ paymentCode? }` | Looks up an order of the current customer and shop; without a code, the latest one from the last 7 days. For a message about money sent, the server drops the model's text and writes the reply from the order ([PAYMENT_ANTI_SCAM.md](PAYMENT_ANTI_SCAM.md)). The `vision` role only transcribes a requested transfer screenshot. |
 | `handover_to_human` | `{ reason }` | Pauses the bot so the shop owner can take over. |
 
 With `MESSENGER_AUTO_ORDER_ENABLED=true` the bot also gets three ordering tools. None takes an amount or an account, and none can mark an order as paid. Account details are removed from the chat history the model reads.
