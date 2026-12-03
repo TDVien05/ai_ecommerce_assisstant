@@ -15,6 +15,7 @@ The bot uses the [Messenger prompt](../server/src/services/ai/prompts/bot.md) to
 | Tool | Input | Behavior |
 |---|---|---|
 | `search_products` | `{ query, limit? }` | Reads active products, prices, and stock for the shop. |
+| `get_product_info` | `{ productIds }` (Messenger bot, 1–3) | Everything the shop recorded about these products: name, price, availability, colours, sizes and description. |
 | `get_customer_profile` | `{}` | Reads the current customer's name, phone, and address. |
 | `check_payment_status` | `{ paymentCode? }` | Looks up a specific order for the current customer and shop. |
 | `handover_to_human` | `{ reason }` | Pauses the bot so the shop owner can take over. |
@@ -31,7 +32,7 @@ The server writes every message of this flow and drops the model's text. See [to
 
 ### Auto-send
 
-When the shop picks auto-send and `MESSENGER_AUTO_SEND_ENABLED` is on, **product advice written by the model** is sent without owner approval if it passes the server checks in `auto-reply-policy.js`; otherwise it stays a draft. Money in a reply also needs the payment toggle. Complaints, refunds, cancellation requests, stock shortages and fallback replies stay with the owner. The **payment message with a VietQR code built by the server** is not in code yet. See [MESSENGER.md](MESSENGER.md) and [tools.md](tools.md), section 2.1.
+When the shop picks auto-send and `MESSENGER_AUTO_SEND_ENABLED` is on, **product advice written by the model** is sent without owner approval if it passes the content checks in `auto-reply-policy.js` and is verified against the product data (`grounding.js`: a word list for colours, materials, features and sizes, then a second model call that fails closed). When the model states something the data does not, the server writes the product information from the database instead; otherwise the text stays a draft. These checks reduce invented facts but cannot prove their absence. Money needs the payment toggle. The **payment message with a VietQR code built by the server** is not in code yet. See [MESSENGER.md](MESSENGER.md) and [tools.md](tools.md), section 2.1.
 
 Planned bot tools: `quote_order`, `create_payment_request` and `cancel_order` (proposal only). None of them confirms a payment or creates a paid order.
 

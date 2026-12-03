@@ -264,10 +264,10 @@ test('handover_to_human: reason quá ngắn bị schema từ chối', () => {
 // ---------------------------------------------------------------- tool set
 
 test('bộ công cụ bot chỉ đọc và chuyển hội thoại', () => {
-  assert.equal(tools.botTools.length, 5)
+  assert.equal(tools.botTools.length, 6)
   const names = tools.botTools.map((tool) => tool.name)
   assert.deepEqual(names.sort(), [
-    'browse_products', 'check_payment_status', 'get_customer_profile', 'handover_to_human', 'search_products',
+    'browse_products', 'check_payment_status', 'get_customer_profile', 'get_product_info', 'handover_to_human', 'search_products',
   ])
   assert.ok(tools.botTools.every((tool) => tool.schema && typeof tool.run === 'function'))
 })

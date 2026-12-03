@@ -9,7 +9,10 @@ import { describeOrderState } from '../orders/order-state.service.js'
 import { createOrderTool, orderTools } from './tools/order.tools.js'
 import { isOrderAgreement, isPlainYes } from './order-agreement.js'
 import { looksLikeOrderMessage, maskOldAmounts, QUOTE_PLACEHOLDER } from './model-text.js'
-import { adviceHoldReason } from './auto-reply-policy.js'
+import { adviceHoldReason, greeting, namedProducts } from './auto-reply-policy.js'
+import { buildProductReply } from './product-info.js'
+import { findTurnFacts, ungroundedTerms, verifyReply } from './grounding.js'
+import { normalizeProductText } from '../../lib/productText.js'
 import * as gate from './gate.service.js'
 import { extractPaymentCode } from '../../lib/payment.js'
 import { botDedupeKey, MAX_MESSENGER_TEXT_LENGTH, stageBotDraft } from './draft.service.js'
@@ -19,7 +22,62 @@ import { requestProactiveScan } from '../assistant/proactive.service.js'
 
 const HISTORY_LIMIT = 20
 const UNVERIFIED_REASONS = new Set(['unverified_amount', 'stock_claim', 'price_placeholder'])
-const VERIFY_FACTS = '# Lưu ý của máy chủ cho lượt này\nCâu trả lời vừa rồi bị bỏ vì giá hoặc tồn kho chưa khớp kết quả công cụ. Gọi `search_products` ngay, rồi chỉ nêu tên, `priceText` và tình trạng hàng đúng như kết quả. Không dùng giá trong tin cũ.'
+const VERIFY_FACTS = '# Lưu ý của máy chủ cho lượt này\nCâu trả lời vừa rồi bị bỏ vì có thông tin không có trong dữ liệu sản phẩm. Gọi `search_products`, rồi `get_product_info`, và chỉ nói những gì công cụ trả về. Dữ liệu không ghi thì nói shop chưa ghi thông tin đó. Không dùng thông tin trong tin cũ.'
+const PRODUCT_SEARCHES = new Set(['search_products', 'browse_products'])
+
+// Words that state something about a product. Accented, so "mẫu" does not read as "màu".
+const productClaim = /(?<!\p{L})(?:giá|còn|hết|màu|size|chất liệu|làm từ)(?!\p{L})|\d ?(?:₫|đ|k)(?!\p{L})/iu
+
+/** The products to describe when the model's own words cannot be used. */
+function productsToShow(turn, content, toolCalls) {
+  if (turn.productIds) return turn.productIds
+  // An answer about an order is not turned into product information.
+  if (toolCalls.some((call) => call.name === 'check_payment_status')) return []
+  const searched = toolCalls.filter((call) => call.ok && PRODUCT_SEARCHES.has(call.name))
+  return [...new Set(namedProducts(normalizeProductText(content), searched).map((item) => item.productId).filter(Boolean))]
+}
+
+/** Colours, materials, features or sizes in the reply that the product data does not record. */
+async function unknownTerms(shopId, content, calls) {
+  const facts = await findTurnFacts(shopId, calls)
+  // Only the products the reply names may support it; one that names none is read against all.
+  const named = new Set(namedProducts(normalizeProductText(content), calls).map((item) => item.productId))
+  const relevant = facts.filter((item) => named.has(item.productId))
+  return ungroundedTerms(content, relevant.length ? relevant : facts)
+}
+
+/** Why the model's words contradict or go beyond the product data, without asking a model. */
+async function inventedFacts(shopId, content, toolCalls) {
+  const calls = toolCalls.filter((call) => call.ok)
+  if (UNVERIFIED_REASONS.has(adviceHoldReason({ content, toolCalls: calls, allowMoney: true }))) return true
+  return (await unknownTerms(shopId, content, calls)).length > 0
+}
+
+/**
+ * Advice in the model's own words, checked before it can be sent. When it states something the data
+ * does not, the server writes the product information instead; with no product to describe, the draft
+ * waits for the owner.
+ */
+async function checkAdvice({ shopId, content, model, turn, verify }) {
+  const toolCalls = model.toolCalls ?? []
+  let grounded = !await inventedFacts(shopId, content, toolCalls)
+  const shop = grounded && env.MESSENGER_AUTO_SEND_ENABLED ? await shopRepo.findMessengerReplyMode(shopId) : null
+  if (shop?.messenger_auto_send) {
+    const calls = toolCalls.filter((call) => call.ok)
+    // Text another check already holds needs no second model call.
+    if (adviceHoldReason({ content, toolCalls: calls, allowMoney: shop.messenger_auto_send_payment }) === null) {
+      grounded = await verify({ shopId, content, facts: await findTurnFacts(shopId, calls) })
+      if (grounded) return { content, model: { ...model, verifiedContent: content } }
+    }
+  }
+  if (grounded) return { content, model }
+  // A reply that only acknowledges the customer is not swapped for a product card: the owner reads it.
+  const claims = productClaim.test(content.normalize('NFC'))
+    || (await unknownTerms(shopId, content, toolCalls.filter((call) => call.ok))).length > 0
+  if (!claims) return { content, model }
+  const reply = await buildProductReply(shopId, productsToShow(turn, content, toolCalls))
+  return reply ? { content: reply.content, model: { ...model, productIds: reply.productIds } } : { content, model }
+}
 
 const accountDetails = /số tài khoản|chủ tài khoản|ngân hàng\s*:|nội dung chuyển khoản|(?<!\p{L})stk(?!\p{L})/iu
 const accountNumberNearBank = (text) => /tài khoản|ngân hàng|chuyển/iu.test(text) && /\d{6,}/u.test(text.replace(/(?<=\d)[ .-]+(?=\d)/g, ''))
@@ -101,7 +159,7 @@ async function answeredWithoutModel({ shopId, conversationId, inboundMid, histor
 /** Prepare a single owner-reviewable draft. Only sent messages appear in the bot history. */
 export async function answerCustomer({
   shopId, psid, conversationId, inboundMid,
-  reservation = null, runAi = runToolLoop, canSend = sendingPage,
+  reservation = null, runAi = runToolLoop, canSend = sendingPage, verify = verifyReply,
 }) {
   const shop = await shopRepo.findById(shopId)
   if (!shop) {
@@ -145,21 +203,19 @@ export async function answerCustomer({
         })
         content = String(result.text ?? '').replaceAll('\0', '').trim()
         handover = handover || Boolean(result.toolCalls?.some((call) => call.name === 'handover_to_human' && call.ok))
-        model = typeof result.text === 'string' && content === result.text.trim() ? result : undefined
+        model = typeof result.text === 'string' && content === result.text.trim() ? { ...result, productIds: undefined, verifiedContent: undefined } : undefined
       }
       // A quote the model wrote itself must never become a draft the owner could send.
       const wroteOwnQuote = () => !turn.order && looksLikeOrderMessage(content)
       const askAgain = (note) => ask([{ ...messages[0], content: `${messages[0].content}\n\n${note}` }, ...messages.slice(1)])
-      // A price or stock claim this turn's tools do not support.
-      const unverified = () => model && !turn.order && UNVERIFIED_REASONS.has(adviceHoldReason({
-        content, toolCalls: (model.toolCalls ?? []).filter((call) => call.ok), allowMoney: true,
-      }))
+      const invented = async () => model && !turn.order && content !== greeting
+        && inventedFacts(shopId, content, model.toolCalls ?? [])
       await ask(messages)
       if (ordering && !handover && wroteOwnQuote()) {
         logger.warn({ shopId, conversationId }, 'bot wrote its own order message, asking again')
         await askAgain(NO_OWN_QUOTE)
-      } else if (!handover && unverified()) {
-        logger.warn({ shopId, conversationId }, 'bot stated an unverified price or stock, asking again')
+      } else if (!handover && await invented()) {
+        logger.warn({ shopId, conversationId }, 'bot stated something the product data does not, asking again')
         await askAgain(VERIFY_FACTS)
       }
       if (ordering && wroteOwnQuote()) {
@@ -169,6 +225,9 @@ export async function answerCustomer({
         holdReason = 'MODEL_ORDER_TEXT'
         content = HANDOVER_DRAFT
         model = undefined
+      }
+      if (model && !handover && !turn.order && content !== greeting) {
+        ({ content, model } = await checkAdvice({ shopId, content, model, turn, verify }))
       }
       reservation?.commit()
     }

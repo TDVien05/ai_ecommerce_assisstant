@@ -3,6 +3,7 @@ import * as productRepo from '../../../repositories/products/product.repository.
 import * as customerRepo from '../../../repositories/messenger/customer.repository.js'
 import * as orderRepo from '../../../repositories/orders/order.repository.js'
 import * as gate from '../gate.service.js'
+import { findProductFacts, MAX_PRODUCTS_PER_REPLY } from '../product-info.js'
 import { logger } from '../../../lib/logger.js'
 
 /**
@@ -92,6 +93,28 @@ export const browseProducts = {
   },
 }
 
+// ---------------------------------------------------------------- get_product_info
+
+export const getProductInfo = {
+  name: 'get_product_info',
+  description:
+    'Xem đầy đủ thông tin shop đã ghi về sản phẩm đã tìm thấy (tên, giá, tồn kho, màu, size, mô tả). ' +
+    'Gọi trước khi tư vấn chi tiết, và chỉ nói những gì công cụ này trả về.',
+  schema: z.object({
+    productIds: z.array(z.string().uuid()).min(1).max(MAX_PRODUCTS_PER_REPLY).describe('productId lấy từ search_products hoặc browse_products'),
+  }).strict(),
+  async run(input, ctx) {
+    const items = await findProductFacts(ctx.shopId, input.productIds)
+    if (ctx.turn && items.length) ctx.turn.productIds = items.map((item) => item.productId)
+    return {
+      items,
+      note: items.length
+        ? 'Chỉ dùng các thông tin này. Trường null là shop chưa ghi, không được đoán.'
+        : 'Không có sản phẩm đang bán nào khớp. Tìm lại bằng search_products.',
+    }
+  },
+}
+
 // ---------------------------------------------------------------- get_customer_profile
 
 export const getCustomerProfile = {
@@ -166,6 +189,7 @@ export const handoverToHuman = {
 export const botTools = [
   searchProducts,
   browseProducts,
+  getProductInfo,
   getCustomerProfile,
   checkPaymentStatus,
   handoverToHuman,
