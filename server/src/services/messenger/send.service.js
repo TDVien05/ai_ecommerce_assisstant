@@ -12,6 +12,7 @@ import { env } from '../../config/env.js'
 import { canSetReplyMode } from './reply-mode.service.js'
 import { AUTO_REPLY_LIMITS, automaticReplyHoldReason } from './auto-reply-policy.js'
 import { publishMessengerChange } from './inbox-events.js'
+import { hasPricePlaceholder } from './model-text.js'
 
 export async function sendingPage(shopId, db) {
   const shop = await shopRepo.findByIdWithToken(shopId, db)
@@ -60,12 +61,18 @@ export async function rejectDraft(shopId, id) {
   return rejected
 }
 
+/** The mask put over an old price is for the model only; a customer must never receive it. */
+function assertNoPricePlaceholder(content) {
+  if (hasPricePlaceholder(content ?? '')) throw appError('PRICE_PLACEHOLDER_LEFT')
+}
+
 export async function approveDraft(shopId, id, { ownerId, content }) {
   const approved = await withTransaction(async (db) => {
     const row = await findDraft(shopId, id, db)
     if (row.status !== 'DRAFT') return row
     const expired = await expireIfClosed(shopId, row, db)
     if (expired) return expired
+    assertNoPricePlaceholder(content ?? row.content)
     const updated = await outbox.approve(shopId, id, { ownerId, content }, db)
     if (!updated) throw forbidden()
     return updated
@@ -75,6 +82,7 @@ export async function approveDraft(shopId, id, { ownerId, content }) {
 }
 
 export async function sendOwnerMessage({ shopId, userId }, conversationId, { requestId, content }) {
+  assertNoPricePlaceholder(content)
   const approved = await withTransaction(async (db) => {
     if (!await conversations.lockById(shopId, conversationId, db)) {
       throw notFound('Không tìm thấy hội thoại.')

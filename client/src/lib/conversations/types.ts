@@ -54,7 +54,8 @@ export interface ConversationsApi {
   rejectOrder(requestId: string): Promise<{ request: OrderRequest }>
   list(signal?: AbortSignal, options?: { refreshProfiles?: boolean }): Promise<{ items: Conversation[] }>
   reportImageError(id: string, version: string): Promise<void>
-  messages(id: string, signal?: AbortSignal): Promise<{ items: ChatLine[] }>
+  /** `limit` mục mới nhất; `hasMore` khi còn tin cũ hơn. */
+  messages(id: string, signal?: AbortSignal, limit?: number): Promise<{ items: ChatLine[]; hasMore?: boolean }>
   send(id: string, body: { content: string; requestId: string }): Promise<{ draft: { status: DeliveryStatus } }>
   update(id: string, body: { aiPaused: boolean }): Promise<{ conversation: Pick<Conversation, 'id' | 'aiPaused'> }>
   approve(id: string, content?: string): Promise<DraftResponse>

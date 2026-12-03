@@ -43,6 +43,7 @@ export const ERROR_CODES = Object.freeze({
   UNDO_EXPIRED: { status: 409, message: 'Đã quá thời hạn hoàn tác.' },
   ALERT_CLOSED: { status: 409, message: 'Cảnh báo đã được xử lý.' },
   // Meta only allows a reply within 24 hours of the customer's last message.
+  PRICE_PLACEHOLDER_LEFT: { status: 400, message: 'Tin còn chỗ giá cần tra lại. Bạn thay bằng giá đúng rồi gửi.' },
   MESSENGER_WINDOW_CLOSED: { status: 409, message: 'Đã quá 24 giờ kể từ tin nhắn cuối của khách; không trả lời tự động được.' },
 
   // 413 / 429: too much

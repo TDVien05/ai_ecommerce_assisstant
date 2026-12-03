@@ -331,6 +331,23 @@ test('AI nêu giá chưa tra cứu thì được yêu cầu làm lại, câu đ�
   assert.equal(checked[0].facts[0].description, 'Ví da PU, có khóa kéo.')
 })
 
+test('AI chép chỗ giá cũ mà không tra cứu thì khách nhận giá đúng từ database', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const { shop } = await walletShop(t)
+  const chat = await say(shop, 'Màu đen nhé')
+  const calls = mockMeta(t)
+  const prompts = []
+  const result = await answerCustomer({ shopId: shop.id, ...chat, runAi: async ({ messages: sent }) => {
+    prompts.push(sent[0].content)
+    return { text: 'Shop còn ví da mini màu đen, giá [giá cũ, cần tra lại]. Bạn có muốn đặt mua không ạ?', ...model() }
+  } })
+  assert.equal(prompts.length, 2)
+  assert.ok(prompts[1].includes('không phải giá'))
+  assert.equal(result.draft.content, walletReply)
+  assert.equal(result.delivery.status, 'SENT')
+  assert.equal(calls.callCount(), 1)
+})
+
 test('lượt đối chiếu bác bỏ thì khách nhận thông tin sản phẩm từ database', async (t) => {
   if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
   const { shop, found } = await walletShop(t)

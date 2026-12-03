@@ -9,7 +9,7 @@ const orderRequest = (id: string) => `${base}/order-requests/${encodeURIComponen
 export const httpConversations: ConversationsApi = {
   list: (signal, options) => api.get(`${base}/conversations`, options?.refreshProfiles ? { refreshProfiles: '1' } : undefined, signal),
   reportImageError: (id, version) => api.post(`${conversation(id)}/profile-image-error`, { version }),
-  messages: (id, signal) => api.get(`${conversation(id)}/messages`, undefined, signal),
+  messages: (id, signal, limit) => api.get(`${conversation(id)}/messages`, limit ? { limit: String(limit) } : undefined, signal),
   send: (id, body) => api.post(`${conversation(id)}/messages`, body),
   update: (id, body) => api.patch(conversation(id), body),
   approve: (id, content) => api.post(`${draft(id)}/approve`, content === undefined ? undefined : { content }),
