@@ -21,6 +21,7 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 ```
 
 - `AppShell`: sidebar 232px (Chat trung tâm, Lịch sử chat, Chức năng) và vùng chính. Mở app luôn vào `activeId="hub"`, một phiên mới chưa lưu.
+- Mỗi mục `features` có thể kèm `notice: { count, detail, tone? }`: số việc đang chờ cạnh tên trang (sidebar và thanh điều hướng hẹp), `detail` nói rõ việc gì và là `title` của nút. `tone: 'alert'` dùng màu `risk-high` cho cảnh báo rủi ro; còn lại dùng `brand`. `count` bằng 0 thì không hiện. Ví dụ ở `/design-system`.
 - `ChatHistoryList`: lịch sử phiên chat trong sidebar, hiện 8 phiên đầu và nút "Xem thêm". Nút xóa mở hộp thoại nói rõ đề xuất chưa duyệt sẽ bị bỏ. `AppShell` đã dùng sẵn.
 - `SkipLink`: liên kết "Bỏ qua đến nội dung chính", chỉ hiện khi được focus; trang cần có `<main id="main" tabIndex={-1}>`. `AppShell` và đầu trang công khai đã có sẵn; xem `/design-system` (bấm Tab khi vừa mở trang).
 - `ChatFeed`, `ChatFooter`: vùng cuộn và đáy khung chat. Cột chat tối đa 680px.
@@ -63,7 +64,8 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 
 - `Money`: `<Money value={8420000} />`, `size="lg"` cho số chính. Số âm hiện "−".
 - `CustomerAvatar`: đặt cạnh tên khách. Dùng ảnh từ máy chủ với `referrerPolicy="no-referrer"`, tự hiện chữ cái đầu khi thiếu ảnh hoặc ảnh tải lỗi. Có thể truyền `version` và `onImageError` để báo ảnh hết hạn.
-- `BarChart`: `<BarChart points={[{ label: '26/11', value: 250000 }]} />` cho chuỗi tiền do nguồn dữ liệu cung cấp; luôn kèm bảng số liệu và nguồn ở màn hình sử dụng.
+- `BarChart`: `<BarChart points={[{ label: '26/11', value: 250000 }]} />` cho chuỗi tiền do nguồn dữ liệu cung cấp (vẽ bằng Recharts, màu `brand`, không hiệu ứng); `horizontal` cho nhãn dài như tên sản phẩm, `label` là mô tả cho trình đọc màn hình. Luôn kèm bảng số liệu và nguồn ở màn hình sử dụng.
+- Bảng của trang Báo cáo dùng Ignite UI Grid Lite (`features/reports/ReportGrid.tsx`, bấm tiêu đề cột để sắp xếp), theo yêu cầu của người dùng ngày 03/12/2026. Trang khác vẫn dùng `Table` shadcn.
 - `RiskBadge level="low|mid|high"` và `OrderStatusBadge status="pending|approved|cancelled|new"`.
 - `toastDone('Đã ghi 14 giao dịch vào sổ.', onUndo)`: thông báo sau khi ghi dữ liệu, có Hoàn tác 10 giây. Đặt `<Toaster />` (đã có trong `App.tsx`).
 - `Button` shadcn: `default` cho hành động chính (một nút mỗi khối), `outline` cho phụ, `ghost` cho thanh công cụ, `destructive` cho xóa. Nút trong khối AI dùng `size="lg"`.
