@@ -9,6 +9,7 @@ import type { Payment } from '@/lib/payments/types'
  */
 export type OrderStatus = 'AWAITING_PAYMENT' | 'PAID' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED' | 'REFUNDED'
 export type OrderTransition = 'SHIPPING' | 'COMPLETED' | 'CANCELLED'
+export type OrderRisk = 'LOW' | 'MEDIUM' | 'HIGH'
 
 /** Tiền là số nguyên VND; thời gian theo ISO 8601. */
 export type Order = {
@@ -16,6 +17,8 @@ export type Order = {
   paymentCode: string
   customerName: string
   status: OrderStatus
+  /** MEDIUM, HIGH: khách gửi ảnh chuyển khoản khi ngân hàng chưa báo tiền; chủ shop cần kiểm tra. */
+  riskLevel?: OrderRisk
   subtotal: number
   shippingFee: number
   total: number

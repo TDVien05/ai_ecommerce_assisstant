@@ -66,3 +66,20 @@ SePay has a Test mode that simulates transactions without moving real money. Use
 - The "only send when a payment code is present" option: https://developer.sepay.vn/en/sepay-webhooks/tao-webhook
 - Deduplication with `sepay_id UNIQUE`, BIGINT for money: https://developer.sepay.vn/vi/sepay-webhooks/lap-trinh-webhook
 - Test mode: https://developer.sepay.vn/en/sepay-webhooks/test-mode/bat-dau-nhanh
+
+## Khách báo đã chuyển khoản (Messenger)
+
+Máy chủ trả lời, mô hình không viết câu nào về tiền (`services/payments/payment-claim.service.js`). Đơn được xét là đơn mới nhất chưa hủy của khách trong 7 ngày.
+
+| Tình huống | Máy chủ làm gì |
+|---|---|
+| Ngân hàng đã báo tiền (`PAID` trở đi) | Trả lời xác nhận thanh toán kèm mã đơn và địa chỉ giao. |
+| Đơn `AWAITING_PAYMENT` hoặc `EXPIRED` | Nói ngân hàng chưa báo tiền và xin ảnh chụp giao dịch. |
+| Khách gửi ảnh sau khi được xin | Mô hình `vision` chỉ chép lại nội dung ảnh; máy chủ so số tiền, tài khoản nhận, mã đơn, thời gian, dấu hiệu chỉnh sửa. |
+| Ảnh không phải giao dịch | Xin lại ảnh. |
+| Ảnh là giao dịch, hoặc không đọc được | `risk_level` = `HIGH` (có điểm lệch) hoặc `MEDIUM` (khớp, hoặc không đọc được), ghi `fraud_checks`, mở cảnh báo cho chủ shop, báo khách chờ shop kiểm tra rồi tạm dừng bot ở hội thoại đó. |
+
+- "Nghi lừa đảo" là cờ `risk_level`, không phải trạng thái đơn: đơn vẫn `AWAITING_PAYMENT` để webhook SePay đến muộn vẫn chuyển đơn sang `PAID`. Khi đó cờ về `LOW` và cảnh báo tự đóng; tiền đến sau khi đơn hết hạn cũng đóng cảnh báo và tạo việc cần xử lý như bảng trên.
+- Ảnh không bao giờ làm đơn thành `PAID`, kể cả khi khớp hoàn toàn.
+- Ảnh chỉ được tải từ máy chủ file của Meta (`fbcdn.net`, `fbsbx.com`), tối đa 5 MB, và gửi cho nhà cung cấp AI để đọc. Mỗi đơn đọc tối đa 3 ảnh.
+- Tin được tự gửi theo cùng công tắc với tin đặt hàng (tự động tạo đơn, hoặc tự gửi tin thanh toán). Khi tắt, tin nằm ở bản nháp chờ chủ shop duyệt.

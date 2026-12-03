@@ -12,6 +12,8 @@ import { isOrderAgreement, isPlainYes } from './order-agreement.js'
 import { hasPricePlaceholder, looksLikeOrderMessage, maskOldAmounts, QUOTE_PLACEHOLDER } from './model-text.js'
 import { adviceHoldReason, greeting, namedProducts } from './auto-reply-policy.js'
 import { buildProductReply } from './product-info.js'
+import { answerPaymentTurn, asksIfReceived, statusReply } from '../payments/payment-claim.service.js'
+import { readReceipt } from '../payments/receipt.service.js'
 import { findTurnFacts, ungroundedTerms, verifyReply } from './grounding.js'
 import { normalizeProductText } from '../../lib/productText.js'
 import * as gate from './gate.service.js'
@@ -167,10 +169,22 @@ async function answeredWithoutModel({ shopId, conversationId, inboundMid, histor
   }
 }
 
+/**
+ * Send a reply the server wrote, under the same switches as the ordering messages. A handover pauses
+ * the bot after the reply, so the owner takes the conversation from there.
+ */
+async function deliverServerReply({ shop, conversationId, inboundMid, reply, handover }) {
+  const draft = await stageBotDraft({ shopId: shop.id, conversationId, inboundMid, pageId: shop.fb_page_id, content: reply })
+  const delivery = draft.drafted ? await sendOrderFlowDraft(shop.id, { draft: draft.draft, inboundMid }) : null
+  if (handover) await gate.pauseConversation(shop.id, conversationId)
+  requestProactiveScan(shop.id, { force: true })
+  return delivery ? { ...draft, draft: { ...draft.draft, status: delivery.status, source: delivery.source }, delivery } : draft
+}
+
 /** Prepare a single owner-reviewable draft. Only sent messages appear in the bot history. */
 export async function answerCustomer({
   shopId, psid, conversationId, inboundMid,
-  reservation = null, runAi = runToolLoop, canSend = sendingPage, verify = verifyReply,
+  reservation = null, runAi = runToolLoop, canSend = sendingPage, verify = verifyReply, read = readReceipt,
 }) {
   const shop = await shopRepo.findById(shopId)
   if (!shop) {
@@ -191,6 +205,12 @@ export async function answerCustomer({
   }
 
   const history = await messageRepo.listByConversation(shopId, conversationId, { limit: HISTORY_LIMIT })
+  // What the bank has confirmed decides the answer, so no model writes this turn.
+  const payment = await answerPaymentTurn({ shopId, psid, history, inboundMid, read })
+  if (payment) {
+    reservation?.commit()
+    return deliverServerReply({ shop, conversationId, inboundMid, ...payment })
+  }
   const ordering = env.MESSENGER_AUTO_ORDER_ENABLED
   const orderState = ordering ? await describeOrderState(shopId, conversationId) : null
   const messages = buildBotMessages({ shopName: shop.name, history, ordering, orderState })
@@ -253,6 +273,11 @@ export async function answerCustomer({
     // The fallback is not the model's answer, whatever an earlier round of this turn returned.
     model = undefined
   }
+
+  // The model looked an order up to say whether the money arrived: the server words the answer.
+  const latest = history.findLast((row) => row.role === 'user')?.content
+  const checked = !turn.order && !handover && asksIfReceived(latest) ? statusReply(turn.checkedOrder) : null
+  if (checked) return deliverServerReply({ shop, conversationId, inboundMid, reply: checked, handover: false })
 
   const order = turn.order
   // The order exists or waits for the owner: the model's text is dropped. In the waiting case the

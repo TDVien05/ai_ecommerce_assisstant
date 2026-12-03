@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const dir = path.dirname(fileURLToPath(import.meta.url))
-export const PROMPTS = Object.freeze(['agent', 'bot', 'classify', 'statement', 'vision', 'fraud', 'summary', 'verify'])
+export const PROMPTS = Object.freeze(['agent', 'bot', 'classify', 'statement', 'vision', 'fraud', 'summary', 'verify', 'receipt'])
 const cache = new Map()
 
 /**

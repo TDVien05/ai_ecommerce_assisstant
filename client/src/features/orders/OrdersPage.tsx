@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ordersApi, type Order, type OrderStatus } from '@/lib/orders'
 import { OrderDialog } from './OrderDialog'
-import { StatusBadge } from './statusLabel'
+import { ReviewBadge, StatusBadge } from './statusLabel'
 import { statusLabels } from './statusLabels'
 import { isReal } from '@/lib/realApi'
 import { useSearchParams } from 'react-router-dom'
@@ -47,7 +47,7 @@ export function OrdersPage() {
     {error && <div role="alert">{error} <Button variant="outline" onClick={load}>Thử lại</Button></div>}
     {!orders && !error && <p>Đang tải đơn hàng…</p>}
     {visible?.length === 0 && <p className="text-muted-foreground">Không có đơn hàng phù hợp.</p>}
-    {!!visible?.length && <div className="overflow-x-auto border border-border"><Table><TableHeader><TableRow><TableHead>Mã đơn</TableHead><TableHead>Khách hàng</TableHead><TableHead>Trạng thái</TableHead><TableHead className="text-right">Tổng đơn</TableHead><TableHead /></TableRow></TableHeader><TableBody>{visible.map((order) => <TableRow key={order.id}><TableCell>{order.paymentCode}</TableCell><TableCell>{order.customerName}</TableCell><TableCell><StatusBadge status={order.status} /></TableCell><TableCell className="text-right"><Money value={order.total} /></TableCell><TableCell><Button variant="ghost" onClick={() => setSelected(order.id)}>Xem chi tiết</Button></TableCell></TableRow>)}</TableBody></Table></div>}
+    {!!visible?.length && <div className="overflow-x-auto border border-border"><Table><TableHeader><TableRow><TableHead>Mã đơn</TableHead><TableHead>Khách hàng</TableHead><TableHead>Trạng thái</TableHead><TableHead className="text-right">Tổng đơn</TableHead><TableHead /></TableRow></TableHeader><TableBody>{visible.map((order) => <TableRow key={order.id}><TableCell>{order.paymentCode}</TableCell><TableCell>{order.customerName}</TableCell><TableCell><div className="flex flex-wrap gap-2"><StatusBadge status={order.status} /><ReviewBadge level={order.riskLevel} /></div></TableCell><TableCell className="text-right"><Money value={order.total} /></TableCell><TableCell><Button variant="ghost" onClick={() => setSelected(order.id)}>Xem chi tiết</Button></TableCell></TableRow>)}</TableBody></Table></div>}
     <p className="text-xs text-muted-foreground">Nguồn: dữ liệu đơn hàng{isReal('orders') ? '; tối đa 100 đơn mới nhất' : ' mẫu'}. Xem chi tiết đơn để xem cách tính.</p>
     {selected && <OrderDialog id={selected} onClose={() => setSelected(null)} onChanged={load} />}
   </div>

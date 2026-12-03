@@ -36,6 +36,17 @@ export async function list(shopId, { level, limit = 100, offset = 0 } = {}, db) 
   return rows
 }
 
+/** How many transfer screenshots were already read for an order. */
+export async function countReceiptReads(shopId, orderId, db) {
+  requireShopId(shopId)
+  const { rows } = await query(
+    `SELECT count(*)::int AS total FROM fraud_checks
+      WHERE shop_id = $1 AND rule IN ('transfer_receipt', 'not_a_receipt') AND metadata->>'orderId' = $2`,
+    [shopId, orderId], db,
+  )
+  return rows[0].total
+}
+
 /** Demo copy: fraud checks, shifted by `interval`. */
 export async function copyFromShop(shopId, templateId, interval, db) {
   await query(

@@ -30,6 +30,21 @@ export const confirmProvince = (province) => `Để tính phí giao hàng, shop 
 
 export const chooseProvince = (provinces) => `Địa danh bạn nhắn có ở nhiều nơi. Bạn nhận hàng ở tỉnh, thành phố nào: ${provinces.join(', ')}?`
 
+const orderedAt = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' })
+
+/** Names the order and its date, so an earlier payment is not taken for a new transfer. */
+export function paymentReceived({ payment_code: code, created_at: createdAt, status, shipping_address: address }) {
+  const confirmed = `Ngân hàng đã xác nhận thanh toán cho đơn ${code} đặt ngày ${orderedAt.format(new Date(createdAt))}.`
+  if (status !== 'PAID') return `${confirmed} Cảm ơn bạn.`
+  return `${confirmed} Shop sẽ xử lý đơn${address ? ` và giao đến ${clip(address, 200)}` : ''}. Bạn để ý điện thoại để nhận hàng nhé. Cảm ơn bạn.`
+}
+
+export const askReceipt = (paymentCode) => `Shop chưa nhận được thông báo tiền về từ ngân hàng cho đơn ${paymentCode}. Bạn gửi giúp shop ảnh chụp màn hình giao dịch chuyển khoản để shop kiểm tra nhé.`
+
+export const notAReceipt = (paymentCode) => `Ảnh này chưa phải ảnh giao dịch chuyển khoản. Bạn gửi giúp shop ảnh chụp màn hình giao dịch của đơn ${paymentCode} nhé.`
+
+export const receiptUnderReview = (paymentCode) => `Shop đã nhận ảnh của bạn. Ngân hàng chưa báo tiền về nên chủ shop sẽ kiểm tra đơn ${paymentCode} rồi phản hồi bạn.`
+
 export const askOption = (name, label, options) => `${clip(name)} có ${label}: ${options.join(', ')}. Bạn chọn ${label} nào?`
 
 export const shortStock = (name, stock) => stock > 0
