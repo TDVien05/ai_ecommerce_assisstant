@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { SendHorizontal } from 'lucide-react'
+import { ChevronLeft, SendHorizontal } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { AgentStep, Block, BlockBody, CustomerAvatar } from '@/components/flowy'
 import { MessageImage } from './MessageImage'
@@ -261,6 +261,15 @@ export function MessengerPage({ demo }: { demo: boolean }) {
     }
   }
 
+  /** Màn hẹp: rời hội thoại để về danh sách. */
+  function back() {
+    activeId.current = null
+    loadedHistory.current = null
+    setSelected(null)
+    setError('')
+    setNotice('')
+  }
+
   async function remove(id: string) {
     await act(async () => {
       await inbox.remove(id)
@@ -304,7 +313,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       {items?.length === 0 && <p className="text-muted-foreground">Chưa có hội thoại.</p>}
       {!!items?.length && (
         <div className="grid overflow-hidden border border-border min-[860px]:h-[72vh] min-[860px]:min-h-[480px] min-[860px]:grid-cols-[280px_minmax(0,1fr)] min-[860px]:grid-rows-[minmax(0,1fr)]">
-          <div className="flex max-h-64 min-w-0 flex-col gap-1 overflow-y-auto border-b border-border p-2 min-[860px]:max-h-none min-[860px]:border-r min-[860px]:border-b-0" aria-label="Danh sách hội thoại">
+          <div className={`min-w-0 flex-col gap-1 overflow-y-auto border-border p-2 min-[860px]:flex min-[860px]:border-r ${current ? 'hidden' : 'flex'}`} aria-label="Danh sách hội thoại">
             {items.map((item) => (
               <button
                 key={item.id}
@@ -332,15 +341,18 @@ export function MessengerPage({ demo }: { demo: boolean }) {
               </button>
             ))}
           </div>
-          <section className="flex h-[70vh] min-h-[420px] min-w-0 flex-col min-[860px]:h-auto min-[860px]:min-h-0" aria-label="Nội dung hội thoại">
+          <section className={`h-[calc(100dvh-12rem)] min-h-[360px] min-w-0 flex-col min-[860px]:flex min-[860px]:h-auto min-[860px]:min-h-0 ${current ? 'flex' : 'hidden'}`} aria-label="Nội dung hội thoại">
             {current ? (
               <>
-                <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5">
+                <div className="flex flex-wrap items-center gap-2 border-b border-border px-2 py-1.5 min-[860px]:gap-3 min-[860px]:px-4 min-[860px]:py-2.5">
+                  <Button variant="ghost" size="icon" className="min-[860px]:hidden" aria-label="Về danh sách hội thoại" disabled={busy} onClick={back}><ChevronLeft /></Button>
                   {avatar(current, 'size-10 rounded-full')}
                   <div className="min-w-0 flex-1">
                     <b className="block break-words">{current.customerName}</b>
                     <span className="block text-xs text-muted-foreground">{current.aiPaused ? 'AI đang tắt' : 'AI đang bật'}{current.careEnabled && ' · Chăm sóc sau đơn đang bật'}</span>
                   </div>
+                  {/* Màn hẹp: các nút nằm một hàng, vuốt ngang để xem hết, chừa chỗ cho tin nhắn. */}
+                  <div className="flex gap-2 overflow-x-auto max-[859px]:w-full">
                   <Button
                     variant="outline"
                     disabled={busy}
@@ -364,6 +376,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                     </Button>
                     <Button variant="ghost" disabled={busy} onClick={() => setDeleting(current)}>Xóa hội thoại</Button>
                   </>}
+                  </div>
                 </div>
                 {care && <CareReportBlock
                   report={care}

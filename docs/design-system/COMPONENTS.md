@@ -104,7 +104,7 @@ Cuộn mượt: `useSmoothScroll()` (`@/hooks/useSmoothScroll`) đã gọi trong
 
 ## Cảnh 3D (chỉ trang giới thiệu và đăng nhập, đăng ký)
 
-`SlideStage` (`features/auth/landing3d/`): trang một màn hình; mỗi con là một mục, `labels` là tên mục cho trình đọc màn hình và danh sách nhảy mục (chỉ hiện khi focus bàn phím). Cuộn chuột, vuốt hoặc phím mũi tên chuyển mục; khối three.js tan thành hạt rồi xếp thành hình ứng với mục. Số mục phải bằng số hình trong `shapes.ts`. Dùng cùng `<PublicShell fixed>`. Mục không đang xem bị `inert`.
+`ScrollStage` (`features/auth/landing3d/`): mỗi con là một mục của trang giới thiệu, cuộn bằng window. Cảnh three.js dính bên cạnh chữ (màn hẹp: phía trên) và đổi hình theo vị trí cuộn. Số mục phải bằng số hình trong `shapes.ts`.
 
 `BlockFigure` (`landing3d/BlockFigure.tsx`): một hình khối đứng yên, `stage` là số thứ tự hình trong `shapes.ts`, mở thẳng ở hình đó. `AuthLayout` dùng nó ở bên phải form và không nạp three.js khi màn hẹp hơn 860px. Chỉ để trang trí (`aria-hidden`); không có WebGL thì không hiện gì. Không dùng ở màn hình khác; không export qua `@/components/flowy` để three.js không vào gói của ứng dụng.
 

@@ -47,8 +47,8 @@ export function AppShell(props: AppShellProps) {
   return (
     <div className={cn('grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-app-surface text-foreground', props.className)}>
       <SkipLink />
-      <header className="app-chrome flex min-h-16 items-center gap-3 border-b px-3 min-[860px]:px-5">
-        <FlowyMark className="size-10" />
+      <header className="app-chrome flex min-h-14 items-center gap-3 border-b px-3 min-[860px]:min-h-16 min-[860px]:px-5">
+        <FlowyMark className="size-8 min-[860px]:size-10" />
         <div className="min-w-0 leading-tight">
           <b className="block text-lg font-bold tracking-tight">Flowy</b>
           <span className="block truncate text-xs text-muted-foreground max-[479px]:hidden">Trợ lý vận hành cửa hàng</span>
@@ -101,7 +101,7 @@ export function AppShell(props: AppShellProps) {
           </nav>
         </aside>
 
-        <nav aria-label="Điều hướng" className="app-sidebar flex items-center gap-2 overflow-x-auto border-b bg-app-sidebar p-2 min-[860px]:hidden">
+        <nav aria-label="Điều hướng" className="app-sidebar flex items-center gap-2 overflow-x-auto overscroll-x-contain border-b bg-app-sidebar px-2 py-1 min-[860px]:hidden">
           {!hideHub && <MobileButton active={activeId === 'hub'} onClick={() => onNavigate('hub')}>
             Chat trung tâm<span className="sr-only"> · Cuộc trò chuyện mới</span>
           </MobileButton>}
@@ -111,7 +111,7 @@ export function AppShell(props: AppShellProps) {
         </nav>
 
         <main id="main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-col">
-          <div className="app-chrome flex min-h-16 shrink-0 items-center gap-2 border-b px-5 py-2">{props.topbar}</div>
+          <div className="app-chrome flex min-h-12 shrink-0 items-center gap-2 border-b px-3 py-1 min-[860px]:min-h-16 min-[860px]:px-5 min-[860px]:py-2">{props.topbar}</div>
           {props.children}
         </main>
       </div>
@@ -123,7 +123,7 @@ export function AppShell(props: AppShellProps) {
 export function PageTitle({ icon: Icon, title, subtitle }: { icon: LucideIcon; title: string; subtitle?: string }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
+      <span className="grid size-8 shrink-0 place-items-center rounded-control bg-brand-soft text-brand min-[860px]:size-10">
         <Icon className="size-5" strokeWidth={1.75} />
       </span>
       <div className="min-w-0 leading-tight">
@@ -194,7 +194,7 @@ function MobileButton({ active, children, notice, onClick }: { active: boolean; 
       aria-current={active ? 'page' : undefined}
       title={notice?.count ? notice.detail : undefined}
       className={cn(
-        'flex shrink-0 cursor-pointer items-center gap-2 rounded-control border border-transparent px-3 py-1.5',
+        'flex shrink-0 cursor-pointer items-center gap-2 rounded-control border border-transparent px-3 py-1.5 whitespace-nowrap',
         active ? 'border-border bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-card' : 'hover:bg-sidebar-accent',
       )}
     >
@@ -208,14 +208,14 @@ function MobileButton({ active, children, notice, onClick }: { active: boolean; 
 export function ChatFeed({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-app-canvas">
-      <div className="mx-auto flex max-w-[680px] flex-col gap-4 px-5 py-6">{children}</div>
+      <div className="mx-auto flex max-w-[680px] flex-col gap-4 px-3 py-4 sm:px-5 sm:py-6">{children}</div>
     </div>
   )
 }
 
 /** Đáy khung chat, chứa Composer. */
 export function ChatFooter({ children }: { children: React.ReactNode }) {
-  return <div className="shrink-0 border-t bg-app-surface px-5 pt-3 pb-3">{children}</div>
+  return <div className="shrink-0 border-t bg-app-surface px-3 py-2 sm:px-5 sm:py-3">{children}</div>
 }
 
 /** Đường dẫn trên thanh trên khi đang trong một luồng: "Chat trung tâm / Ghi sổ sao kê 26/11". */
