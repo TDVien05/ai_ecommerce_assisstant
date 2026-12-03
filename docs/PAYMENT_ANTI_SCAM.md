@@ -75,7 +75,7 @@ Máy chủ trả lời, mô hình không viết câu nào về tiền (`services
 |---|---|
 | Ngân hàng đã báo tiền (`PAID` trở đi) | Trả lời xác nhận thanh toán kèm mã đơn và địa chỉ giao. |
 | Đơn `AWAITING_PAYMENT` hoặc `EXPIRED` | Nói ngân hàng chưa báo tiền và xin ảnh chụp giao dịch. |
-| Khách gửi ảnh sau khi được xin | Mô hình `vision` chỉ chép lại nội dung ảnh; máy chủ so số tiền, tài khoản nhận, mã đơn, thời gian, dấu hiệu chỉnh sửa. |
+| Khách gửi ảnh sau khi được xin, hoặc kèm lời báo đã chuyển trong các tin chưa được trả lời | Mô hình `vision` chỉ chép lại nội dung ảnh; máy chủ so số tiền, tài khoản nhận, mã đơn, thời gian, dấu hiệu chỉnh sửa. |
 | Ảnh không phải giao dịch | Xin lại ảnh. |
 | Ảnh là giao dịch, hoặc không đọc được | `risk_level` = `HIGH` (có điểm lệch) hoặc `MEDIUM` (khớp, hoặc không đọc được), ghi `fraud_checks`, mở cảnh báo cho chủ shop, báo khách chờ shop kiểm tra rồi tạm dừng bot ở hội thoại đó. |
 
