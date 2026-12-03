@@ -28,7 +28,7 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
   const isDemo = useAuth().session?.shop.isDemo === true
   return (
     <div className="app-surface min-h-0 flex-1 overflow-y-auto bg-app-canvas">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-5 py-6">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-3 sm:px-5 sm:py-6">
         {/* Tên trang đã hiện ở thanh tiêu đề; h1 giữ cho trình đọc màn hình. */}
         <h1 className="sr-only">{title}</h1>
         {!allowMock && !(isReal('finance') && (id === 'ledger' || id === 'reports')) && !(realBooks && id === 'ledger') && !(isReal('orders') && id === 'orders') && !(isReal('products') && id === 'products') && !(isReal('alerts') && id === 'fraud') && !(isReal('conversations') && id === 'messenger') && id !== 'settings' && id !== 'sources' ? <Empty about={about} /> : id === 'ledger' ? (

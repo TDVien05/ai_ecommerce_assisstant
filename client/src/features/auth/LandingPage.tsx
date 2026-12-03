@@ -9,7 +9,7 @@ import { cta as ctaClass, eyebrow, sectionTitle } from '@/lib/typography'
 import { brandButton } from './publicStyles'
 import { PublicShell } from './PublicPages'
 import { useAuth } from './useAuth'
-import { SlideStage } from './landing3d/SlideStage'
+import { ScrollStage } from './landing3d/ScrollStage'
 
 const promises = [
   'Bạn duyệt trước mọi thay đổi do AI đề xuất',
@@ -35,9 +35,6 @@ const features = [
   { icon: BookOpen, title: 'Sổ thu chi', body: 'Xem các mẫu sổ tham khảo.' },
   { icon: ShieldAlert, title: 'Cảnh báo đơn hàng', body: 'Nhắc kiểm tra dấu hiệu bất thường.' },
 ]
-
-/** Tên các mục, theo thứ tự trong SlideStage; mỗi mục ứng với một hình của cảnh 3D. */
-const slideLabels = ['Giới thiệu', 'Hỏi hoặc giao việc', 'Xem đề xuất', 'Bạn quyết định', 'Các việc Flowy hỗ trợ', 'Minh họa chat', 'Con số', 'Bắt đầu']
 
 /** Dữ liệu minh họa, không kết nối cửa hàng hay thực hiện thay đổi. */
 function ChatPreview() {
@@ -94,9 +91,10 @@ export function LandingPage() {
   if (!loading && session) return <Navigate to="/app" replace />
 
   return (
-    <PublicShell brand fixed>
-      <main id="main" tabIndex={-1} className="flex min-h-0 w-full flex-1 flex-col outline-none">
-        <SlideStage labels={slideLabels}>
+    <PublicShell brand>
+      <main id="main" tabIndex={-1} className="w-full flex-1 outline-none">
+        {/* Thứ tự các mục khớp thứ tự hình trong landing3d/shapes.ts. */}
+        <ScrollStage>
           <div className="app-surface">
             <p className={eyebrow}>Flowy · Trợ lý cho hộ kinh doanh</p>
             <h1 className="mt-5 text-[34px] leading-[1.12] font-light tracking-tight text-balance min-[860px]:text-[48px]">Quản lý dòng tiền, <span className="text-brand">rõ từng việc mỗi ngày</span></h1>
@@ -150,7 +148,7 @@ export function LandingPage() {
             <p className="mt-3 max-w-md text-base leading-7 text-muted-foreground">Tạo tài khoản, rồi xem các nguồn dữ liệu của cửa hàng.</p>
             <Link to="/register" className={cn(buttonVariants({ size: 'lg', className: cn(ctaClass, 'mt-6') }), brandButton)}>Tạo tài khoản<ArrowRight strokeWidth={1.75} /></Link>
           </section>
-        </SlideStage>
+        </ScrollStage>
       </main>
     </PublicShell>
   )

@@ -14,11 +14,10 @@ import { useAuth } from './useAuth'
 import { useFieldErrors, validEmail } from './formErrors'
 import type { FieldError } from './formErrors'
 
-/** `fixed`: trang một màn hình, không cuộn bằng window (trang giới thiệu tự chuyển mục). */
-export function PublicShell({ children, brand = false, fixed = false }: { children: ReactNode; brand?: boolean; fixed?: boolean }) {
+export function PublicShell({ children, brand = false }: { children: ReactNode; brand?: boolean }) {
   const { resolvedTheme, setTheme } = useTheme()
-  useSmoothScroll(!fixed)
-  return <div className={cn('flex flex-col bg-app-canvas text-foreground', fixed ? 'h-dvh overflow-hidden' : 'min-h-dvh')}>
+  useSmoothScroll()
+  return <div className="flex min-h-dvh flex-col bg-app-canvas text-foreground">
     <SkipLink />
     <header className="app-chrome shrink-0 border-b bg-app-surface"><div className="mx-auto flex min-h-16 max-w-6xl items-center gap-1 px-3 py-2 min-[400px]:gap-2 min-[400px]:px-5">
       <Link to="/" className="flex min-h-11 items-center gap-1.5 rounded-control min-[400px]:gap-3"><FlowyMark className="size-8 min-[400px]:size-10" /><span className="leading-tight"><b className="block text-lg font-bold tracking-tight">Flowy</b><span className="block text-xs text-muted-foreground max-[639px]:hidden">Trợ lý vận hành cửa hàng</span></span></Link>
@@ -28,7 +27,7 @@ export function PublicShell({ children, brand = false, fixed = false }: { childr
       <Button variant="ghost" size="icon" className="size-11 cursor-pointer" aria-label="Đổi giao diện sáng/tối" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>{resolvedTheme === 'dark' ? <Sun /> : <Moon />}</Button>
     </div></header>
     {children}
-    {!fixed && <footer className="shrink-0 border-t bg-app-surface px-5 py-1 text-center text-xs text-muted-foreground">Flowy · Trợ lý vận hành cửa hàng · <Link className="inline-flex min-h-11 items-center underline" to="/terms">Điều khoản</Link></footer>}
+    <footer className="shrink-0 border-t bg-app-surface px-5 py-1 text-center text-xs text-muted-foreground">Flowy · Trợ lý vận hành cửa hàng · <Link className="inline-flex min-h-11 items-center underline" to="/terms">Điều khoản</Link></footer>
   </div>
 }
 

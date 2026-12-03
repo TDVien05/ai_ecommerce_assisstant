@@ -1,7 +1,7 @@
 /**
- * Cảnh three.js của trang giới thiệu: các khối đặc xếp thành một hình ứng với mục đang xem. Khi
- * chuyển mục, khối tan thành hạt nhỏ bay sang hình kế rồi đặc lại. Chỉ vẽ khi có thay đổi (chuyển
- * mục, đổi cỡ, đổi giao diện), không có chuyển động chạy nền. Nạp bằng import() để three.js không
+ * Cảnh three.js của trang giới thiệu: các khối đặc xếp thành một hình ứng với mục đang đọc. Khi
+ * cuộn sang mục khác, khối tan thành hạt nhỏ bay sang hình kế rồi đặc lại. Chỉ vẽ khi có thay đổi
+ * (cuộn, đổi cỡ, đổi giao diện), không có chuyển động chạy nền. Nạp bằng import() để three.js không
  * nằm trong gói của ứng dụng.
  */
 import {
@@ -52,7 +52,7 @@ const FRAGMENT = `
   }`
 
 export type LandingScene = {
-  /** Số thứ tự hình cần hiện, từ 0 đến STAGES.length - 1. */
+  /** Vị trí hình cần hiện, từ 0 đến STAGES.length - 1; số lẻ là đang chuyển giữa hai hình. */
   setProgress: (progress: number) => void
   /** Đọc lại màu từ theme sau khi đổi sáng/tối. */
   refreshColors: () => void
@@ -175,8 +175,8 @@ export function createLandingScene(container: HTMLElement, { reducedMotion, init
     const seconds = Math.min(0.05, Math.max(0, (now - last) / 1000))
     last = now
     const gap = target - current
-    // Nhảy xa nhiều mục thì nhanh hơn để không chờ lâu.
-    const move = Math.max(SPEED, Math.abs(gap) / 0.6) * seconds
+    // Bám sát vị trí cuộn: càng xa đích càng nhanh, gần đích vẫn đi đều rồi dừng hẳn.
+    const move = Math.max(SPEED, Math.abs(gap) * 6) * seconds
     current = Math.abs(gap) <= move ? target : current + Math.sign(gap) * move
     draw()
     if (current !== target) schedule()
@@ -203,9 +203,11 @@ export function createLandingScene(container: HTMLElement, { reducedMotion, init
 
   return {
     setProgress(progress) {
-      target = Math.min(STAGES.length - 1, Math.max(0, Math.round(progress)))
+      const clamped = Math.min(STAGES.length - 1, Math.max(0, progress))
       // Giảm chuyển động: sang thẳng hình đích, không tan thành hạt.
-      if (reducedMotion) { current = target; draw() } else if (current !== target) { last = performance.now(); schedule() }
+      target = reducedMotion ? Math.round(clamped) : clamped
+      if (current === target) return
+      if (reducedMotion) { current = target; draw() } else if (!frame) { last = performance.now(); schedule() }
     },
     refreshColors() { readColors(); draw() },
     dispose() {

@@ -28,7 +28,7 @@ export function CareReportBlock({ report, disabled, onSeen }: { report: CareRepo
   if ((report.status === 'REPLIED' || report.status === 'FAILED') && !report.unseen) return null
   const attention = report.outcome === 'ISSUE' || report.outcome === 'UNCLEAR'
   return (
-    <Block tone={attention ? 'attention' : 'default'} className="mx-4 mt-3 max-h-48 shrink-0 overflow-y-auto" aria-label="Chăm sóc sau đơn">
+    <Block tone={attention ? 'attention' : 'default'} className="mx-4 mt-3 max-h-28 shrink-0 overflow-y-auto min-[860px]:max-h-48" aria-label="Chăm sóc sau đơn">
       <BlockBody>
         <p className="m-0 text-sm font-semibold">Chăm sóc sau đơn {report.orderCode}</p>
         <p role="status" className="m-0 text-sm">{headline(report)}</p>
