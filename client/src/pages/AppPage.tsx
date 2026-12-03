@@ -1,4 +1,4 @@
-import { Database, MessageSquare, Moon, Settings, Sun } from 'lucide-react'
+import { Database, KeyRound, MessageSquare, Moon, Settings, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { Navigate, useMatch, useNavigate } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
@@ -11,13 +11,33 @@ import { useNavNotices } from '@/features/app/useNavNotices'
 import { useFlowy } from '@/features/app/useFlowy'
 import { ai, ALERTS, HUB, type Block, type ProactiveNoticeBlock, type SendResult, type Snapshot } from '@/lib/ai'
 import { useAuth } from '@/features/auth/useAuth'
+import { canOpen } from '@/features/auth/access'
+import { PasswordSettings } from '@/features/settings/PasswordSettings'
 import { isReal } from '@/lib/realApi'
 
 /** Màn hình chính: "/app" phiên chat mới, "/sessions/:id" phiên đã lưu, "/threads/:id" luồng việc, "/pages/:id" trang chức năng. */
 export default function AppPage() {
   const { session } = useAuth()
+  // Nhân viên không dùng được trợ lý, nên khung của họ không mở dòng sự kiện của Chat trung tâm.
+  if (session?.user.role === 'STAFF') return <StaffApp />
   if (!session?.shop.isDemo && !isReal('assistant')) return <EmptyApp />
   return <DemoApp />
+}
+
+function StaffApp() {
+  const { session, logout } = useAuth()
+  const navigate = useNavigate()
+  const featureId = useMatch('/pages/:id')?.params.id
+  const features = useNavNotices(false).filter((item) => canOpen('STAFF', item.id))
+  const feature = features.find((item) => item.id === featureId)
+  const settings = featureId === 'settings'
+  if (!feature && !settings) return <Navigate to="/pages/orders" replace />
+  return <AppShell hideHub settingsLabel={ACCOUNT.label} shopName={session?.shop.name ?? ''} features={features} activeId={featureId!} onNavigate={(id) => navigate(`/pages/${id}`)}
+    userActions={<UserActions onLogout={logout} />}
+    topbar={<PageTitle {...pageHeading(feature ?? ACCOUNT)} />}>
+    {feature ? <FeaturePage id={feature.id} title={feature.label} about={feature.about} allowMock={false} />
+      : <div className="app-surface min-h-0 flex-1 overflow-y-auto bg-app-canvas"><div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-5 py-6"><h1 className="sr-only">{ACCOUNT.label}</h1><PasswordSettings /></div></div>}
+  </AppShell>
 }
 
 function DemoApp() {
@@ -130,6 +150,8 @@ function EmptyApp() {
 }
 
 const SETTINGS = { id: 'settings', label: 'Cài đặt cửa hàng', about: 'Thông tin cửa hàng và tài khoản nhận tiền.', icon: Settings }
+
+const ACCOUNT = { id: 'settings', label: 'Tài khoản của tôi', about: 'Mật khẩu đăng nhập.', icon: KeyRound }
 
 function pageHeading(feature?: { label: string; about: string; icon?: LucideIcon }) {
   return feature

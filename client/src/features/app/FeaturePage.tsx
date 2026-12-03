@@ -12,7 +12,10 @@ import { ShopSettings } from '@/features/settings/ShopSettings'
 import { FacebookSettings } from '@/features/settings/FacebookSettings'
 import { BankSettings } from '@/features/settings/BankSettings'
 import { MemorySettings } from '@/features/settings/MemorySettings'
+import { StaffSettings } from '@/features/settings/StaffSettings'
+import { PasswordSettings } from '@/features/settings/PasswordSettings'
 import { isReal } from '@/lib/realApi'
+import { useAuth } from '@/features/auth/useAuth'
 import { lazy, Suspense } from 'react'
 
 // Biểu đồ và bảng của trang Báo cáo nặng nên chỉ tải khi mở trang.
@@ -22,6 +25,7 @@ const ReportsPage = lazy(() => import('@/features/reports/ReportsPage').then((mo
 export function FeaturePage({ id, title, about, allowMock }: { id: string; title: string; about: string; allowMock: boolean }) {
   const realBooks = isReal('finance') || isReal('assistant')
   const showShop = allowMock || isReal('shop')
+  const isDemo = useAuth().session?.shop.isDemo === true
   return (
     <div className="app-surface min-h-0 flex-1 overflow-y-auto bg-app-canvas">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-5 py-6">
@@ -67,6 +71,8 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
               <TabsTrigger value="facebook">Cấu hình Facebook</TabsTrigger>
               <TabsTrigger value="bank">Cấu hình ngân hàng</TabsTrigger>
               <TabsTrigger value="memory">Trí nhớ của trợ lý</TabsTrigger>
+              <TabsTrigger value="staff">Nhân viên</TabsTrigger>
+              {!isDemo && <TabsTrigger value="password">Đổi mật khẩu</TabsTrigger>}
             </TabsList>
             <TabsContent value="shop">
               {!isReal('shop') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}
@@ -80,6 +86,8 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
               <BankSettings />
             </TabsContent>
             <TabsContent value="memory"><MemorySettings /></TabsContent>
+            <TabsContent value="staff"><StaffSettings /></TabsContent>
+            <TabsContent value="password"><PasswordSettings /></TabsContent>
           </Tabs> : <FacebookSettings />
         ) : (
           <Empty about={about} />

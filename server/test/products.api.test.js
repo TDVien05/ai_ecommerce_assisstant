@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import jwt from 'jsonwebtoken'
+import { insertOwners } from '../test-support/owners.js'
 
 test('products API scopes shops and hides instead of deleting', { skip: !process.env.TEST_DATABASE_URL }, async () => {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL
@@ -13,10 +14,11 @@ test('products API scopes shops and hides instead of deleting', { skip: !process
   const url = `http://127.0.0.1:${server.address().port}/api/products`
   const shop = randomUUID()
   const other = randomUUID()
-  const headers = (shopId) => ({ Authorization: `Bearer ${jwt.sign({ shopId }, env.JWT_SECRET, { subject: randomUUID() })}`, 'Content-Type': 'application/json' })
+  const headers = (shopId) => ({ Authorization: `Bearer ${jwt.sign({ shopId }, env.JWT_SECRET, { subject: shopId })}`, 'Content-Type': 'application/json' })
   const request = (path = '', method = 'GET', body, shopId = shop) => fetch(url + path, { method, headers: headers(shopId), ...(body ? { body: JSON.stringify(body) } : {}) })
   try {
     await pool.query('INSERT INTO shops (id,name) VALUES ($1,$2),($3,$4)', [shop, 'A', other, 'B'])
+    await insertOwners(pool, [shop, other])
 
     assert.equal((await fetch(url)).status, 401)
 

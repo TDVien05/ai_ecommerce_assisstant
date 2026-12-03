@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import jwt from 'jsonwebtoken'
 import ExcelJS from 'exceljs'
+import { insertOwners } from '../test-support/owners.js'
 
 async function workbookBuffer(rows) {
   const workbook = new ExcelJS.Workbook()
@@ -21,7 +22,7 @@ test('products Excel import creates, updates by sku and rejects bad rows atomica
   const base = `http://127.0.0.1:${server.address().port}/api/products`
   const shop = randomUUID()
   const other = randomUUID()
-  const headers = (shopId) => ({ Authorization: `Bearer ${jwt.sign({ shopId }, env.JWT_SECRET, { subject: randomUUID() })}` })
+  const headers = (shopId) => ({ Authorization: `Bearer ${jwt.sign({ shopId }, env.JWT_SECRET, { subject: shopId })}` })
   const upload = (buffer, name = 'san-pham.xlsx', shopId = shop) => {
     const form = new FormData()
     form.append('file', new Blob([buffer]), name)
@@ -30,6 +31,7 @@ test('products Excel import creates, updates by sku and rejects bad rows atomica
   const list = async (shopId = shop) => (await (await fetch(base, { headers: headers(shopId) })).json()).items
   try {
     await pool.query('INSERT INTO shops (id,name) VALUES ($1,$2),($3,$4)', [shop, 'A', other, 'B'])
+    await insertOwners(pool, [shop, other])
     const header = ['Tên sản phẩm', 'Mã hàng', 'Mô tả', 'Giá bán', 'Giá vốn', 'Tồn kho', 'Danh mục', 'Mùa', 'Thẻ']
 
     assert.equal((await fetch(`${base}/import`, { method: 'POST' })).status, 401)

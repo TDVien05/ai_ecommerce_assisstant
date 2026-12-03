@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import jwt from 'jsonwebtoken'
+import { insertOwners } from '../test-support/owners.js'
 
 test('finance API validates entries, scopes shops and reports incomplete data', { skip: !process.env.TEST_DATABASE_URL }, async () => {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL
@@ -11,11 +12,12 @@ test('finance API validates entries, scopes shops and reports incomplete data', 
   const server = createApp().listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
   const url = `http://127.0.0.1:${server.address().port}/api/finance`, shop = randomUUID(), other = randomUUID()
-  const headers = (shopId) => ({ Authorization: `Bearer ${jwt.sign({ shopId }, env.JWT_SECRET, { subject: randomUUID() })}`, 'Content-Type': 'application/json' })
+  const headers = (shopId) => ({ Authorization: `Bearer ${jwt.sign({ shopId }, env.JWT_SECRET, { subject: shopId })}`, 'Content-Type': 'application/json' })
   const request = (path, method = 'GET', body, shopId = shop) => fetch(url + path, { method, headers: headers(shopId), ...(body ? { body: JSON.stringify(body) } : {}) })
   const entry = { type: 'EXPENSE', kind: 'EXPENSE', channel: 'CASH', category: 'OTHER', amount: 123000, documentRef: null, documentDate: null, industry: null, note: 'Thử', occurredAt: '2026-11-28T04:00:00.000Z' }
   try {
     await pool.query('INSERT INTO shops (id,name) VALUES ($1,$2),($3,$4)', [shop, 'Finance A', other, 'Finance B'])
+    await insertOwners(pool, [shop, other])
     assert.equal((await request('/ledger', 'POST', { ...entry, amount: -1 })).status, 400)
     assert.equal((await request('/ledger', 'POST', { ...entry, kind: 'BUSINESS_REVENUE' })).status, 400)
     const created = await request('/ledger', 'POST', entry)

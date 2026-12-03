@@ -17,7 +17,8 @@ export type Product = {
   name: string
   description: string | null
   price: number
-  cost: number
+  /** Máy chủ không gửi giá vốn cho tài khoản nhân viên. */
+  cost?: number
   stock: number
   variants: Record<string, unknown>
   imageUrl: string | null

@@ -8,6 +8,12 @@ const money = (value) => {
   if (!Number.isSafeInteger(amount)) throw new Error('Unsafe integer in product data')
   return amount
 }
+// Cost reveals profit, so a staff account never receives it.
+const forRole = (item, role) => {
+  if (role !== 'STAFF') return item
+  const { cost, ...rest } = item
+  return rest
+}
 const view = (row) => ({
   id: row.id,
   sku: row.sku,
@@ -25,19 +31,19 @@ const view = (row) => ({
   createdAt: row.created_at,
 })
 
-export async function listProducts(shopId, { q, page = 1, limit = 50, includeInactive } = {}) {
+export async function listProducts(shopId, { q, page = 1, limit = 50, includeInactive } = {}, role) {
   const activeOnly = includeInactive !== '1'
   const [rows, total] = await Promise.all([
     productRepo.list(shopId, { q, limit, offset: (page - 1) * limit, activeOnly }),
     productRepo.countList(shopId, { q, activeOnly }),
   ])
-  return { items: rows.map(view), page, limit, total }
+  return { items: rows.map((row) => forRole(view(row), role)), page, limit, total }
 }
 
-export async function getProduct(shopId, id) {
+export async function getProduct(shopId, id, role) {
   const row = await productRepo.findById(shopId, id)
   if (!row) throw missing()
-  return view(row)
+  return forRole(view(row), role)
 }
 
 export async function createProduct(shopId, data) {

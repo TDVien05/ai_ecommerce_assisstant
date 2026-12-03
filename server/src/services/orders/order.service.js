@@ -42,7 +42,8 @@ export async function getOrderDetail(shopId, id) {
     items: items.map((item) => ({ name:item.name_snapshot, variant:item.variant, unitPrice:money(item.unit_price), quantity:item.quantity, lineTotal:money(money(item.unit_price)*item.quantity) })),
     payments: payments.map((p) => ({ id:p.id, gateway:p.gateway ?? '', accountNumber:p.account_number ?? '', code:p.code, content:p.content ?? '', referenceCode:p.reference_code ?? '', transferType:p.transfer_type, transferAmount:money(p.transfer_amount), transactionDate:p.transaction_date, orderId:p.order_id, orderCode:row.payment_code, shortfall:null, matchStatus:p.match_status })) }
 }
-export async function updateOrderStatus(shopId,id,status) {
+export async function updateOrderStatus(shopId,id,status,role) {
+  if (role==='STAFF' && status==='CANCELLED') throw appError('FORBIDDEN','Chỉ chủ cửa hàng hủy được đơn.')
   return withTransaction(async (client) => {
     const row = await orderRepo.findViewById(shopId,id,client,true)
     if (!row) throw missing()

@@ -7,6 +7,7 @@ import { ordersApi, type OrderDetail, type OrderTransition } from '@/lib/orders'
 import { paymentInstructionsApi, type PaymentInstructions } from '@/lib/payments/config'
 import { ReviewBadge, StatusBadge } from './statusLabel'
 import { PaymentBox } from './PaymentBox'
+import { useIsOwner } from '@/features/auth/useIsOwner'
 
 export function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [order, setOrder] = useState<OrderDetail | null>(null)
@@ -14,6 +15,7 @@ export function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: (
   const [error, setError] = useState('')
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [saving, setSaving] = useState(false)
+  const isOwner = useIsOwner()
   useEffect(() => { ordersApi.get(id).then(({ order }) => setOrder(order)).catch(() => setError('Không tải được đơn hàng. Bạn thử lại nhé.')) }, [id])
   // Only an unpaid order needs instructions; a paid one shows the transaction instead.
   useEffect(() => {
@@ -55,7 +57,7 @@ export function OrderDialog({ id, onClose, onChanged }: { id: string; onClose: (
     <DialogFooter><Button variant="outline" onClick={onClose}>Đóng</Button>
       {order?.status === 'PAID' && <Button disabled={saving} onClick={() => change('SHIPPING')}>Chuyển sang đang giao</Button>}
       {order?.status === 'SHIPPING' && <Button disabled={saving} onClick={() => change('COMPLETED')}>Hoàn thành đơn</Button>}
-      {order?.status === 'AWAITING_PAYMENT' && <Button variant="destructive" disabled={saving} onClick={() => confirmCancel ? change('CANCELLED') : setConfirmCancel(true)}>{confirmCancel ? 'Xác nhận hủy đơn' : 'Hủy đơn'}</Button>}
+      {isOwner && order?.status === 'AWAITING_PAYMENT' && <Button variant="destructive" disabled={saving} onClick={() => confirmCancel ? change('CANCELLED') : setConfirmCancel(true)}>{confirmCancel ? 'Xác nhận hủy đơn' : 'Hủy đơn'}</Button>}
     </DialogFooter>
   </DialogContent></Dialog>
 }

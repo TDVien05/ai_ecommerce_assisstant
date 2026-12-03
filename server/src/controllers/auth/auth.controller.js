@@ -28,3 +28,8 @@ export const demo = async (_req, res) => {
 export const me = async (req, res) => {
   res.json(await authService.getSession(req.auth))
 }
+
+// POST /api/auth/password — returns the token for the new session.
+export const changePassword = async (req, res) => {
+  res.json({ token: await authService.changePassword(req.auth, req.body) })
+}

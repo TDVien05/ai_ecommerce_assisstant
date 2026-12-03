@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { productsApi, type Product } from '@/lib/products'
 import { ProductDialog } from './ProductDialog'
+import { useIsOwner } from '@/features/auth/useIsOwner'
 
 const PAGE_SIZE = 10
 
@@ -22,6 +23,7 @@ export function ProductsPage() {
   const [importing, setImporting] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const requestId = useRef(0)
+  const isOwner = useIsOwner()
 
   const load = useCallback(() => {
     const id = ++requestId.current
@@ -95,12 +97,14 @@ export function ProductsPage() {
     <div className="flex flex-wrap items-center gap-2">
       <Input aria-label="Tìm sản phẩm" placeholder="Tìm tên hoặc mã hàng" value={query} maxLength={100} onChange={(event) => { setQuery(event.target.value); setPage(1) }} className="max-w-sm" />
       <span className="flex-1" />
+      {isOwner && <>
       <Button variant="outline" onClick={downloadTemplate}>Tệp mẫu</Button>
       <Button variant="outline" disabled={importing} onClick={() => fileInput.current?.click()}>{importing ? 'Đang nhập…' : 'Nhập từ Excel'}</Button>
       <Button onClick={() => setEditing('new')}>Thêm sản phẩm</Button>
       <input ref={fileInput} type="file" accept=".xlsx" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) importFile(file) }} />
+      </>}
     </div>
-    <p className="m-0 text-xs text-muted-foreground">Tệp .xlsx tối đa 500 dòng. Bắt buộc có cột Tên sản phẩm và Giá bán; dòng có Mã hàng trùng sẽ cập nhật sản phẩm đó.</p>
+    {isOwner && <p className="m-0 text-xs text-muted-foreground">Tệp .xlsx tối đa 500 dòng. Bắt buộc có cột Tên sản phẩm và Giá bán; dòng có Mã hàng trùng sẽ cập nhật sản phẩm đó.</p>}
     {error && <div role="alert">{error} <Button variant="outline" onClick={load}>Thử lại</Button></div>}
     {!items && !error && <p>Đang tải sản phẩm…</p>}
     {items?.length === 0 && <p className="text-muted-foreground">Chưa có sản phẩm phù hợp.</p>}
@@ -113,7 +117,7 @@ export function ProductsPage() {
             <TableHead className="text-right">Giá bán</TableHead>
             <TableHead className="text-right">Tồn kho</TableHead>
             <TableHead>Trạng thái</TableHead>
-            <TableHead />
+            {isOwner && <TableHead />}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -123,12 +127,12 @@ export function ProductsPage() {
             <TableCell className="text-right"><Money value={product.price} /></TableCell>
             <TableCell className="text-right">{product.stock}</TableCell>
             <TableCell>{product.isActive ? 'Đang bán' : 'Ngừng bán'}</TableCell>
-            <TableCell className="text-right">
+            {isOwner && <TableCell className="text-right">
               <Button variant="ghost" size="sm" onClick={() => setEditing(product)}>Sửa</Button>
               {product.isActive
                 ? <Button variant="ghost" size="sm" disabled={busyId === product.id} onClick={() => setHiding(product)}>Ngừng bán</Button>
                 : <Button variant="ghost" size="sm" disabled={busyId === product.id} onClick={() => setActive(product, true)}>Bán lại</Button>}
-            </TableCell>
+            </TableCell>}
           </TableRow>)}
         </TableBody>
       </Table>

@@ -15,6 +15,7 @@ export const ERROR_CODES = Object.freeze({
   INVALID_CREDENTIALS: { status: 401, message: 'Email hoặc mật khẩu không đúng.' },
   FORBIDDEN: { status: 403, message: 'Bạn không có quyền thực hiện thao tác này.' },
   TOOL_NOT_ALLOWED: { status: 403, message: 'Công cụ không được phép.' },
+  ACCOUNT_DISABLED: { status: 403, message: 'Tài khoản đã bị khóa. Liên hệ chủ cửa hàng.' },
 
   // 404: the thing does not exist (or belongs to another shop)
   NOT_FOUND: { status: 404, message: 'Không tìm thấy.' },
@@ -23,6 +24,7 @@ export const ERROR_CODES = Object.freeze({
   ENTRY_NOT_FOUND: { status: 404, message: 'Không tìm thấy khoản thu chi.' },
   FILE_NOT_FOUND: { status: 404, message: 'Không tìm thấy tệp.' },
   STEP_NOT_FOUND: { status: 404, message: 'Không tìm thấy bước.' },
+  STAFF_NOT_FOUND: { status: 404, message: 'Không tìm thấy nhân viên.' },
   ALERT_NOT_FOUND: { status: 404, message: 'Không tìm thấy cảnh báo.' },
   PRODUCT_NOT_FOUND: { status: 404, message: 'Không tìm thấy sản phẩm.' },
 

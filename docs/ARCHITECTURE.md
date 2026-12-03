@@ -79,10 +79,11 @@ Every layer keeps its role, and inside each layer the files are grouped into **o
 | `orders` | `orders.js` | `orders.controller.js` | `order.service.js`, `expiry.service.js` | `order`, `orderItem` |
 | `payments` | | | `payment.service.js`, `reconcile.service.js`, `fraud.service.js` | `paymentTransaction`, `fraudCheck`, `blocklist` |
 | `products` | | | | `product` |
+| `staff` | `staff.js` | `staff.controller.js` | `staff.service.js` | (dùng `repositories/auth/user`) |
 | `shop` | `shop.js` | `shop.controller.js` | `shop.service.js`, `payment.service.js` | `shop`, `pin`, `todo` |
 | `webhook` | `messenger.js`, `sepay.js`, `sim.js` | `messenger.controller.js`, `sepay.controller.js`, `sim.controller.js` | `webhook.service.js`, `sim.service.js` | `webhookEvent` |
 
-Validators: `validators/<feature>/<feature>.validator.js` exists for `alerts`, `assistant`, `auth`, `dev`, `finance` and `orders`. The other routers take no client input that needs a schema (`demo`, `health`), or check a signature on the raw body first (`webhook`).
+Validators: `validators/<feature>/<feature>.validator.js` exists for `alerts`, `assistant`, `auth`, `dev`, `finance`, `orders` and `staff`. The other routers take no client input that needs a schema (`demo`, `health`), or check a signature on the raw body first (`webhook`).
 
 In the last column, `order` means `repositories/orders/order.repository.js` (all queries for `orders`) and `models/orders/Order.js` (the table shape).
 

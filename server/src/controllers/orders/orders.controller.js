@@ -7,4 +7,4 @@ export async function get(req,res) { res.json({order:await orders.getOrderDetail
  * `ready` is false when the shop has no receiving account configured.
  */
 export async function payment(req,res) { res.json({payment:await orders.getPaymentInstructions(req.auth.shopId,req.params.id)}) }
-export async function update(req,res) { res.json({order:await orders.updateOrderStatus(req.auth.shopId,req.params.id,req.body.status)}) }
+export async function update(req,res) { res.json({order:await orders.updateOrderStatus(req.auth.shopId,req.params.id,req.body.status,req.auth.role)}) }

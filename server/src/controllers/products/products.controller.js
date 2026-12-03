@@ -2,8 +2,8 @@ import * as products from '../../services/products/product.service.js'
 import { appError } from '../../errors/index.js'
 import { buildProductTemplate, parseProductXlsx } from '../../services/products/product-xlsx.js'
 
-export async function list(req, res) { res.json(await products.listProducts(req.auth.shopId, req.validatedQuery)) }
-export async function get(req, res) { res.json({ item: await products.getProduct(req.auth.shopId, req.params.id) }) }
+export async function list(req, res) { res.json(await products.listProducts(req.auth.shopId, req.validatedQuery, req.auth.role)) }
+export async function get(req, res) { res.json({ item: await products.getProduct(req.auth.shopId, req.params.id, req.auth.role) }) }
 export async function create(req, res) { res.status(201).json({ item: await products.createProduct(req.auth.shopId, req.body) }) }
 export async function update(req, res) { res.json({ item: await products.updateProduct(req.auth.shopId, req.params.id, req.body) }) }
 export async function remove(req, res) { res.json({ item: await products.hideProduct(req.auth.shopId, req.params.id) }) }

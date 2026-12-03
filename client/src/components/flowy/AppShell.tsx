@@ -16,6 +16,10 @@ export type FeatureNavItem = { id: string; label: string; icon: LucideIcon; noti
 
 type AppShellProps = {
   shopName: string
+  /** Ẩn Chat trung tâm và lịch sử chat, cho tài khoản không dùng được trợ lý. */
+  hideHub?: boolean
+  /** Tên mục cuối sidebar, mặc định "Cài đặt cửa hàng". */
+  settingsLabel?: string
   /** Số việc đang chờ người dùng ở Chat trung tâm. */
   hubPending?: number
   /** Các phiên chat trung tâm, mới nhất trước. */
@@ -38,7 +42,7 @@ type AppShellProps = {
  * Mở app luôn vào một phiên mới của Chat trung tâm (activeId="hub").
  */
 export function AppShell(props: AppShellProps) {
-  const { shopName, hubPending = 0, sessions = [], features, activeId, onNavigate } = props
+  const { shopName, hubPending = 0, sessions = [], features, activeId, onNavigate, hideHub = false, settingsLabel = 'Cài đặt cửa hàng' } = props
   const settingsActive = activeId === 'settings'
   return (
     <div className={cn('grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-app-surface text-foreground', props.className)}>
@@ -56,7 +60,7 @@ export function AppShell(props: AppShellProps) {
 
       <div className="grid min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] min-[860px]:grid-cols-[264px_minmax(0,1fr)] min-[860px]:grid-rows-1">
         <aside className="app-sidebar hidden min-h-0 flex-col border-r border-sidebar-border bg-app-sidebar text-sidebar-foreground min-[860px]:flex">
-          <div className="p-3">
+          {!hideHub && <div className="p-3">
             <button
               type="button"
               onClick={() => onNavigate('hub')}
@@ -73,36 +77,36 @@ export function AppShell(props: AppShellProps) {
                 </span>
               )}
             </button>
-          </div>
+          </div>}
           <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
-            <SidebarGroup label="Lịch sử chat">
+            {!hideHub && <SidebarGroup label="Lịch sử chat">
               {sessions.length > 0 ? (
                 <ChatHistoryList sessions={sessions} activeId={activeId} onSelect={onNavigate} onDelete={props.onDeleteSession} />
               ) : (
                 <p className="px-2 text-sm text-muted-foreground">Chưa có phiên chat nào.</p>
               )}
-            </SidebarGroup>
-            <SidebarGroup label="Chức năng" className="mt-auto hidden pt-4 md:flex">
+            </SidebarGroup>}
+            <SidebarGroup label="Chức năng" className={cn('hidden pt-4 md:flex', !hideHub && 'mt-auto')}>
               {features.map((f) => (
                 <NavButton key={f.id} icon={f.icon} active={activeId === f.id} notice={f.notice} onClick={() => onNavigate(f.id)}>
                   {f.label}
                 </NavButton>
               ))}
             </SidebarGroup>
-            <SidebarGroup label="Cài đặt" className="mt-2 hidden border-t pt-2 md:flex">
+            <SidebarGroup label="Cài đặt" className={cn('hidden border-t pt-2 md:flex', hideHub ? 'mt-auto' : 'mt-2')}>
               <NavButton icon={Settings} active={settingsActive} onClick={() => onNavigate('settings')}>
-                Cài đặt cửa hàng
+                {settingsLabel}
               </NavButton>
             </SidebarGroup>
           </nav>
         </aside>
 
         <nav aria-label="Điều hướng" className="app-sidebar flex items-center gap-2 overflow-x-auto border-b bg-app-sidebar p-2 min-[860px]:hidden">
-          <MobileButton active={activeId === 'hub'} onClick={() => onNavigate('hub')}>
+          {!hideHub && <MobileButton active={activeId === 'hub'} onClick={() => onNavigate('hub')}>
             Chat trung tâm<span className="sr-only"> · Cuộc trò chuyện mới</span>
-          </MobileButton>
+          </MobileButton>}
           {features.map((f) => <MobileButton key={f.id} active={activeId === f.id} notice={f.notice} onClick={() => onNavigate(f.id)}>{f.label}</MobileButton>)}
-          <MobileButton active={settingsActive} onClick={() => onNavigate('settings')}>Cài đặt cửa hàng</MobileButton>
+          <MobileButton active={settingsActive} onClick={() => onNavigate('settings')}>{settingsLabel}</MobileButton>
           {sessions.slice(0, 8).map((session) => <MobileButton key={session.id} active={activeId === session.id} onClick={() => onNavigate(session.id)}>{session.title}</MobileButton>)}
         </nav>
 

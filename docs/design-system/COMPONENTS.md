@@ -20,7 +20,7 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 </AppShell>
 ```
 
-- `AppShell`: sidebar 232px (Chat trung tâm, Lịch sử chat, Chức năng) và vùng chính. Mở app luôn vào `activeId="hub"`, một phiên mới chưa lưu.
+- `AppShell`: sidebar 232px (Chat trung tâm, Lịch sử chat, Chức năng) và vùng chính. Mở app luôn vào `activeId="hub"`, một phiên mới chưa lưu. `hideHub` bỏ Chat trung tâm và lịch sử chat, `settingsLabel` đổi tên mục cuối; dùng cho khung của tài khoản nhân viên.
 - Mỗi mục `features` có thể kèm `notice: { count, detail, tone? }`: số việc đang chờ cạnh tên trang (sidebar và thanh điều hướng hẹp), `detail` nói rõ việc gì và là `title` của nút. `tone: 'alert'` dùng màu `risk-high` cho cảnh báo rủi ro; còn lại dùng `brand`. `count` bằng 0 thì không hiện. Ví dụ ở `/design-system`.
 - `ChatHistoryList`: lịch sử phiên chat trong sidebar, hiện 8 phiên đầu và nút "Xem thêm". Nút xóa mở hộp thoại nói rõ đề xuất chưa duyệt sẽ bị bỏ. `AppShell` đã dùng sẵn.
 - `SkipLink`: liên kết "Bỏ qua đến nội dung chính", chỉ hiện khi được focus; trang cần có `<main id="main" tabIndex={-1}>`. `AppShell` và đầu trang công khai đã có sẵn; xem `/design-system` (bấm Tab khi vừa mở trang).
@@ -57,7 +57,7 @@ Import từ `@/components/flowy`. Ví dụ đầy đủ nằm ở `client/src/pa
 | `AgentStep` | Một lần AI làm việc trong luồng: các bước, câu hỏi lại (`questions`), Duyệt, Hoàn tác. `state`: `working`, `waiting`, `done`, `undone`, `failed`. |
 | `ResultCard` | Số liệu từ máy chủ, tối đa 3 ô chính, có nguồn và `how` (Cách tính). `details` hiển thị các dòng số tiền bổ sung trong cùng thẻ. `unit: 'count'` dùng cho số lượng. |
 | `DataTable` | Bảng dữ liệu do máy chủ trả về, hiển thị số tiền với `Money`, số lượng riêng, nguồn và cách tính. |
-| `RiskAlert` | Cảnh báo lừa đảo mức `mid` hoặc `high`, danh sách lý do, một hành động an toàn. |
+| `RiskAlert` | Cảnh báo lừa đảo mức `mid` hoặc `high`, danh sách lý do, một hành động an toàn (bỏ `onSafeAction` khi người xem không được xử lý). |
 | `Block*` | Khung chung để tự dựng khối AI mới. |
 
 ## Nhỏ

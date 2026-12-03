@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import jwt from 'jsonwebtoken'
+import { insertOwners } from '../test-support/owners.js'
 
 test('alerts are idempotent, shop-scoped and never change order status', {skip:!process.env.TEST_DATABASE_URL,timeout:30000}, async () => {
   process.env.DATABASE_URL=process.env.TEST_DATABASE_URL
@@ -9,10 +10,11 @@ test('alerts are idempotent, shop-scoped and never change order status', {skip:!
   const shop=randomUUID(),other=randomUUID(),customer=randomUUID(),order=randomUUID(),code=randomUUID()
   const server=createApp().listen(0,'127.0.0.1');await new Promise((resolve)=>server.once('listening',resolve))
   const base=`http://127.0.0.1:${server.address().port}/api`
-  const headers=(id)=>({Authorization:`Bearer ${jwt.sign({shopId:id},env.JWT_SECRET,{subject:randomUUID()})}`})
+  const headers=(id)=>({Authorization:`Bearer ${jwt.sign({shopId:id},env.JWT_SECRET,{subject:id})}`})
   const request=(path,method='GET',id=shop)=>fetch(base+path,{method,headers:headers(id)})
   try {
     await pool.query('INSERT INTO shops (id,name) VALUES ($1,$2),($3,$4)',[shop,'A',other,'B'])
+    await insertOwners(pool, [shop,other])
     await pool.query('INSERT INTO customers (id,shop_id,psid) VALUES ($1,$2,$3)',[customer,shop,randomUUID()])
     await pool.query("INSERT INTO orders (id,shop_id,customer_id,payment_code,status,subtotal,total) VALUES ($1,$2,$3,$4,'AWAITING_PAYMENT',100,100)",[order,shop,customer,code])
     const input={eventKey:randomUUID(),level:'high',title:'Cần kiểm tra',reasons:['Cần xác minh'],orderId:order}
