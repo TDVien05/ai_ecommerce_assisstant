@@ -12,14 +12,14 @@ Cập nhật ngày 30/11/2026, đối chiếu với mã trên nhánh `main` (com
 
 - AI không tự tính tiền. Giá, tổng tiền và phí giao hàng phải do máy chủ trả về.
 - AI không xác nhận đã nhận tiền. Không có công cụ đưa đơn sang `PAID`.
-- Tin gửi khách phải được chủ shop duyệt, **trừ hai ngoại lệ đã quyết định: tin tư vấn cho khách và tin thanh toán kèm mã QR** (xem mục 2.1). Cả hai đã có trong mã; tin thanh toán chỉ tự gửi trong luồng đặt hàng ở mục 2.1.
+- Tin gửi khách phải được chủ shop duyệt, **trừ hai ngoại lệ đã quyết định: tin tư vấn cho khách và tin thanh toán kèm mã QR** (xem mục 2.1). Tin tư vấn tự gửi phải được đối chiếu với dữ liệu sản phẩm. Cả hai đã có trong mã; tin thanh toán chỉ tự gửi trong luồng đặt hàng ở mục 2.1.
 - Cửa hàng được xác định từ phiên đăng nhập hoặc hội thoại trên máy chủ. Mô hình không được truyền mã cửa hàng.
 - Đầu vào được kiểm tra bằng schema `zod`.
 - Không ghi token, khoá, số điện thoại đầy đủ hoặc địa chỉ đầy đủ vào log.
 
 ## 1. Công cụ hiện có
 
-Có 17 công cụ luôn bật: 12 cho trợ lý của chủ shop và 5 cho bot Messenger. Khi `MESSENGER_AUTO_ORDER_ENABLED=true`, bot có thêm `quote_order`, `create_order` và `resend_payment_info` (mục 2.1).
+Có 18 công cụ luôn bật: 12 cho trợ lý của chủ shop và 6 cho bot Messenger. Khi `MESSENGER_AUTO_ORDER_ENABLED=true`, bot có thêm `quote_order`, `create_order` và `resend_payment_info` (mục 2.1).
 
 ### 1.1. Trợ lý của chủ shop (12)
 
@@ -57,13 +57,14 @@ Có 17 công cụ luôn bật: 12 cho trợ lý của chủ shop và 5 cho bot M
 
 Các tên như `add_ledger_entries`, `update_order_status` hay `change_order_details` trong mã là bộ xử lý bên trong của `propose_change`. Mô hình không gọi trực tiếp nên không được tính là công cụ riêng.
 
-### 1.2. Bot Messenger (5)
+### 1.2. Bot Messenger (6)
 
 Khai báo trong `server/src/services/messenger/tools/bot.tools.js`. Bot mặc định tạo bản nháp để chủ shop duyệt. Ở chế độ tự gửi, máy chủ chỉ gửi mẫu đã qua kiểm tra theo [cấu hình Messenger](MESSENGER.md#chế-độ-trả-lời).
 
 | Công cụ | Loại | Việc làm | Giới hạn |
 |---|---|---|---|
 | `search_products` | Đọc | Tìm sản phẩm theo từ khoá, mùa, danh mục, thẻ, giá tối đa | Mặc định chỉ lấy hàng còn tồn |
+| `get_product_info` | Đọc | Xem đầy đủ thông tin shop đã ghi của tối đa 3 sản phẩm | Trường trống thì AI không được đoán |
 | `browse_products` | Đọc | Xem danh mục khi tìm từ khoá không ra hoặc khách hỏi theo nhóm | Mặc định chỉ lấy hàng còn tồn |
 | `get_customer_profile` | Đọc | Xem tên, số điện thoại, địa chỉ của khách đang nhắn | Chưa lưu hoặc sửa được thông tin |
 | `check_payment_status` | Đọc | Xem trạng thái thanh toán theo mã đơn | Cần mã đơn; chỉ xem được đơn của chính khách đó |

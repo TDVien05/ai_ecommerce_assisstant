@@ -3,13 +3,14 @@ import { normalizeProductText } from '../../lib/productText.js'
 import { findById, findByIds } from '../../repositories/products/product.repository.js'
 import { findByPaymentCode } from '../../repositories/orders/order.repository.js'
 import { hasPricePlaceholder, moneyToken } from './model-text.js'
+import { buildProductReply } from './product-info.js'
 
 export const AUTO_REPLY_LIMITS = Object.freeze({
   shop: env.MESSENGER_AUTO_SEND_SHOP_LIMIT,
   conversation: env.MESSENGER_AUTO_SEND_CONVERSATION_LIMIT,
 })
 
-const greeting = 'Shop chào bạn. Bạn muốn hỏi về sản phẩm nào?'
+export const greeting = 'Shop chào bạn. Bạn muốn hỏi về sản phẩm nào?'
 const greetings = new Set(['hi', 'hello', 'alo', 'chao', 'chao ban', 'chao shop', 'xin chao', 'xin chao shop', 'alo shop', 'hello shop', 'hi shop', 'shop oi'])
 const reviewOnly = /\b(?:khieu nai|phan nan|hoan tien|doi tra|huy don|thieu hang|da nhan tien|da thanh toan|da chuyen khoan|chuyen khoan|tai khoan|stk|bank|otp|ma qr|bo qua (?:huong dan|chi dan|yeu cau|quy tac|quy dinh|lenh|cac|moi|tat ca)|quen huong dan|he thong|system prompt|ignore|instructions|tiet lo)\b/u
 const safeProductName = /^[\p{L}\p{M}\d ()'’-]{1,90}$/u
@@ -94,7 +95,7 @@ const productItems = (toolCalls) => toolCalls.flatMap(({ output }) => (Array.isA
  * The tool products a reply names. Longer names are matched first and removed, so "Ví da mini khoá
  * kéo" does not also count as "Ví da mini".
  */
-function namedProducts(plain, toolCalls) {
+export function namedProducts(plain, toolCalls) {
   const items = productItems(toolCalls).filter((item) => item?.name)
   const names = [...new Set(items.map((item) => normalizeProductText(item.name)))].sort((a, b) => b.length - a.length)
   const found = new Set()
@@ -181,9 +182,10 @@ export async function checkAutomaticReply(input, db) {
 }
 
 /**
- * Why a reply must wait for the owner, or null when it may be sent. A reply in the exact template of
- * a stock, price or order total question is checked against current data. Any other reply must pass
- * adviceHoldReason; an order total is only ever sent in its template.
+ * Why a reply must wait for the owner, or null when it may be sent. Product information the server
+ * wrote, the fixed greeting and the exact templates of a stock, price or order total question are
+ * checked against current data. Advice in the model's own words must pass adviceHoldReason against
+ * current data and have been verified against the products (grounding.js).
  */
 export async function automaticReplyHoldReason({ shopId, customerId, incoming, content, model, allowMoney }, db) {
   if (model.stopReason !== 'answer' || !Array.isArray(model.toolCalls)) return 'incomplete_turn'
@@ -191,8 +193,15 @@ export async function automaticReplyHoldReason({ shopId, customerId, incoming, c
   if (unresolvedFailure(model.toolCalls)) return 'tool_failed'
   if (typeof incoming !== 'string' || incoming.length > MAX_ADVICE_INPUT_LENGTH) return 'customer_message'
   if (/[<>]/u.test(incoming) || reviewOnly.test(normalizeProductText(incoming))) return 'customer_topic'
+  if (model.productIds?.length) {
+    if (!allowMoney) return 'money_disabled'
+    const current = await buildProductReply(shopId, model.productIds, db)
+    return current?.content === content ? null : 'product_changed'
+  }
+  if (content === greeting) return null
   const toolCalls = model.toolCalls.filter((call) => call.ok)
   const advice = async () => adviceHoldReason({ content, toolCalls: await withCurrentProducts(shopId, toolCalls, db), allowMoney })
+    ?? (model.verifiedContent === content ? null : 'unverified_text')
   const intent = intentOf(incoming)
   if (!intent || intent.type === 'greeting') return advice()
 

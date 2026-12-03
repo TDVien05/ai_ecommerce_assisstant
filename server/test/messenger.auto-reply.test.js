@@ -140,18 +140,17 @@ test('mặc định, khiếu nại, hoàn tiền, hủy, thiếu hàng, tiêm l�
   assert.equal(calls.callCount(), 0)
 })
 
-test('tin tư vấn đạt kiểm tra được tự gửi', async (t) => {
+test('lời chào và tư vấn đã đối chiếu được tự gửi, tư vấn chưa đối chiếu thì chờ duyệt', async (t) => {
   if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
   const shop = await makeShop(t, { messenger_auto_send: true })
   const calls = mockMeta(t)
-  for (const [incoming, content] of [
-    ['Hi', greeting],
-    ['Bạn có sản phẩm gì', 'Shop có áo thun và quần jean. Bạn đang tìm món nào?'],
-  ]) {
-    const attempt = await prepare(shop, incoming, content)
-    assert.equal((await sendAutomaticBotDraft(shop.id, attempt)).status, 'SENT')
-  }
-  const failedTool = await prepare(shop, 'Bạn có sản phẩm gì', 'Shop có áo thun.')
+  const hello = await prepare(shop, 'Hi', greeting)
+  assert.equal((await sendAutomaticBotDraft(shop.id, hello)).status, 'SENT')
+  const own = await prepare(shop, 'Bạn có sản phẩm gì', 'Shop có áo thun và quần jean. Bạn đang tìm món nào?')
+  assert.equal(await sendAutomaticBotDraft(shop.id, own), null)
+  const checked = await prepare(shop, 'Bạn có sản phẩm gì', 'Bạn đang tìm món nào ạ?')
+  assert.equal((await sendAutomaticBotDraft(shop.id, { ...checked, model: { ...model(), verifiedContent: checked.draft.content } })).status, 'SENT')
+  const failedTool = await prepare(shop, 'Chào shop', greeting)
   assert.equal(await sendAutomaticBotDraft(shop.id, { ...failedTool, model: model([{ ok: false, name: 'search_products' }]) }), null)
   assert.equal(calls.callCount(), 2)
 })
@@ -165,7 +164,7 @@ test('tắt cờ máy chủ thì bot không có công cụ đặt đơn', async 
     seen = { tools: options.tools.map((tool) => tool.name), system: options.messages[0].content }
     return { text: greeting, ...model() }
   } })
-  assert.equal(seen.tools.length, 5)
+  assert.equal(seen.tools.length, 6)
   assert.ok(!['quote_order', 'create_order', 'resend_payment_info'].some((name) => seen.tools.includes(name)))
   assert.ok(seen.system.includes('Không tạo đơn'))
 })
@@ -274,41 +273,108 @@ test('hạn mức hội thoại và toàn shop áp dụng cả khi gửi song so
   assert.equal(calls.callCount(), AUTO_REPLY_LIMITS.conversation)
 })
 
-test('giá và tồn được đọc lại ngay trước khi tự gửi', async (t) => {
-  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+async function walletShop(t) {
   const shop = await makeShop(t, { messenger_auto_send: true, messenger_auto_send_payment: true })
   const productId = randomUUID()
-  await pool.query('INSERT INTO products (id,shop_id,name,price,stock) VALUES ($1,$2,$3,160000,3)', [productId, shop.id, 'Ví da mini'])
-  const found = model([{ ok: true, name: 'search_products', output: { items: [{ productId, name: 'Ví da mini', priceText: '160.000 ₫', stock: 3 }] } }])
-  const reply = 'Shop còn Ví da mini, giá 160.000 ₫. Bạn muốn đặt mua không ạ?'
-  const attempt = async () => ({ ...await prepare(shop, 'Mình muốn mua ví da', reply), model: found })
+  await pool.query('INSERT INTO products (id,shop_id,name,price,stock,description) VALUES ($1,$2,$3,160000,3,$4)',
+    [productId, shop.id, 'Ví da mini', 'Ví da PU, có khóa kéo.'])
+  const found = [{ ok: true, name: 'search_products', output: { items: [{ productId, name: 'Ví da mini', priceText: '160.000 ₫', stock: 3 }] } }]
+  return { shop, productId, found }
+}
+
+const walletReply = 'Ví da mini\nGiá: 160.000 ₫\nTình trạng: còn hàng\nMô tả: Ví da PU, có khóa kéo.\n\nShop chỉ có các thông tin ghi ở trên. Bạn quan tâm mẫu nào ạ?'
+
+test('thông tin sản phẩm được đọc lại ngay trước khi tự gửi', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const { shop, productId, found } = await walletShop(t)
+  const attempt = async () => ({ ...await prepare(shop, 'Mình muốn mua ví da', walletReply), model: { ...model(found), productIds: [productId] } })
   const calls = mockMeta(t)
   assert.equal((await sendAutomaticBotDraft(shop.id, await attempt())).status, 'SENT')
-  for (const change of ['price = 170000', 'price = 160000, stock = 0', 'stock = 3, is_active = false']) {
+  for (const change of ['price = 170000', "price = 160000, description = 'Ví vải.'", "description = 'Ví da PU, có khóa kéo.', stock = 0", 'stock = 3, is_active = false']) {
     await pool.query(`UPDATE products SET ${change} WHERE id = $1`, [productId])
     assert.equal(await sendAutomaticBotDraft(shop.id, await attempt()), null, change)
   }
   assert.equal(calls.callCount(), 1)
 })
 
-test('AI nêu giá chưa tra cứu thì được yêu cầu làm lại, giá đúng được tự gửi', async (t) => {
+test('màu và đặc điểm do mô hình bịa không đến được khách', async (t) => {
   if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
-  const shop = await makeShop(t, { messenger_auto_send: true, messenger_auto_send_payment: true })
-  const productId = randomUUID()
-  await pool.query('INSERT INTO products (id,shop_id,name,price,stock) VALUES ($1,$2,$3,160000,3)', [productId, shop.id, 'Ví da mini'])
+  const { shop, found } = await walletShop(t)
   const chat = await say(shop, 'Mình muốn mua ví da')
-  const found = [{ ok: true, name: 'search_products', output: { items: [{ productId, name: 'Ví da mini', priceText: '160.000 ₫', stock: 3 }] } }]
-  const prompts = []
   const calls = mockMeta(t)
-  const result = await answerCustomer({ shopId: shop.id, ...chat, runAi: async ({ messages: sent }) => {
-    prompts.push(sent[0].content)
-    return prompts.length === 1
-      ? { text: 'Shop còn Ví da mini, giá 50.000 ₫.', ...model() }
-      : { text: 'Shop còn Ví da mini, giá 160.000 ₫.', ...model(found) }
-  } })
-  assert.equal(prompts.length, 2)
-  assert.ok(prompts[1].includes('chưa khớp kết quả công cụ'))
+  const result = await answerCustomer({ shopId: shop.id, ...chat, runAi: async () => (
+    { text: 'Shop còn Ví da mini màu nâu, chống nước, giá 50.000 ₫.', ...model(found) }) })
+  assert.equal(result.draft.content, walletReply)
   assert.equal(result.delivery.status, 'SENT')
-  assert.equal(result.draft.source, 'bot_auto')
   assert.equal(calls.callCount(), 1)
+})
+
+test('AI nêu giá chưa tra cứu thì được yêu cầu làm lại, câu đã đối chiếu được tự gửi', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const { shop, found } = await walletShop(t)
+  const chat = await say(shop, 'Mình muốn mua ví da')
+  const advice = 'Dạ Ví da mini làm từ da PU, có khóa kéo, giá 160.000 ₫. Bạn muốn đặt mua không ạ?'
+  const prompts = []
+  const checked = []
+  mockMeta(t)
+  const result = await answerCustomer({ shopId: shop.id, ...chat,
+    verify: async (input) => { checked.push(input); return true },
+    runAi: async ({ messages: sent }) => {
+      prompts.push(sent[0].content)
+      return prompts.length === 1 ? { text: 'Shop còn Ví da mini, giá 50.000 ₫.', ...model() } : { text: advice, ...model(found) }
+    } })
+  assert.equal(prompts.length, 2)
+  assert.ok(prompts[1].includes('không có trong dữ liệu sản phẩm'))
+  assert.equal(result.draft.content, advice)
+  assert.equal(result.delivery.status, 'SENT')
+  assert.equal(checked.length, 1)
+  assert.equal(checked[0].facts[0].description, 'Ví da PU, có khóa kéo.')
+})
+
+test('lượt đối chiếu bác bỏ thì khách nhận thông tin sản phẩm từ database', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const { shop, found } = await walletShop(t)
+  const chat = await say(shop, 'Ví này đựng được điện thoại không')
+  mockMeta(t)
+  const result = await answerCustomer({ shopId: shop.id, ...chat, verify: async () => false,
+    runAi: async () => ({ text: 'Dạ Ví da mini còn mới, đựng vừa điện thoại ạ.', ...model(found) }) })
+  assert.equal(result.draft.content, walletReply)
+  assert.equal(result.delivery.status, 'SENT')
+})
+
+test('câu ghi nhận yêu cầu đã đối chiếu được gửi nguyên văn', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const { shop, found } = await walletShop(t)
+  const chat = await say(shop, 'Mình muốn mua 2 cái Ví da mini')
+  mockMeta(t)
+  const text = 'Dạ bạn muốn mua 2 Ví da mini, bạn cho shop xin thông tin nhận hàng nhé.'
+  const result = await answerCustomer({ shopId: shop.id, ...chat, verify: async () => true, runAi: async () => ({ text, ...model(found) }) })
+  assert.equal(result.draft.content, text)
+  assert.equal(result.delivery.status, 'SENT')
+})
+
+test('tắt tự gửi tin thanh toán thì câu có giá chờ duyệt, không gọi lượt đối chiếu', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const { shop, found } = await walletShop(t)
+  await pool.query('UPDATE shops SET messenger_auto_send_payment = false WHERE id = $1', [shop.id])
+  const chat = await say(shop, 'Ví da mini giá bao nhiêu')
+  const calls = mockMeta(t)
+  const text = 'Dạ Ví da mini giá 160.000 ₫.'
+  const result = await answerCustomer({ shopId: shop.id, ...chat,
+    verify: async () => assert.fail('không cần đối chiếu'), runAi: async () => ({ text, ...model(found) }) })
+  assert.equal(result.draft.content, text)
+  assert.equal(result.draft.status, 'DRAFT')
+  assert.equal(calls.callCount(), 0)
+})
+
+test('lượt đối chiếu bác bỏ câu chỉ ghi nhận yêu cầu thì giữ nguyên văn chờ duyệt', async (t) => {
+  if (!postgresReady) return t.skip('PostgreSQL không truy cập được')
+  const { shop, found } = await walletShop(t)
+  const chat = await say(shop, 'Mình muốn mua 2 cái Ví da mini')
+  const calls = mockMeta(t)
+  const text = 'Dạ bạn muốn mua 2 Ví da mini, bạn cho shop xin thông tin nhận hàng nhé.'
+  const result = await answerCustomer({ shopId: shop.id, ...chat, verify: async () => false, runAi: async () => ({ text, ...model(found) }) })
+  assert.equal(result.draft.content, text)
+  assert.equal(result.draft.status, 'DRAFT')
+  assert.equal(calls.callCount(), 0)
 })
