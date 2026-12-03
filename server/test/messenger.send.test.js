@@ -408,6 +408,52 @@ test('hộp thư giới hạn 20 dòng, cách ly cửa hàng và chỉ trả d�
   assert.equal(latest.find((line) => line.status === 'DRAFT').id, draft.id)
 })
 
+test('hộp thư không để tin shop đẩy tin khách ra ngoài và tải thêm được tin cũ', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const { conversationId } = await startConversation(owner, new Date())
+  const path = `/${conversationId}/messages`
+  // 25 câu trả lời cũ của shop, sau đó khách nhắn thêm 5 tin mới hơn.
+  await pool.query(
+    `INSERT INTO messages (conversation_id, role, content, created_at)
+     SELECT $1, 'assistant', 'Shop trả lời ' || n, now() - interval '2 hours' + n * interval '1 second' FROM generate_series(1,25) n`,
+    [conversationId],
+  )
+  await pool.query(
+    `INSERT INTO messages (conversation_id, role, content, created_at)
+     SELECT $1, 'user', 'Khách nhắn ' || n, now() + n * interval '1 millisecond' FROM generate_series(1,5) n`,
+    [conversationId],
+  )
+  const latest = await inbox(owner, { path })
+  assert.equal(latest.items.length, 20)
+  assert.equal(latest.hasMore, true)
+  assert.deepEqual(latest.items.slice(-5).map((line) => line.content), [1, 2, 3, 4, 5].map((n) => `Khách nhắn ${n}`))
+  const all = await inbox(owner, { path: `${path}?limit=40` })
+  assert.equal(all.items.length, 31)
+  assert.equal(all.hasMore, false)
+  assert.equal(all.items.filter((line) => line.role === 'user').length, 6)
+  assert.equal((await inbox(owner, { path: `${path}?limit=31` })).hasMore, false)
+  assert.equal((await inbox(owner, { path: `${path}?limit=30` })).hasMore, true)
+  for (const bad of ['limit=5', 'limit=1001', 'limit=abc', 'page=2']) {
+    assert.equal((await inbox(owner, { path: `${path}?${bad}` })).status, 400, bad)
+  }
+})
+
+test('chỗ giá cần tra lại không được gửi cho khách', async (t) => {
+  if (!base) return t.skip('PostgreSQL không truy cập được')
+  const owner = await makeOwner(t)
+  const draft = await makeDraft(owner)
+  const calls = mockMeta(t)
+  await pool.query("UPDATE messenger_outbox SET content = 'Ví giá [giá cũ, cần tra lại] ạ.' WHERE id = $1", [draft.id])
+  assert.equal((await act(owner, draft.id, 'approve')).status, 400)
+  const path = `/${draft.conversation_id}/messages`
+  const body = { content: 'Giá [giá cũ, cần tra lại]', requestId: randomUUID() }
+  assert.equal((await inbox(owner, { path, method: 'POST', body })).status, 400)
+  assert.equal(calls.length, 0)
+  assert.equal((await act(owner, draft.id, 'approve', { content: 'Ví giá 160.000 ₫ ạ.' })).draft.status, 'SENT')
+  assert.equal(calls.length, 1)
+})
+
 test('tin chủ tự gõ dùng đường gửi chung và chống trùng theo mã yêu cầu', async (t) => {
   if (!base) return t.skip('PostgreSQL không truy cập được')
   const owner = await makeOwner(t)

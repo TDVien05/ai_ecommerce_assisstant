@@ -7,7 +7,7 @@ export const messengerRouter = Router()
 
 messengerRouter.get('/conversations', validator.inboxQuery, controller.listConversations)
 messengerRouter.post('/conversations/:id/profile-image-error', validator.conversationId, validator.profileImageBody, controller.reportProfileImageError)
-messengerRouter.get('/conversations/:id/messages', validator.conversationId, controller.listMessages)
+messengerRouter.get('/conversations/:id/messages', validator.conversationId, validator.timelineQuery, controller.listMessages)
 messengerRouter.post('/conversations/:id/messages', validator.conversationId, validator.sendBody, controller.sendOwnerMessage)
 
 messengerRouter.patch(

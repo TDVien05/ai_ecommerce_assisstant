@@ -21,14 +21,21 @@ export async function getConversations(shopId, { refreshProfiles } = {}) {
 
 export { reportProfileImageError }
 
-export async function getMessages(shopId, conversationId) {
+export async function getMessages(shopId, conversationId, { limit = 20 } = {}) {
   if (!await conversationRepo.findById(shopId, conversationId)) {
     throw notFound('Không tìm thấy hội thoại.')
   }
-  const rows = await outbox.listTimeline(shopId, conversationId)
-  return rows.map((row) => ({
-    id: row.id, role: row.role, content: row.content ?? '', createdAt: row.created_at,
-    source: row.source, status: row.status, failureReason: row.failure_reason,
-    failureMessage: deliveryFailureMessage(row.failure_reason), canRetry: row.can_retry,
-  }))
+  // One extra row tells whether older history exists; drafts are always kept.
+  const rows = await outbox.listTimeline(shopId, conversationId, { limit: limit + 1 })
+  const hasMore = rows.length > limit
+  const extra = rows.findIndex((row) => row.status !== 'DRAFT')
+  if (hasMore && extra >= 0) rows.splice(extra, 1)
+  return {
+    hasMore,
+    items: rows.map((row) => ({
+      id: row.id, role: row.role, content: row.content ?? '', createdAt: row.created_at,
+      source: row.source, status: row.status, failureReason: row.failure_reason,
+      failureMessage: deliveryFailureMessage(row.failure_reason), canRetry: row.can_retry,
+    })),
+  }
 }

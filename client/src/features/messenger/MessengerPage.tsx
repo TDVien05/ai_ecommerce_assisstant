@@ -23,8 +23,10 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
 })
 const time = (value: string) => dateTime.format(new Date(value))
 const FALLBACK_REFRESH_MS = 12_000
+const PAGE_SIZE = 20
+const MAX_LINES = 1000
 type InboxItem = Conversation & { unread?: boolean }
-type Timeline = { id: string; items: ChatLine[]; requests: OrderRequest[] }
+type Timeline = { id: string; limit: number; hasMore: boolean; items: ChatLine[]; requests: OrderRequest[] }
 type DraftEdit = { conversationId: string; text: string }
 
 function visibleAnchor(container: HTMLElement, retained: Set<string>) {
@@ -52,6 +54,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   const [historyRevision, setHistoryRevision] = useState(0)
+  const [limit, setLimit] = useState(PAGE_SIZE)
   const [newMessages, setNewMessages] = useState(false)
   const attempts = useRef(new Map<string, string>())
   const activeId = useRef<string | null>(null)
@@ -146,7 +149,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       if (!request.signal.aborted) setError('Không tải được đơn chờ xác nhận.')
       return loadedHistory.current?.id === selected ? loadedHistory.current.requests : []
     })
-    Promise.all([inbox.messages(selected, request.signal), requests]).then(([{ items: next }, found]) => {
+    Promise.all([inbox.messages(selected, request.signal, limit), requests]).then(([{ items: next, hasMore = false }, found]) => {
       if (request.signal.aborted || selected !== activeId.current) return
       setHistoryError(null)
       const previous = loadedHistory.current
@@ -154,11 +157,13 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       if (previous?.id === selected && !pinned.current && pane) {
         savedAnchor.current = visibleAnchor(pane, new Set(next.map((line) => line.id)))
         const existing = new Set(previous.items.map((line) => line.id))
-        if (next.some((line) => !existing.has(line.id))) setNewMessages(true)
+        // Tin cũ vừa tải thêm không phải tin mới.
+        const oldest = previous.items.find((line) => line.status !== 'DRAFT')?.createdAt ?? ''
+        if (next.some((line) => !existing.has(line.id) && line.createdAt >= oldest)) setNewMessages(true)
       } else {
         savedAnchor.current = null
       }
-      const result = { id: selected, items: next, requests: found }
+      const result = { id: selected, limit, hasMore, items: next, requests: found }
       loadedHistory.current = result
       setHistory(result)
     }).catch((err: unknown) => {
@@ -167,7 +172,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
       }
     })
     return () => request.abort()
-  }, [inbox, historyRevision, selected])
+  }, [inbox, historyRevision, limit, selected])
 
   useLayoutEffect(() => {
     const pane = timeline.current
@@ -200,6 +205,7 @@ export function MessengerPage({ demo }: { demo: boolean }) {
     activeId.current = id
     pinned.current = true
     setNewMessages(false)
+    setLimit(PAGE_SIZE)
     setSelected(id)
     setItems((previous) => previous?.map((item) => item.id === id ? { ...item, unread: false } : item) ?? null)
     setError('')
@@ -321,6 +327,16 @@ export function MessengerPage({ demo }: { demo: boolean }) {
                 >
                   {!lines && historyError?.id !== selected && <p role="status">Đang tải tin nhắn…</p>}
                   {lines?.length === 0 && <p className="text-muted-foreground">Chưa có tin nhắn.</p>}
+                  {!!lines && history?.hasMore && history.limit < MAX_LINES && <Button
+                    variant="outline"
+                    className="shrink-0 self-center first:mt-auto"
+                    disabled={history.limit < limit && historyError?.id !== selected}
+                    onClick={() => {
+                      setHistoryError(null)
+                      setLimit(Math.min(history.limit + PAGE_SIZE, MAX_LINES))
+                      setHistoryRevision((value) => value + 1)
+                    }}
+                  >Xem tin cũ hơn</Button>}
                   {lines?.map((line, index) => {
                     const incoming = line.role === 'user'
                     const startsGroup = lines[index - 1]?.role !== line.role

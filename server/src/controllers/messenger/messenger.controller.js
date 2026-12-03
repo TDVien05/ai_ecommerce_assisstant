@@ -37,7 +37,7 @@ export async function reportProfileImageError(req, res) {
 }
 
 export async function listMessages(req, res) {
-  res.json({ items: await inbox.getMessages(req.auth.shopId, req.params.id) })
+  res.json(await inbox.getMessages(req.auth.shopId, req.params.id, req.query))
 }
 
 export async function sendOwnerMessage(req, res) {

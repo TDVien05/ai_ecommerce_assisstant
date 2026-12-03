@@ -56,7 +56,7 @@ Chỉ chạy khi `MESSENGER_AUTO_ORDER_ENABLED=true`. Luồng và điều kiện
 
 - Webhook kiểm chữ ký trên nội dung gốc, sau đó tách từng sự kiện và lưu theo `mid` hoặc khóa postback. Sự kiện lặp lại được bỏ qua. Trang xác định cửa hàng và mỗi hội thoại xác định một người nhận. Xem [hợp đồng sự kiện](events.md).
 - Tin của khách được xử lý như dữ liệu bên ngoài. Bot lưu bản nháp mới vào `messenger_outbox`, thay thế bản nháp đang chờ của cùng hội thoại. Trạng thái tạm dừng AI và hạn mức theo cửa hàng được kiểm trước khi gọi mô hình.
-- Chủ cửa hàng chỉnh và duyệt nháp trong hộp thư hoặc ngay trên thẻ chat. Gửi tin tự gõ cũng đi qua outbox. Hộp thư hiển thị tối đa 20 hội thoại và 20 mục lịch sử mỗi lần tải.
+- Chủ cửa hàng chỉnh và duyệt nháp trong hộp thư hoặc ngay trên thẻ chat. Gửi tin tự gõ cũng đi qua outbox. Tin còn cụm “[giá cũ, cần tra lại]” không gửi được cho tới khi chủ cửa hàng thay bằng giá đúng. Hộp thư hiển thị tối đa 20 hội thoại. Khung tin nhắn tải 20 mục mới nhất; nút **Xem tin cũ hơn** tải thêm từ dữ liệu Flowy đã lưu, tối đa 1000 mục.
 - Khi duyệt, máy chủ xét lần tương tác đến gần nhất đã xác minh thuộc đúng Trang. Flowy dùng cửa sổ trả lời 24 giờ. Tin mô phỏng và tin cũ thiếu dấu nguồn Trang không mở cửa sổ này. [Meta Page Messages](https://developers.facebook.com/docs/graph-api/reference/page/messages/)
 - Máy chủ gọi Meta sau khi duyệt hoặc kiểm tra đủ điều kiện tự gửi, và một tiến trình đã nhận quyền gửi trong outbox. `SENT` cần mã tin của Meta. Hộp thư ghi **Đã tự gửi** cho tin bot được Meta xác nhận. Lượt gửi bị từ chối có thể được thử lại thủ công từ hộp thư. Với kết quả chưa rõ, kiểm tra cuộc trò chuyện trên Facebook trước khi gửi lại. Tin đã gửi không thể hoàn tác.
 

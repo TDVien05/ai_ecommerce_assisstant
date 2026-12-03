@@ -122,10 +122,10 @@ Tệp nhập có dòng đầu là tiêu đề, nhận các cột `Tên sản ph�
 | POST | `/api/messenger/order-requests/:id/reject` | Rejects a pending request; nothing is sent to the customer → `{ request }`. |
 | PUT | `/api/shop/messenger/reply-mode` | `{ autoSend, autoSendPayment, autoOrder?, password? }` updates the shop's preferences (turning `autoOrder` on also needs the password, a bank account, a dispatch province and SePay; leaving it out keeps it). The response and the GET also carry `autoOrder`, `orderingServerEnabled` and `orderingMissing`. Enabling either setting requires the owner password. Enabling payment auto-send requires an already enabled auto-send setting. |
 | GET | `/api/messenger/conversations` | Up to 20 recent conversations with `id`, `customerName`, `aiPaused`, `lastMessage`, `updatedAt` and `pendingDrafts`. |
-| GET | `/api/messenger/conversations/:id/messages` | Up to 20 transcript items and drafts, ordered chronologically. Pending drafts are included first when selecting the items. |
+| GET | `/api/messenger/conversations/:id/messages` | The newest transcript items and drafts, ordered chronologically → `{ items, hasMore }`. `?limit=` sets how many (20 to 1000, default 20). Pending drafts are included first when selecting the items. |
 | POST | `/api/messenger/conversations/:id/messages` | `{ content, requestId }` sends an owner-written message. Keep the same UUID across retries for the same submission. Returns `{ draft }`. |
 | PATCH | `/api/messenger/conversations/:id` | `{ aiPaused: true }` pauses the bot for this conversation |
-| POST | `/api/messenger/drafts/:id/approve` | Optional `{ content }` to edit the text before approving. Returns `{ draft }`. |
+| POST | `/api/messenger/drafts/:id/approve` | Optional `{ content }` to edit the text before approving. Returns `{ draft }`. Text still holding the old-price mask returns `400 PRICE_PLACEHOLDER_LEFT` (also for an owner-written message). |
 | POST | `/api/messenger/drafts/:id/reject` | Dismisses a pending draft. Returns `{ draft }`. |
 | POST | `/api/messenger/drafts/:id/retry` | An explicit retry of a `FAILED` attempt. Each failed attempt can create one successor. Returns `{ draft }`. |
 

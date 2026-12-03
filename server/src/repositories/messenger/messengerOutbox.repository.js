@@ -12,7 +12,7 @@ export async function pendingBotDrafts(shopId, db) {
   return rows[0] ?? null
 }
 
-export async function listTimeline(shopId, conversationId, db) {
+export async function listTimeline(shopId, conversationId, { limit = 20 } = {}, db) {
   requireShopId(shopId)
   const { rows } = await query(
     `WITH timeline AS (
@@ -34,9 +34,10 @@ export async function listTimeline(shopId, conversationId, db) {
           AND o.failure_reason IS DISTINCT FROM 'SUPERSEDED'
      )
      SELECT * FROM (
-       SELECT * FROM timeline ORDER BY (status = 'DRAFT') DESC NULLS LAST, created_at DESC, id DESC LIMIT 20
+       -- A customer row has no status: IS TRUE keeps it ranked by time instead of after every shop row.
+       SELECT * FROM timeline ORDER BY (status = 'DRAFT') IS TRUE DESC, created_at DESC, id DESC LIMIT $3
      ) recent ORDER BY created_at, id`,
-    [shopId, conversationId], db,
+    [shopId, conversationId, limit], db,
   )
   return rows
 }

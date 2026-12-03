@@ -19,6 +19,10 @@ export const inboxQuery = validate(
   z.object({ refreshProfiles: z.literal('1').optional() }).strict(), 'query', 'Yêu cầu tải hộp thư không hợp lệ.',
 )
 
+export const timelineQuery = validate(
+  z.object({ limit: z.coerce.number().int().min(20).max(1000).optional() }).strict(), 'query', 'Yêu cầu tải tin nhắn không hợp lệ.',
+)
+
 export const profileImageBody = validate(
   z.object({ version: z.iso.datetime() }).strict(), 'body', 'Phiên bản ảnh không hợp lệ.',
 )

@@ -1,6 +1,7 @@
 import * as messageRepo from '../../repositories/messenger/message.repository.js'
 import * as outbox from '../../repositories/messenger/messengerOutbox.repository.js'
 import * as shopRepo from '../../repositories/shop/shop.repository.js'
+import * as productRepo from '../../repositories/products/product.repository.js'
 import { runToolLoop, loadPrompt, wrapUntrusted, isAiUnavailable } from '../ai/index.js'
 import { sendAutomaticBotDraft, sendOrderFlowDraft, sendOrderMessages, sendingPage } from './send.service.js'
 import { env } from '../../config/env.js'
@@ -8,7 +9,7 @@ import { askedProvinceQuestion, openQuoteMessage, orderMessageKeys, quoteOrder }
 import { describeOrderState } from '../orders/order-state.service.js'
 import { createOrderTool, orderTools } from './tools/order.tools.js'
 import { isOrderAgreement, isPlainYes } from './order-agreement.js'
-import { looksLikeOrderMessage, maskOldAmounts, QUOTE_PLACEHOLDER } from './model-text.js'
+import { hasPricePlaceholder, looksLikeOrderMessage, maskOldAmounts, QUOTE_PLACEHOLDER } from './model-text.js'
 import { adviceHoldReason, greeting, namedProducts } from './auto-reply-policy.js'
 import { buildProductReply } from './product-info.js'
 import { findTurnFacts, ungroundedTerms, verifyReply } from './grounding.js'
@@ -23,6 +24,7 @@ import { requestProactiveScan } from '../assistant/proactive.service.js'
 const HISTORY_LIMIT = 20
 const UNVERIFIED_REASONS = new Set(['unverified_amount', 'stock_claim', 'price_placeholder'])
 const VERIFY_FACTS = '# Lưu ý của máy chủ cho lượt này\nCâu trả lời vừa rồi bị bỏ vì có thông tin không có trong dữ liệu sản phẩm. Gọi `search_products`, rồi `get_product_info`, và chỉ nói những gì công cụ trả về. Dữ liệu không ghi thì nói shop chưa ghi thông tin đó. Không dùng thông tin trong tin cũ.'
+const COPIED_PLACEHOLDER = 'Cụm “[giá cũ, cần tra lại]” không phải giá: không chép lại, lấy giá từ công cụ.'
 const PRODUCT_SEARCHES = new Set(['search_products', 'browse_products'])
 
 // Words that state something about a product. Accented, so "mẫu" does not read as "màu".
@@ -35,6 +37,13 @@ function productsToShow(turn, content, toolCalls) {
   if (toolCalls.some((call) => call.name === 'check_payment_status')) return []
   const searched = toolCalls.filter((call) => call.ok && PRODUCT_SEARCHES.has(call.name))
   return [...new Set(namedProducts(normalizeProductText(content), searched).map((item) => item.productId).filter(Boolean))]
+}
+
+/** Products of the shop a reply names, for a turn that copied an old price without looking anything up. */
+async function namedInCatalog(shopId, content) {
+  const rows = await productRepo.search(shopId, { inStockOnly: false, limit: 200 })
+  const items = rows.map((row) => ({ productId: row.id, name: row.name }))
+  return namedProducts(normalizeProductText(content), [{ output: { items } }]).map((item) => item.productId)
 }
 
 /** Colours, materials, features or sizes in the reply that the product data does not record. */
@@ -75,7 +84,9 @@ async function checkAdvice({ shopId, content, model, turn, verify }) {
   const claims = productClaim.test(content.normalize('NFC'))
     || (await unknownTerms(shopId, content, toolCalls.filter((call) => call.ok))).length > 0
   if (!claims) return { content, model }
-  const reply = await buildProductReply(shopId, productsToShow(turn, content, toolCalls))
+  let ids = productsToShow(turn, content, toolCalls)
+  if (!ids.length && hasPricePlaceholder(content)) ids = await namedInCatalog(shopId, content)
+  const reply = await buildProductReply(shopId, ids)
   return reply ? { content: reply.content, model: { ...model, productIds: reply.productIds } } : { content, model }
 }
 
@@ -216,7 +227,7 @@ export async function answerCustomer({
         await askAgain(NO_OWN_QUOTE)
       } else if (!handover && await invented()) {
         logger.warn({ shopId, conversationId }, 'bot stated something the product data does not, asking again')
-        await askAgain(VERIFY_FACTS)
+        await askAgain(hasPricePlaceholder(content) ? `${VERIFY_FACTS} ${COPIED_PLACEHOLDER}` : VERIFY_FACTS)
       }
       if (ordering && wroteOwnQuote()) {
         logger.warn({ shopId, conversationId }, 'bot wrote its own order message, handing over to the owner')
