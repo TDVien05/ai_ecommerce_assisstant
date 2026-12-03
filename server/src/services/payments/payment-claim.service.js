@@ -71,6 +71,17 @@ async function openCase(shopId, order, assessment, inboundMid, reading) {
 }
 
 /**
+ * A picture is a receipt when the server asked for one, or when the customer says they have paid in
+ * the messages still waiting for an answer: both are often sent together, before the shop can ask.
+ */
+function expectsReceipt(history, order) {
+  const asked = texts.askReceipt(order.payment_code)
+  if (history.some((row) => row.role === 'assistant' && row.content === asked)) return true
+  const answered = history.findLastIndex((row) => row.role === 'assistant')
+  return history.slice(answered + 1).some((row) => row.role === 'user' && isPaymentClaim(row.content))
+}
+
+/**
  * Answer a turn about a payment, or null to leave it to the usual bot.
  * @returns {Promise<{ reply: string, handover: boolean } | null>}
  */
@@ -83,8 +94,8 @@ export async function answerPaymentTurn({ shopId, psid, history, inboundMid, rea
     const reply = statusReply(order)
     return reply && { reply, handover: false }
   }
-  // Only a picture the server asked for is a receipt; any other photo goes to the usual bot.
-  if (!order || !history.some((row) => row.role === 'assistant' && row.content === texts.askReceipt(order.payment_code))) return null
+  // Any other photo goes to the usual bot.
+  if (!order || !expectsReceipt(history, order)) return null
   if (!UNPAID.has(order.status)) {
     const reply = statusReply(order)
     return reply && { reply, handover: false }

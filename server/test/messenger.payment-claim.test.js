@@ -212,6 +212,34 @@ dbTest('ảnh khi chưa được xin không đưa qua Vision; ảnh không phả
   assert.equal(await paused(chat), false)
 })
 
+/** A customer message that arrived before the bot answered the one ahead of it. */
+const unanswered = (shop, chat, content) => messages.createAt(shop.id, {
+  conversationId: chat.conversationId, mid: randomUUID(), role: 'user', content, messengerPageId: shop.fb_page_id,
+})
+
+dbTest('báo đã chuyển rồi gửi ảnh ngay: ảnh sai mở cảnh báo và tạm dừng bot', async (t) => {
+  const shop = await makeShop(t)
+  const meta = mockMeta(t)
+  const chat = await makeCustomerOrder(shop)
+  await unanswered(shop, chat, 'Em chuyển rồi, lên đơn cho em nhé')
+  await turn(shop, chat, `[image] ${IMAGE}`, seen(shop, chat, { note: 'chuyen tien' }))
+  assert.equal(meta.sent.length, 1)
+  assert.ok(meta.sent[0].includes('chủ shop sẽ kiểm tra'))
+  assert.deepEqual(await orderRow(chat), { status: 'AWAITING_PAYMENT', risk_level: 'HIGH' })
+  assert.equal(await paused(chat), true)
+  assert.equal((await listAlerts(shop.id, { status: 'OPEN' })).length, 1)
+})
+
+dbTest('báo đã chuyển rồi gửi ảnh khác: xin ảnh giao dịch', async (t) => {
+  const shop = await makeShop(t)
+  const meta = mockMeta(t)
+  const chat = await makeCustomerOrder(shop)
+  await unanswered(shop, chat, 'em ck rồi')
+  await turn(shop, chat, `[image] ${IMAGE}`, { content: JSON.stringify({ isReceipt: false }) })
+  assert.ok(meta.sent[0].startsWith('Ảnh này chưa phải ảnh giao dịch'))
+  assert.equal(await paused(chat), false)
+})
+
 dbTest('mô hình tra trạng thái cho câu về chuyển khoản: lời trả lời vẫn do máy chủ viết', async (t) => {
   const shop = await makeShop(t)
   const meta = mockMeta(t)
