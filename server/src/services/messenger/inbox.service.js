@@ -34,6 +34,7 @@ export async function getMessages(shopId, conversationId, { limit = 20 } = {}) {
     hasMore,
     items: rows.map((row) => ({
       id: row.id, role: row.role, content: row.content ?? '', createdAt: row.created_at,
+      imageUrl: row.image_url ?? null,
       source: row.source, status: row.status, failureReason: row.failure_reason,
       failureMessage: deliveryFailureMessage(row.failure_reason), canRetry: row.can_retry,
     })),

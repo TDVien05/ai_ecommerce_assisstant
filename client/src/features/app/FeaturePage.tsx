@@ -3,7 +3,6 @@ import { TransactionsPanel } from '@/features/transactions/TransactionsPanel'
 import { OrdersPage } from '@/features/orders/OrdersPage'
 import { ProductsPage } from '@/features/products/ProductsPage'
 import { LedgerPanel } from '@/features/ledger/LedgerPanel'
-import { ReportsPage } from '@/features/reports/ReportsPage'
 import { AlertsPage } from '@/features/alerts/AlertsPage'
 import { TemplatesPage } from '@/features/ledgerTemplates/TemplatesPage'
 import { ThresholdCard } from '@/features/ledgerTemplates/ThresholdCard'
@@ -14,6 +13,10 @@ import { FacebookSettings } from '@/features/settings/FacebookSettings'
 import { BankSettings } from '@/features/settings/BankSettings'
 import { MemorySettings } from '@/features/settings/MemorySettings'
 import { isReal } from '@/lib/realApi'
+import { lazy, Suspense } from 'react'
+
+// Biểu đồ và bảng của trang Báo cáo nặng nên chỉ tải khi mở trang.
+const ReportsPage = lazy(() => import('@/features/reports/ReportsPage').then((module) => ({ default: module.ReportsPage })))
 
 /** Trang chức năng. "Sổ thu chi" có danh sách giao dịch; phần còn lại chưa nối dữ liệu. */
 export function FeaturePage({ id, title, about, allowMock }: { id: string; title: string; about: string; allowMock: boolean }) {
@@ -50,7 +53,7 @@ export function FeaturePage({ id, title, about, allowMock }: { id: string; title
         ) : id === 'products' ? (
           <ProductsPage />
         ) : id === 'reports' ? (
-          <ReportsPage />
+          <Suspense fallback={<p role="status">Đang tải báo cáo…</p>}><ReportsPage /></Suspense>
         ) : id === 'fraud' ? (
           <>{!isReal('alerts') && <p className="text-sm text-muted-foreground">Dữ liệu mẫu.</p>}<AlertsPage /></>
         ) : id === 'messenger' ? (

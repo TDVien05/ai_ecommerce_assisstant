@@ -9,6 +9,7 @@ function find(id: string): Alert {
 }
 export const mockAlerts: AlertsApi = {
   async list(query = {}) { return respond({ items: store.alerts.filter((alert) => !query.status || alert.status === query.status) }) },
+  async get(id) { return respond({ alert: find(id), receipt: null }) },
   async hold(id) {
     const alert = find(id)
     if (alert.status !== 'OPEN') throw new ApiError(409, 'ALERT_CLOSED', 'Cảnh báo đã được xử lý.')

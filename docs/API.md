@@ -166,4 +166,4 @@ The implemented finance types are defined in `client/src/lib/finance/types.ts`. 
 
 ### Cảnh báo trợ lý
 
-`GET /api/alerts?status=OPEN|HELD|DISMISSED` trả `{ items: Alert[] }`. `POST /api/alerts/:id/hold` và `/dismiss` trả `{ alert }`; chỉ đổi trạng thái cảnh báo, trả 404 nếu khác cửa hàng và 409 nếu đã xử lý. `POST /api/assistant/alerts/:id/safe-action` chuyển cảnh báo sang HELD. `POST /api/assistant/notices/:id/dismiss` chỉ tắt thông báo trong chat; không đổi trạng thái cảnh báo hoặc đơn.
+`GET /api/alerts?status=OPEN|HELD|DISMISSED` trả `{ items: Alert[] }`. `GET /api/alerts/:id` trả `{ alert, receipt }`; `receipt` chỉ có ở cảnh báo ảnh chuyển khoản: `{ conversationId, imageUrl, receivedAt, reading: { amount, receiverAccount, note, time } | null }` (`reading` là nội dung AI đọc từ ảnh, có thể sai). `POST /api/alerts/:id/hold` và `/dismiss` trả `{ alert }`; chỉ đổi trạng thái cảnh báo, trả 404 nếu khác cửa hàng và 409 nếu đã xử lý. `POST /api/assistant/alerts/:id/safe-action` chuyển cảnh báo sang HELD. `POST /api/assistant/notices/:id/dismiss` chỉ tắt thông báo trong chat; không đổi trạng thái cảnh báo hoặc đơn.

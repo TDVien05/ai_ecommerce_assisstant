@@ -8,6 +8,7 @@ import * as fraudRepo from '../../repositories/payments/fraudCheck.repository.js
 import { withTransaction } from '../../repositories/database.js'
 import { createAlert, publishAlert } from '../alerts/alerts.service.js'
 import { assessReceipt, readReceipt } from './receipt.service.js'
+import { imageUrlOf } from './receipt-image.js'
 import * as texts from '../messenger/order-messages.js'
 import { normalizeProductText } from '../../lib/productText.js'
 
@@ -37,8 +38,6 @@ const received = /\b(?:nhan|thay|co)\b[a-z ]*\b(?:tien|ck|chuyen khoan)\b[a-z ]*
 /** Asks whether the shop got the money, so a status lookup by the model answers it. */
 export const asksIfReceived = (text) => received.test(plain(text))
 
-export const imageUrlOf = (text) => /^\[image\] (https:\/\/\S+)$/.exec(String(text ?? ''))?.[1] ?? null
-
 async function latestOrder(shopId, psid) {
   const customer = await customerRepo.findByPsid(shopId, psid)
   return customer ? orderRepo.findLatestForCustomer(shopId, customer.id) : null
@@ -51,7 +50,7 @@ export function statusReply(order) {
   return UNPAID.has(order.status) ? texts.askReceipt(order.payment_code) : null
 }
 
-async function openCase(shopId, order, assessment, inboundMid) {
+async function openCase(shopId, order, assessment, inboundMid, reading) {
   const result = await withTransaction(async (db) => {
     // The bank's webhook may have arrived while the picture was being read.
     const current = await orderRepo.findOrder(shopId, order.payment_code, db, true)
@@ -59,7 +58,7 @@ async function openCase(shopId, order, assessment, inboundMid) {
     await orderRepo.setRiskLevel(shopId, order.id, assessment.level === 'high' ? 'HIGH' : 'MEDIUM', db)
     await fraudRepo.record(shopId, {
       provider: 'messenger', externalId: inboundMid, level: assessment.level === 'high' ? 'HIGH' : 'MEDIUM',
-      rule: 'transfer_receipt', reason: assessment.reasons.join(' ').slice(0, 1000), metadata: { orderId: order.id },
+      rule: 'transfer_receipt', reason: assessment.reasons.join(' ').slice(0, 1000), metadata: { orderId: order.id, reading },
     }, db)
     return createAlert(shopId, {
       eventKey: `receipt:${order.id}`, level: assessment.level, orderId: order.id,
@@ -98,7 +97,7 @@ export async function answerPaymentTurn({ shopId, psid, history, inboundMid, rea
     return { reply: texts.notAReceipt(order.payment_code), handover: false }
   }
   const shop = await shopRepo.findForPayment(shopId)
-  const outcome = await openCase(shopId, order, assessReceipt(seen, { order, accountNumber: shop?.bank_account_number }), inboundMid)
+  const outcome = await openCase(shopId, order, assessReceipt(seen, { order, accountNumber: shop?.bank_account_number }), inboundMid, seen)
   if (outcome.paid) {
     const reply = statusReply(outcome.paid)
     return reply && { reply, handover: false }

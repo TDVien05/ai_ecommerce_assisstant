@@ -89,7 +89,22 @@ try {
     await page.getByText(data.note, { exact: true }).first().waitFor()
     await page.getByRole('button', { name: 'Báo cáo', exact: true }).click()
     await page.getByRole('heading', { name: 'Báo cáo' }).waitFor()
+    // Biểu đồ Recharts, bảng Grid Lite (shadow DOM) và hai file xuất.
+    await page.locator('.recharts-bar-rectangle').first().waitFor()
+    const dayGrid = page.locator('igc-grid-lite[aria-label="Doanh thu theo ngày"]')
+    const today = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' })
+    await dayGrid.getByText(today, { exact: true }).waitFor()
+    assert((await dayGrid.getByText(today, { exact: true }).boundingBox()).height > 0, 'Bảng báo cáo không hiện hàng')
+    for (const [name, magic] of [['Xuất PDF', '%PDF'], ['Xuất Excel', 'PK']]) {
+      const waiting = page.waitForEvent('download')
+      await page.getByRole('button', { name, exact: true }).click()
+      const path = `/tmp/report-${cycle}-${magic === 'PK' ? 'xlsx' : 'pdf'}`
+      await (await waiting).saveAs(path)
+      assert.equal((await readFile(path)).subarray(0, magic.length).toString(), magic)
+      await unlink(path)
+    }
     assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Báo cáo tràn chiều ngang')
+    console.log(`${cycle}: biểu đồ, bảng và xuất file báo cáo đạt`)
     // "Chat trung tâm" opens a new empty session; the earlier one is reopened from the history.
     await page.getByRole('button', { name: /Chat trung tâm/ }).first().click()
     await page.waitForURL(/\/app$/)

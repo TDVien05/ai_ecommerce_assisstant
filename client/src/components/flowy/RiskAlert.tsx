@@ -37,7 +37,7 @@ export function RiskAlert({ title, level, reasons, safeActionLabel, onSafeAction
         </Button>
         {onView && (
           <Button size="lg" variant="outline" onClick={onView}>
-            Xem đơn
+            Xem chi tiết
           </Button>
         )}
         <span className="flex-1" />

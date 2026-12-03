@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ChatView } from '@/features/app/ChatView'
 import { FeaturePage } from '@/features/app/FeaturePage'
 import { FEATURES } from '@/features/app/features'
+import { useNavNotices } from '@/features/app/useNavNotices'
 import { useFlowy } from '@/features/app/useFlowy'
 import { ai, ALERTS, HUB, type Block, type ProactiveNoticeBlock, type SendResult, type Snapshot } from '@/lib/ai'
 import { useAuth } from '@/features/auth/useAuth'
@@ -27,6 +28,7 @@ function DemoApp() {
   const featureId = useMatch('/pages/:id')?.params.id
   const sessionId = useMatch('/sessions/:id')?.params.id
   const atHub = Boolean(useMatch('/app'))
+  const features = useNavNotices(session?.shop.isDemo === true)
 
   if (!state) return <div role="status" className="grid min-h-screen place-items-center text-muted-foreground">{connection === 'disconnected' ? 'Không kết nối được chat. Mình đang thử lại.' : 'Đang kết nối chat…'}</div>
 
@@ -60,7 +62,7 @@ function DemoApp() {
       hubPending={state.threads.filter((t) => t.status === 'alert' || t.status === 'waiting').length}
       sessions={state.sessions}
       onDeleteSession={deleteSession}
-      features={FEATURES}
+      features={features}
       activeId={feature?.id ?? conversationId}
       onNavigate={go}
       userActions={<UserActions onLogout={logout} />}
@@ -111,7 +113,8 @@ function EmptyApp() {
   const featureId = useMatch('/pages/:id')?.params.id
   const feature = FEATURES.find((item) => item.id === featureId) ?? (featureId === 'settings' ? SETTINGS : undefined)
   const go = (id: string) => navigate(id === HUB ? '/app' : `/pages/${id}`)
-  return <AppShell shopName={session?.shop.name ?? ''} hubPending={0} features={FEATURES} activeId={feature?.id ?? HUB} onNavigate={go}
+  const features = useNavNotices(false)
+  return <AppShell shopName={session?.shop.name ?? ''} hubPending={0} features={features} activeId={feature?.id ?? HUB} onNavigate={go}
     userActions={<UserActions onLogout={logout} />}
     topbar={<PageTitle {...pageHeading(feature)} subtitle={feature && !(feature.id === 'settings' || feature.id === 'sources') ? undefined : pageHeading(feature).subtitle} />}>
     {feature && (feature.id === 'settings' || feature.id === 'sources' || (feature.id === 'messenger' && isReal('conversations'))) ? (

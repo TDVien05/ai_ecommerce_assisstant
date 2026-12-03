@@ -5,7 +5,14 @@ import { FlowyMark } from './FlowyMark'
 import { SkipLink } from './SkipLink'
 import { ChatHistoryList, type ChatHistoryItem } from './ChatHistoryList'
 
-export type FeatureNavItem = { id: string; label: string; icon: LucideIcon }
+export type NavNotice = {
+  count: number
+  /** Nói rõ đang chờ gì, ví dụ "2 đơn chờ giao". Là `title` của nút: hiện khi rê chuột và được trình đọc màn hình đọc. */
+  detail: string
+  /** `alert` cho cảnh báo rủi ro. */
+  tone?: 'alert'
+}
+export type FeatureNavItem = { id: string; label: string; icon: LucideIcon; notice?: NavNotice }
 
 type AppShellProps = {
   shopName: string
@@ -77,7 +84,7 @@ export function AppShell(props: AppShellProps) {
             </SidebarGroup>
             <SidebarGroup label="Chức năng" className="mt-auto hidden pt-4 md:flex">
               {features.map((f) => (
-                <NavButton key={f.id} icon={f.icon} active={activeId === f.id} onClick={() => onNavigate(f.id)}>
+                <NavButton key={f.id} icon={f.icon} active={activeId === f.id} notice={f.notice} onClick={() => onNavigate(f.id)}>
                   {f.label}
                 </NavButton>
               ))}
@@ -94,7 +101,7 @@ export function AppShell(props: AppShellProps) {
           <MobileButton active={activeId === 'hub'} onClick={() => onNavigate('hub')}>
             Chat trung tâm<span className="sr-only"> · Cuộc trò chuyện mới</span>
           </MobileButton>
-          {features.map((f) => <MobileButton key={f.id} active={activeId === f.id} onClick={() => onNavigate(f.id)}>{f.label}</MobileButton>)}
+          {features.map((f) => <MobileButton key={f.id} active={activeId === f.id} notice={f.notice} onClick={() => onNavigate(f.id)}>{f.label}</MobileButton>)}
           <MobileButton active={settingsActive} onClick={() => onNavigate('settings')}>Cài đặt cửa hàng</MobileButton>
           {sessions.slice(0, 8).map((session) => <MobileButton key={session.id} active={activeId === session.id} onClick={() => onNavigate(session.id)}>{session.title}</MobileButton>)}
         </nav>
@@ -134,13 +141,25 @@ function SidebarGroup({ label, children, className }: { label: string; children:
   )
 }
 
+function NoticeCount({ notice }: { notice?: NavNotice }) {
+  if (!notice || notice.count <= 0) return null
+  // aria-hidden giữ tên nút đúng bằng tên trang; `title` của nút đọc phần việc đang chờ.
+  return (
+    <span aria-hidden="true" className={cn('grid h-5 min-w-5 shrink-0 place-items-center rounded-control px-1.5 text-xs font-semibold', notice.tone === 'alert' ? 'bg-risk-high-soft text-risk-high' : 'bg-brand text-brand-foreground')}>
+      {notice.count > 99 ? '99+' : notice.count}
+    </span>
+  )
+}
+
 function NavButton({
   active,
   icon: Icon,
   children,
+  notice,
   onClick,
 }: {
   active?: boolean
+  notice?: NavNotice
   icon: LucideIcon
   children: React.ReactNode
   onClick: () => void
@@ -150,29 +169,33 @@ function NavButton({
       type="button"
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
+      title={notice?.count ? notice.detail : undefined}
       className={cn(
         'flex h-11 w-full shrink-0 cursor-pointer items-center gap-3 rounded-card border border-transparent px-3 text-left',
         active ? 'border-border bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-card' : 'hover:bg-sidebar-accent',
       )}
     >
       <Icon className="size-4 shrink-0" strokeWidth={1.75} />
-      {children}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <NoticeCount notice={notice} />
     </button>
   )
 }
 
-function MobileButton({ active, children, onClick }: { active: boolean; children: React.ReactNode; onClick: () => void }) {
+function MobileButton({ active, children, notice, onClick }: { active: boolean; children: React.ReactNode; notice?: NavNotice; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
+      title={notice?.count ? notice.detail : undefined}
       className={cn(
-        'shrink-0 cursor-pointer rounded-control border border-transparent px-3 py-1.5',
+        'flex shrink-0 cursor-pointer items-center gap-2 rounded-control border border-transparent px-3 py-1.5',
         active ? 'border-border bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-card' : 'hover:bg-sidebar-accent',
       )}
     >
       {children}
+      <NoticeCount notice={notice} />
     </button>
   )
 }
