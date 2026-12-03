@@ -8,7 +8,7 @@ import { env } from '../../config/env.js'
 import { askedProvinceQuestion, openQuoteMessage, orderMessageKeys, quoteOrder } from '../orders/order-request.service.js'
 import { describeOrderState } from '../orders/order-state.service.js'
 import { createOrderTool, orderTools } from './tools/order.tools.js'
-import { isOrderAgreement, isPlainYes } from './order-agreement.js'
+import { isBuyConfirmation, isOrderAgreement, isPlainYes } from './order-agreement.js'
 import { hasPricePlaceholder, looksLikeOrderMessage, maskOldAmounts, QUOTE_PLACEHOLDER } from './model-text.js'
 import { adviceHoldReason, greeting, namedProducts } from './auto-reply-policy.js'
 import { buildProductReply } from './product-info.js'
@@ -27,6 +27,7 @@ const HISTORY_LIMIT = 20
 const UNVERIFIED_REASONS = new Set(['unverified_amount', 'stock_claim', 'price_placeholder'])
 const VERIFY_FACTS = '# Lưu ý của máy chủ cho lượt này\nCâu trả lời vừa rồi bị bỏ vì có thông tin không có trong dữ liệu sản phẩm. Gọi `search_products`, rồi `get_product_info`, và chỉ nói những gì công cụ trả về. Dữ liệu không ghi thì nói shop chưa ghi thông tin đó. Không dùng thông tin trong tin cũ.'
 const COPIED_PLACEHOLDER = 'Cụm “[giá cũ, cần tra lại]” không phải giá: không chép lại, lấy giá từ công cụ.'
+const BUYING = '# Lưu ý của máy chủ cho lượt này\nKhách vừa đồng ý mua sản phẩm bạn mời ở tin ngay trước. Tìm đúng sản phẩm đó theo các tin gần nhất (tên, mô tả, size), rồi gọi `quote_order`, kể cả khi còn thiếu thông tin. Không giới thiệu lại sản phẩm.'
 const PRODUCT_SEARCHES = new Set(['search_products', 'browse_products'])
 
 // Words that state something about a product. Accented, so "mẫu" does not read as "màu".
@@ -69,7 +70,7 @@ async function inventedFacts(shopId, content, toolCalls) {
  * does not, the server writes the product information instead; with no product to describe, the draft
  * waits for the owner.
  */
-async function checkAdvice({ shopId, content, model, turn, verify }) {
+async function checkAdvice({ shopId, content, model, turn, verify, buying }) {
   const toolCalls = model.toolCalls ?? []
   let grounded = !await inventedFacts(shopId, content, toolCalls)
   const shop = grounded && env.MESSENGER_AUTO_SEND_ENABLED ? await shopRepo.findMessengerReplyMode(shopId) : null
@@ -86,6 +87,8 @@ async function checkAdvice({ shopId, content, model, turn, verify }) {
   const claims = productClaim.test(content.normalize('NFC'))
     || (await unknownTerms(shopId, content, toolCalls.filter((call) => call.ok))).length > 0
   if (!claims) return { content, model }
+  // A customer who just said yes is not shown the product again: the owner checks the reply instead.
+  if (buying) return { content, model: undefined }
   let ids = productsToShow(turn, content, toolCalls)
   if (!ids.length && hasPricePlaceholder(content)) ids = await namedInCatalog(shopId, content)
   const reply = await buildProductReply(shopId, ids)
@@ -216,6 +219,10 @@ export async function answerCustomer({
   const messages = buildBotMessages({ shopName: shop.name, history, ordering, orderState })
   // The ordering tools leave their result here, so it holds even if the model fails afterwards.
   const turn = {}
+  const buying = isBuyConfirmation(
+    history.findLast((row) => row.role === 'user')?.content,
+    history.findLast((row) => row.role === 'assistant')?.content,
+  )
 
   let content
   let model
@@ -242,6 +249,10 @@ export async function answerCustomer({
       const invented = async () => model && !turn.order && content !== greeting
         && inventedFacts(shopId, content, model.toolCalls ?? [])
       await ask(messages)
+      if (ordering && buying && !handover && !turn.order && !wroteOwnQuote()) {
+        logger.warn({ shopId, conversationId }, 'customer agreed to buy but no quote was made, asking again')
+        await askAgain(BUYING)
+      }
       if (ordering && !handover && wroteOwnQuote()) {
         logger.warn({ shopId, conversationId }, 'bot wrote its own order message, asking again')
         await askAgain(NO_OWN_QUOTE)
@@ -258,7 +269,7 @@ export async function answerCustomer({
         model = undefined
       }
       if (model && !handover && !turn.order && content !== greeting) {
-        ({ content, model } = await checkAdvice({ shopId, content, model, turn, verify }))
+        ({ content, model } = await checkAdvice({ shopId, content, model, turn, verify, buying }))
       }
       reservation?.commit()
     }
